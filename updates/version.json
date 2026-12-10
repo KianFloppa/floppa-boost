@@ -1,6 +1,6 @@
 {
-  "version": "0.14.0",
-  "sha256": "59201ec6c16222706ac127678a77077129362c3a18f4fce9f94e665e47fbeb0c",
+  "version": "0.14.1",
+  "sha256": "d5aee45060b6ad109f8bbb8b1126e8a20f109349a6aad04958276b56d2ff27ae",
   "file": "FloppaBoost.exe",
-  "notes": "Widgets off, Edge no longer running in the background, optional Store-apps background limit, RAM-hungry apps check"
+  "notes": "Fixed hanging checks (time limits for every Windows tool) and the power mode item on non-Balanced plans"
 }

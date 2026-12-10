@@ -224,13 +224,8 @@ pub struct Result {
 }
 
 fn ps(cmd: &str) -> std::result::Result<String, String> {
-    let o = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", cmd])
-        .creation_flags(0x0800_0000)
-        .output()
-        .map_err(|e| e.to_string())?;
-    let err = String::from_utf8_lossy(&o.stderr).trim().to_string();
-    if o.status.success() && err.is_empty() { Ok(String::from_utf8_lossy(&o.stdout).to_string()) } else { Err(err.lines().next().unwrap_or("failed").to_string()) }
+    let o = crate::run::ps(cmd, 300)?;
+    if o.ok && o.stderr.is_empty() { Ok(o.stdout) } else { Err(o.stderr.lines().next().unwrap_or("failed").to_string()) }
 }
 
 pub fn clean(c: &Cat, progress: &mut dyn FnMut(String)) -> Result {

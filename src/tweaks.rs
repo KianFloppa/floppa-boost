@@ -5,7 +5,6 @@
 use crate::reg::{self, Root, Val};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -850,15 +849,11 @@ pub fn find_finals() -> Option<PathBuf> {
 // ---------------- power plans ----------------
 
 const ULTIMATE: &str = "e9a42b02-d5df-448d-aa00-03f14749eb61";
+const BALANCED_PLAN: &str = "381b4222-f694-41f0-9685-ff5bb260df2e";
 
 fn powercfg(args: &[&str]) -> Result<String, String> {
-    let out = std::process::Command::new("powercfg")
-        .args(args)
-        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
-        .output()
-        .map_err(|e| e.to_string())?;
-    let text = String::from_utf8_lossy(&out.stdout).to_string();
-    if out.status.success() { Ok(text) } else { Err(format!("powercfg {}: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim())) }
+    let o = crate::run::run("powercfg", args, 15)?;
+    if o.ok { Ok(o.stdout) } else { Err(format!("powercfg {}: {}", args.join(" "), o.stderr)) }
 }
 
 fn find_guid(text: &str) -> Option<String> {
@@ -945,16 +940,11 @@ fn set_access(want: [u32; 3]) -> Result<(), String> {
 }
 
 fn ps(cmd: &str) -> Result<String, String> {
-    let out = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", cmd])
-        .creation_flags(0x0800_0000)
-        .output()
-        .map_err(|e| e.to_string())?;
-    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-    if out.status.success() && err.is_empty() {
-        Ok(String::from_utf8_lossy(&out.stdout).to_string())
+    let o = crate::run::ps(cmd, 25)?;
+    if o.ok && o.stderr.is_empty() {
+        Ok(o.stdout)
     } else {
-        Err(if err.is_empty() { "Windows Defender didn't accept it (is another antivirus active?)".into() } else { err.lines().next().unwrap_or("").to_string() })
+        Err(if o.stderr.is_empty() { "Windows didn't accept it (is another antivirus active?)".into() } else { o.stderr.lines().next().unwrap_or("").to_string() })
     }
 }
 
@@ -1075,6 +1065,9 @@ pub fn dual_ccd_x3d() -> bool {
 
 /// Why a tweak should not be used on this PC (None = fine)
 pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
+    if t.id == "power_mode_best" && active_plan().map_or(false, |p| p != BALANCED_PLAN) {
+        return Some("Not needed: Windows only has the power mode slider on the Balanced plan. Your power plan (e.g. Ultimate Performance) already decides the CPU speed, and the CPU boost tweaks above cover the rest.");
+    }
     if dual_ccd_x3d() && (t.id == "power_plan" || t.id == "core_parking_off") {
         return Some("Skipped on your AMD X3D CPU: it needs the Balanced plan and core parking to keep THE FINALS on the 3D V-Cache cores. Use \"Windows power mode: Best performance\" instead.");
     }
@@ -1125,24 +1118,15 @@ fn eee_props() -> Vec<EeeProp> {
 // ---------------- TRIM ----------------
 
 fn trim_disabled() -> Option<u32> {
-    let out = std::process::Command::new("fsutil")
-        .args(["behavior", "query", "DisableDeleteNotify"])
-        .creation_flags(0x0800_0000)
-        .output()
-        .ok()?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    let line = text.lines().find(|l| l.contains("NTFS"))?;
+    let o = crate::run::run("fsutil", &["behavior", "query", "DisableDeleteNotify"], 10).ok()?;
+    let line = o.stdout.lines().find(|l| l.contains("NTFS"))?.to_string();
     let after = line.split('=').nth(1)?;
     after.trim().chars().next()?.to_digit(10)
 }
 
 fn fsutil_trim(v: u32) -> Result<(), String> {
-    let out = std::process::Command::new("fsutil")
-        .args(["behavior", "set", "DisableDeleteNotify", &v.to_string()])
-        .creation_flags(0x0800_0000)
-        .output()
-        .map_err(|e| e.to_string())?;
-    if out.status.success() { Ok(()) } else { Err("fsutil refused the TRIM change".into()) }
+    let o = crate::run::run("fsutil", &["behavior", "set", "DisableDeleteNotify", &v.to_string()], 15)?;
+    if o.ok { Ok(()) } else { Err("fsutil refused the TRIM change".into()) }
 }
 
 // ---------------- services and scheduled tasks ----------------
@@ -1155,8 +1139,8 @@ fn service_start(name: &str) -> Option<u32> {
 }
 
 fn sc(args: &[&str]) -> Result<(), String> {
-    let out = std::process::Command::new("sc.exe").args(args).creation_flags(0x0800_0000).output().map_err(|e| e.to_string())?;
-    if out.status.success() { Ok(()) } else { Err(format!("sc {} failed", args.join(" "))) }
+    let o = crate::run::run("sc.exe", args, 20)?;
+    if o.ok { Ok(()) } else { Err(format!("sc {} failed", args.join(" "))) }
 }
 
 /// existing tasks only: ("path|name", enabled). State is read as a number, so any Windows language works.
@@ -1246,7 +1230,7 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
             let vals: Vec<u32> = settings.iter().filter_map(|st| power_setting_ac(sub, st)).collect();
             !vals.is_empty() && vals.iter().all(|v| v == on)
         }
-        Kind::PowerModeBest => power_mode().map_or(false, |g| guid_str(&g) == guid_str(&BEST_PERF)) || min_cpu_state_ac() == Some(100),
+        Kind::PowerModeBest => power_mode().map_or(false, |g| guid_str(&g) == guid_str(&BEST_PERF)),
         Kind::AccessKeys => access_flags().map_or(false, |f| f.iter().all(|x| x & HOTKEYACTIVE == 0)),
         Kind::HibernateOff => hibernate_on() == Some(false),
         Kind::DefenderExclusion => match finals {
@@ -1694,7 +1678,7 @@ pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(),
         }
         Kind::PowerPlan => {
             // back to Balanced if we never saw the old plan
-            let prev = b.power_prev.clone().unwrap_or_else(|| "381b4222-f694-41f0-9685-ff5bb260df2e".into());
+            let prev = b.power_prev.clone().unwrap_or_else(|| BALANCED_PLAN.into());
             powercfg(&["/setactive", &prev])?;
             if let Some(ours) = b.power_ours.take() {
                 let _ = powercfg(&["/delete", &ours]);
@@ -1753,16 +1737,13 @@ pub fn requirements() -> Requirements {
 // ---------------- restore point ----------------
 
 pub fn create_restore_point() -> Result<String, String> {
-    let out = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command",
-            "Enable-ComputerRestore -Drive \"$env:SystemDrive\\\" -ErrorAction SilentlyContinue; Checkpoint-Computer -Description 'Floppa Boost' -RestorePointType MODIFY_SETTINGS -WarningVariable w 3>$null; if ($w) { 'WARN: ' + $w }"])
-        .creation_flags(0x0800_0000)
-        .output()
-        .map_err(|e| e.to_string())?;
-    let so = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    let se = String::from_utf8_lossy(&out.stderr).trim().to_string();
-    if !out.status.success() || !se.is_empty() {
-        return Err(if se.is_empty() { "Windows could not create a restore point".into() } else { se.lines().next().unwrap_or("").to_string() });
+    let o = crate::run::ps(
+        "Enable-ComputerRestore -Drive \"$env:SystemDrive\\\" -ErrorAction SilentlyContinue; Checkpoint-Computer -Description 'Floppa Boost' -RestorePointType MODIFY_SETTINGS -WarningVariable w 3>$null; if ($w) { 'WARN: ' + $w }",
+        240,
+    )?;
+    let so = o.stdout.trim().to_string();
+    if !o.ok || !o.stderr.is_empty() {
+        return Err(if o.stderr.is_empty() { "Windows could not create a restore point".into() } else { o.stderr.lines().next().unwrap_or("").to_string() });
     }
     if so.starts_with("WARN") {
         // Windows allows only one restore point per 24 h by default

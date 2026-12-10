@@ -114,6 +114,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.14.1** (2026-12-10): Fixed: checks and "Optimize the rest" could hang forever when a Windows tool never answered. Every tool now runs with a time limit (`src/run.rs`). Fixed: "Windows power mode: Best performance" showed as fixable on non-Balanced plans; Windows only has that slider on Balanced, so it now shows "not needed" there.
 - **0.14.0** (2026-12-10): Widgets off (policy AllowNewsAndInterests), Edge Startup boost and background mode off (Edge policies), optional Store-app background limit (LetAppsRunInBackground). New check lists the apps using the most RAM, grouped by name, without opening any process.
 - **0.13.0** (2026-12-10): New "Telemetry, ads and tracking" section with 9 tweaks checked against current Windows 11 24H2/25H2/26H2 documentation. The service and scheduled-task kinds back up the original start type and task state.
 - **0.12.0** (2026-12-10): Network boosts: adapter sleep off (`Set-NetAdapterPowerManagement`), EEE / Green Ethernet off on wired adapters (`Set-NetAdapterAdvancedProperty`, only values the driver labels Disabled/Off), Wi-Fi power saving off. SSD TRIM on. New checks: pending Windows restart, CPU load at idle, RAM in use. Power settings that don't exist on a PC show as "not available".

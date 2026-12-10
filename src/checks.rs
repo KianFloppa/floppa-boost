@@ -5,7 +5,6 @@
 
 use crate::reg::{self, Root, Val};
 use std::ffi::c_void;
-use std::os::windows::process::CommandExt;
 
 // ---------------- GPU scheduling (HAGS) runtime state ----------------
 
@@ -154,15 +153,12 @@ pub fn slow_checks(letters: &[char]) -> Slow {
             "try {{ $p = Get-Partition -DriveLetter {l} -ErrorAction Stop; $d = Get-PhysicalDisk | Where-Object {{ $_.DeviceId -eq [string]$p.DiskNumber }}; 'media{l}=' + $d.MediaType }} catch {{}}\n"
         ));
     }
-    let out = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-        .creation_flags(0x0800_0000)
-        .output();
+    let out = crate::run::ps(&script, 30);
     let mut s = Slow::default();
     s.cpu_load = cpu_load();
     s.heavy = heavy_apps();
     if let Ok(o) = out {
-        for line in String::from_utf8_lossy(&o.stdout).lines() {
+        for line in o.stdout.lines() {
             let line = line.trim();
             if let Some(v) = line.strip_prefix("hvci=") {
                 s.hvci_running = Some(v == "1");
@@ -414,10 +410,7 @@ pub fn cpu_load() -> Option<f64> {
 /// Reads the system's process list only; no process is opened or touched.
 pub fn heavy_apps() -> Vec<(String, u64)> {
     let script = "Get-Process | Group-Object ProcessName | ForEach-Object { $_.Name + '|' + [int](($_.Group | Measure-Object WorkingSet64 -Sum).Sum / 1MB) }";
-    let out = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", script])
-        .creation_flags(0x0800_0000)
-        .output();
+    let out = crate::run::ps(script, 20);
     let skip = [
         "system", "idle", "registry", "memory compression", "secure system", "svchost", "csrss", "dwm", "explorer", "lsass", "services",
         "wininit", "winlogon", "smss", "fontdrvhost", "sihost", "msmpeng", "nissrv", "searchhost", "startmenuexperiencehost", "shellexperiencehost",
@@ -425,7 +418,8 @@ pub fn heavy_apps() -> Vec<(String, u64)> {
         "securityhealthservice", "smartscreen", "lockapp", "applicationframehost", "systemsettings", "mpdefendercoreservice",
     ];
     let mut v: Vec<(String, u64)> = match out {
-        Ok(o) => String::from_utf8_lossy(&o.stdout)
+        Ok(o) => o
+            .stdout
             .lines()
             .filter_map(|l| {
                 let (n, mb) = l.trim().rsplit_once('|')?;

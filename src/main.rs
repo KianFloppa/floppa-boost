@@ -5,6 +5,7 @@ mod checks;
 mod clean;
 mod clip;
 mod reg;
+mod run;
 mod startup;
 mod tweaks;
 mod update;
@@ -12,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "Widgets off, Edge no longer running in the background, optional Store-apps background limit, and a check that shows which apps use your RAM before you play.";
+pub const WHATS_NEW: &str = "fixed: checks and Optimize could hang forever on some PCs (every Windows tool now has a time limit), and the power mode slider no longer shows as fixable on non-Balanced power plans.";
 
 fn main() -> eframe::Result<()> {
     unsafe {
