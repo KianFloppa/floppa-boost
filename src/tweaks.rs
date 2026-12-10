@@ -102,6 +102,8 @@ pub enum Kind {
     PowerMulti(&'static [(&'static str, &'static str, u32)]),
     /// standardized *InterruptModeration keyword set to Disabled on physical adapters
     IntModOff,
+    /// desktop visual effects off (live, via SystemParametersInfo) + Explorer effect values
+    VisualFx,
 }
 
 pub struct Tweak {
@@ -985,21 +987,13 @@ pub fn all() -> Vec<Tweak> {
         Tweak {
             id: "visual_fx_performance",
             name: "Visual effects: performance mode (keeps smooth fonts)",
-            desc: "The same idea as \"Adjust for best performance\" in System Properties, as WinUtil (\"Set Display for Performance\") and WinToys do it, but font smoothing and thumbnails stay on: no window contents while dragging, no Peek, no taskbar animations, no list shadows and selection fades, no menu and tooltip fades. Less desktop compositing work in the background; the effect while a fullscreen game runs is small. Takes effect after signing out. Optional.",
+            desc: "Like \"Adjust for best performance\" in System Properties, but font smoothing and thumbnails stay on: no window contents while dragging, no menu and combo box animations, no smooth list scrolling, no selection fade, no tooltip animation, no shadows under windows, no Peek, no taskbar animations, no list shadows. Applied live through Windows' own settings call; the taskbar and list parts follow after signing out. Window open/close animations belong to the separate \"No animations\" boost, so the two never overlap. Less desktop compositing work in the background; the effect while a fullscreen game runs is small. Optional.",
             category: Category::Visual,
             impact: Impact::Low,
-            restart: true,
+            restart: false,
             recommended: false,
             detect: None,
-            kind: Kind::Reg(vec![
-                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects", name: "VisualFXSetting", on: d(3), default_off: d(0), when_missing: d(0) },
-                RegSet { root: Root::HKCU, path: r"Control Panel\Desktop", name: "DragFullWindows", on: Val::Str("0".into()), default_off: Val::Str("1".into()), when_missing: Val::Str("1".into()) },
-                RegSet { root: Root::HKCU, path: r"Control Panel\Desktop", name: "UserPreferencesMask", on: Val::Bin(vec![0x90, 0x12, 0x03, 0x80, 0x10, 0x00, 0x00, 0x00]), default_off: Val::Bin(vec![0x9e, 0x1e, 0x07, 0x80, 0x12, 0x00, 0x00, 0x00]), when_missing: Val::Bin(vec![0x9e, 0x1e, 0x07, 0x80, 0x12, 0x00, 0x00, 0x00]) },
-                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", name: "TaskbarAnimations", on: d(0), default_off: d(1), when_missing: d(1) },
-                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", name: "ListviewAlphaSelect", on: d(0), default_off: d(1), when_missing: d(1) },
-                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", name: "ListviewShadow", on: d(0), default_off: d(1), when_missing: d(1) },
-                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\DWM", name: "EnableAeroPeek", on: d(0), default_off: d(1), when_missing: d(1) },
-            ]),
+            kind: Kind::VisualFx,
         },
         Tweak {
             id: "animations_off",
@@ -1085,6 +1079,8 @@ pub struct Backup {
     pub checksum: Vec<(String, String, String)>,
     /// interrupt moderation values before Floppa Boost: (adapter, keyword, old value)
     pub intmod: Vec<(String, String, String)>,
+    /// visual effects before Floppa Boost: the VFX_SPI effects in order, then "show window contents while dragging"
+    pub visual_fx: Option<Vec<bool>>,
 }
 
 fn data_dir() -> PathBuf {
@@ -1153,6 +1149,7 @@ impl Backup {
             || (id == "defender_process" && !self.defender_proc_added.is_empty())
             || (id == "checksum_on" && !self.checksum.is_empty())
             || (id == "intmod_off" && !self.intmod.is_empty())
+            || (id == "visual_fx_performance" && self.visual_fx.is_some())
     }
 }
 
@@ -1598,6 +1595,56 @@ fn animations() -> Option<(bool, bool)> {
         }
         Some((ca != 0, ai.min_animate != 0))
     }
+}
+
+/// Visual effects switched by "Visual effects: performance mode" (SPI_GET* codes; SPI_SET* = code + 1):
+/// menu animation, combo box animation, smooth list scrolling, selection fade, tooltip animation, window shadows.
+/// Client-area and window animations are NOT here: they belong to the "No animations" boost.
+const VFX_SPI: [u32; 6] = [0x1002, 0x1004, 0x1006, 0x1014, 0x1016, 0x1024];
+const SPI_GETDRAGFULLWINDOWS: u32 = 0x0026;
+const SPI_SETDRAGFULLWINDOWS: u32 = 0x0025;
+
+/// current state of the VFX_SPI effects, then "show window contents while dragging"
+fn visual_fx_state() -> Option<Vec<bool>> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::SystemParametersInfoW;
+    let mut v = Vec::with_capacity(VFX_SPI.len() + 1);
+    unsafe {
+        for code in VFX_SPI.iter().chain([SPI_GETDRAGFULLWINDOWS].iter()) {
+            let mut on: i32 = 0;
+            if SystemParametersInfoW(*code, 0, &mut on as *mut i32 as *mut _, 0) == 0 {
+                return None;
+            }
+            v.push(on != 0);
+        }
+    }
+    Some(v)
+}
+
+fn set_visual_fx(v: &[bool]) -> Result<(), String> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPIF_SENDCHANGE, SPIF_UPDATEINIFILE};
+    let f = SPIF_UPDATEINIFILE | SPIF_SENDCHANGE;
+    let mut ok = true;
+    unsafe {
+        for (i, code) in VFX_SPI.iter().enumerate() {
+            let on = v.get(i).copied().unwrap_or(true);
+            ok &= SystemParametersInfoW(code + 1, 0, on as usize as *mut _, f) != 0;
+        }
+        let drag = v.get(VFX_SPI.len()).copied().unwrap_or(true);
+        ok &= SystemParametersInfoW(SPI_SETDRAGFULLWINDOWS, drag as u32, std::ptr::null_mut(), f) != 0;
+    }
+    if ok { Ok(()) } else { Err("Windows refused one of the visual effect changes".into()) }
+}
+
+/// Explorer-side effects (read by Explorer / DWM from the registry)
+fn visual_fx_regs() -> Vec<RegSet> {
+    const ADV: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+    vec![
+        RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects", name: "VisualFXSetting", on: d(3), default_off: d(0), when_missing: d(0) },
+        RegSet { root: Root::HKCU, path: ADV, name: "TaskbarAnimations", on: d(0), default_off: d(1), when_missing: d(1) },
+        RegSet { root: Root::HKCU, path: ADV, name: "ListviewAlphaSelect", on: d(0), default_off: d(1), when_missing: d(1) },
+        RegSet { root: Root::HKCU, path: ADV, name: "ListviewShadow", on: d(0), default_off: d(1), when_missing: d(1) },
+        RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\DWM", name: "EnableAeroPeek", on: d(0), default_off: d(1), when_missing: d(1) },
+    ]
 }
 
 fn set_animations(client: bool, window: bool) -> Result<(), String> {
@@ -2068,6 +2115,7 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::WifiRoamLow => roam_props().iter().all(|p| p.value == p.off),
         Kind::ChecksumOn => checksum_props().iter().all(|p| p.value == p.off),
         Kind::IntModOff => intmod_props().iter().all(|p| p.value == p.off),
+        Kind::VisualFx => visual_fx_state().map_or(false, |v| v.iter().all(|on| !on)) && visual_fx_regs().iter().all(|r| effective(r) == r.on),
         Kind::QosFinals => qos_finals_on(),
         Kind::DefenderProcess => match finals {
             Some(f) => {
@@ -2291,7 +2339,7 @@ fn apply_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<()
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx => apply_extra(t, b)?,
         Kind::CompatClean => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             for (root, name, old, cleaned) in compat_entries(f) {
@@ -2443,6 +2491,19 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
                 cmd.push_str(&format!("New-NetQosPolicy -Name 'Floppa Boost THE FINALS {label}' -AppPathNameMatchCondition '{exe}' -IPProtocolMatchCondition Both -NetworkProfile All -DSCPAction 46 -ErrorAction Stop | Out-Null; "));
             }
             ps(&cmd)?;
+        }
+        Kind::VisualFx => {
+            if b.visual_fx.is_none() {
+                b.visual_fx = Some(visual_fx_state().ok_or("could not read the visual effect settings")?);
+            }
+            for r in visual_fx_regs() {
+                b.reg.entry(reg_key(t.id, &r)).or_insert_with(|| reg::read(r.root, r.path, r.name));
+            }
+            b.save();
+            set_visual_fx(&[false; VFX_SPI.len() + 1])?;
+            for r in visual_fx_regs() {
+                reg::write(r.root, r.path, r.name, &r.on)?;
+            }
         }
         Kind::IntModOff => {
             for p in intmod_props() {
@@ -2614,6 +2675,27 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             let old = b.qos_nla.take().unwrap_or(Val::Missing);
             reg::write(Root::HKLM, QOS_KEY, "Do not use NLA", &old)?;
         }
+        Kind::VisualFx => {
+            // registry values first (also the ones version 0.42 to 0.45 saved), then the live effects
+            let prefix = format!("{}|", t.id);
+            let keys: Vec<String> = b.reg.keys().filter(|k| k.starts_with(&prefix)).cloned().collect();
+            for k in keys {
+                let p: Vec<&str> = k.splitn(4, '|').collect();
+                if p.len() == 4 {
+                    let root = match p[1] {
+                        "HKLM" => Root::HKLM,
+                        "HKU" => Root::HKU,
+                        _ => Root::HKCU,
+                    };
+                    if let Some(old) = b.reg.get(&k).cloned() {
+                        reg::write(root, p[2], p[3], &old)?;
+                    }
+                }
+                b.reg.remove(&k);
+            }
+            let old = b.visual_fx.take().unwrap_or_else(|| vec![true; VFX_SPI.len() + 1]);
+            set_visual_fx(&old)?;
+        }
         Kind::IntModOff => {
             restore_list(&mut b.intmod, |(a, _, _)| adapter_gone(a), |(a, k, v)| set_adv(a, k, v))?;
         }
@@ -2758,7 +2840,7 @@ fn revert_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx => revert_extra(t, b)?,
         Kind::DefenderProcess => {
             restore_list(&mut b.defender_proc_added, |_| false, |p| ps(&format!("Remove-MpPreference -ExclusionProcess '{}'", p.replace('\'', "''"))).map(|_| ()))?;
         }

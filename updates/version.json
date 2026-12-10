@@ -1,6 +1,6 @@
 {
-  "version": "0.45.0",
-  "sha256": "6a29c17c32b3a5d85711dc9acb1e5a9b4e49d77facc608bde8dad42a81657cb8",
+  "version": "0.46.0",
+  "sha256": "d14ee63ffee20997923160c0e3c88e476359e829ea06d1ddc472cba2a1d5de94",
   "file": "FloppaBoost.exe",
-  "notes": "Code review fixes: task boosts restore only their own tasks, failed switch-back keeps your backups, safer graphics power values"
+  "notes": "Visual effects boost no longer overlaps with No animations; overlap audit of all boosts"
 }

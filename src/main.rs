@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "bug fixes from a code review: switching one task boost back no longer re-enables the other one's tasks, a failed switch-back never forgets your original values, and the graphics power boost only writes values your driver offers.";
+pub const WHATS_NEW: &str = "\"Visual effects: performance mode\" no longer overlaps with \"No animations\": it is applied live through Windows' own settings call and each boost now changes its own effects only.";
 
 fn main() -> eframe::Result<()> {
     unsafe {
