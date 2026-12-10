@@ -51,6 +51,11 @@ pub struct App {
     clean_job: Arc<Mutex<CleanJob>>,
     clean_confirm: bool,
     upd: Arc<Mutex<crate::update::State>>,
+    /// set while a cleanup or restore point runs: the updater waits before restarting
+    busy: Arc<std::sync::atomic::AtomicBool>,
+    /// "Check for updates" pressed
+    check_now: Arc<std::sync::atomic::AtomicBool>,
+    after_update: bool,
 }
 
 #[derive(Default)]
@@ -100,6 +105,9 @@ impl App {
             clean_job: Arc::new(Mutex::new(CleanJob::default())),
             clean_confirm: false,
             upd: Arc::new(Mutex::new(crate::update::State::Checking)),
+            busy: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            check_now: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            after_update: std::env::args().any(|a| a == "--after-update"),
         };
         app.start_update(&cc.egui_ctx);
         app.refresh();
@@ -431,28 +439,45 @@ impl App {
         });
         {
             use crate::update::State;
+            use std::sync::atomic::Ordering;
             let st = self.upd.lock().unwrap().clone();
-            ui.horizontal(|ui| match st {
-                State::Downloading(v) => {
-                    ui.add(egui::Spinner::new());
-                    ui.colored_label(BLUE, format!("Updating to v{v}..."));
-                }
-                State::Ready(v) => {
-                    ui.colored_label(ACCENT, format!("v{v} installed, restarting..."));
-                }
-                State::Failed(e) => {
-                    ui.label(RichText::new(format!("Update check: {e}")).small().weak());
-                    if ui.small_button("Try again").clicked() {
-                        self.start_update(ui.ctx());
+            let busy_now = self.busy.load(Ordering::SeqCst);
+            ui.horizontal(|ui| {
+                match &st {
+                    State::Downloading(v) => {
+                        ui.add(egui::Spinner::new());
+                        ui.colored_label(BLUE, format!("Downloading update v{v}..."));
+                    }
+                    State::Ready(v) if busy_now => {
+                        ui.colored_label(BLUE, format!("v{v} is ready: restarting when the current job is done"));
+                    }
+                    State::Ready(v) => {
+                        ui.colored_label(ACCENT, format!("v{v} installed, restarting..."));
+                    }
+                    State::Failed(e) => {
+                        ui.label(RichText::new(format!("Update check: {e}")).small().color(AMBER));
+                    }
+                    State::UpToDate => {
+                        ui.label(RichText::new(format!("v{} is the newest version (checks every 30 min)", crate::VERSION)).small().weak());
+                    }
+                    State::Checking => {
+                        ui.add(egui::Spinner::new());
+                        ui.label(RichText::new("Checking for updates...").small().weak());
                     }
                 }
-                State::UpToDate => {
-                    ui.label(RichText::new("Up to date").small().weak());
-                }
-                State::Checking => {
-                    ui.label(RichText::new("Checking for updates...").small().weak());
+                if matches!(st, State::UpToDate | State::Failed(_)) && ui.small_button("Check for updates").clicked() {
+                    self.check_now.store(true, Ordering::SeqCst);
+                    *self.upd.lock().unwrap() = State::Checking;
                 }
             });
+            if self.after_update {
+                ui.horizontal(|ui| {
+                    ui.colored_label(ACCENT, format!("Updated to v{}: {}", crate::VERSION, crate::WHATS_NEW));
+                    if ui.small_button("OK").clicked() {
+                        self.after_update = false;
+                    }
+                });
+            }
         }
         if !self.admin {
             ui.colored_label(RED, "Not running as administrator: system-wide tweaks will fail. Right-click FloppaBoost.exe > Run as administrator.");
@@ -640,17 +665,22 @@ impl App {
         });
     }
 
-    /// check, and if there is a newer version: download, verify, swap, restart. Fully automatic.
+    /// Background updater: checks on start and every 30 minutes (or when "Check for updates" is
+    /// pressed). A newer version is downloaded, verified and swapped in, then the app restarts by
+    /// itself as soon as nothing is running (no cleanup, no restore point).
     fn start_update(&mut self, ctx: &egui::Context) {
         use crate::update::{self, State};
+        use std::sync::atomic::Ordering;
         let st = self.upd.clone();
-        *st.lock().unwrap() = State::Checking;
+        let busy = self.busy.clone();
+        let check_now = self.check_now.clone();
         let c = ctx.clone();
-        std::thread::spawn(move || {
+        std::thread::spawn(move || loop {
             let set = |s: State| {
                 *st.lock().unwrap() = s;
                 c.request_repaint();
             };
+            set(State::Checking);
             match update::check() {
                 Ok(None) => set(State::UpToDate),
                 Ok(Some(info)) => {
@@ -658,6 +688,10 @@ impl App {
                     match update::download_and_swap(&info) {
                         Ok(()) => {
                             set(State::Ready(info.version.clone()));
+                            // never restart in the middle of a cleanup or restore point
+                            while busy.load(Ordering::SeqCst) {
+                                std::thread::sleep(Duration::from_secs(2));
+                            }
                             std::thread::sleep(Duration::from_millis(1500));
                             update::restart();
                         }
@@ -665,6 +699,13 @@ impl App {
                     }
                 }
                 Err(e) => set(State::Failed(format!("could not reach the update server ({e})"))),
+            }
+            // wait 30 minutes, or less if "Check for updates" is pressed
+            for _ in 0..(30 * 60 / 2) {
+                if check_now.swap(false, Ordering::SeqCst) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_secs(2));
             }
         });
     }
@@ -746,7 +787,9 @@ impl App {
                     ui.colored_label(AMBER, "Delete the selected files now? This can't be undone.");
                     if ui.button(RichText::new("Yes, clean").strong()).clicked() {
                         self.clean_confirm = false;
-                        let cats: Vec<crate::clean::Cat> = self.clean_cats.iter().zip(&self.clean_sel).filter(|(_, s)| **s).map(|(c, _)| c.clone()).collect();
+                        let mut cats: Vec<crate::clean::Cat> = self.clean_cats.iter().zip(&self.clean_sel).filter(|(_, s)| **s).map(|(c, _)| c.clone()).collect();
+                        // the slow Windows Update cleanup goes last, so everything quick is done first
+                        cats.sort_by_key(|c| matches!(c.how, crate::clean::How::Dism));
                         let job = self.clean_job.clone();
                         *job.lock().unwrap() = CleanJob { running: true, ..Default::default() };
                         let c2 = ctx.clone();
@@ -754,7 +797,13 @@ impl App {
                             for c in cats {
                                 job.lock().unwrap().current = c.name.to_string();
                                 c2.request_repaint();
-                                let r = crate::clean::clean(&c);
+                                let jp = job.clone();
+                                let cp = c2.clone();
+                                let name = c.name.to_string();
+                                let r = crate::clean::clean(&c, &mut |p: String| {
+                                    jp.lock().unwrap().current = format!("{name}: {p}");
+                                    cp.request_repaint();
+                                });
                                 job.lock().unwrap().results.push((c.name.to_string(), r.freed, r.skipped, r.note));
                             }
                             let mut j = job.lock().unwrap();
@@ -780,7 +829,10 @@ impl App {
             let j = self.clean_job.lock().unwrap();
             if j.running {
                 ui.add(egui::Spinner::new());
-                ui.label(format!("Cleaning: {} ...", j.current));
+                ui.label(format!("Cleaning: {}", j.current));
+                if j.current.starts_with("Old Windows Update") {
+                    ui.label(RichText::new("This one is slow on purpose (Windows checks every update). You can keep using your PC; closing Floppa Boost is safe too.").small().weak());
+                }
             }
             if !j.results.is_empty() {
                 ui.add_space(6.0);
@@ -918,6 +970,14 @@ fn toggle(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
 impl eframe::App for App {
     fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = root.ctx().clone();
+        {
+            let running = self.clean_job.lock().unwrap().running;
+            self.busy.store(running || self.restore_busy, std::sync::atomic::Ordering::SeqCst);
+            // keep the UI ticking while waiting for an update restart / checking
+            if matches!(*self.upd.lock().unwrap(), crate::update::State::Checking | crate::update::State::Downloading(_) | crate::update::State::Ready(_)) {
+                ctx.request_repaint_after(Duration::from_secs(1));
+            }
+        }
         if let Some(sl) = self.slow.lock().unwrap().take() {
             self.slow_busy = false;
             for d in &mut self.disks {

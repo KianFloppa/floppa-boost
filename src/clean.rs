@@ -54,7 +54,7 @@ pub fn categories() -> Vec<Cat> {
         Cat {
             id: "win_update",
             name: "Old Windows Update files",
-            desc: "Removes update files that newer updates have replaced, with Microsoft's own tool (DISM component cleanup, same as Disk Cleanup's \"Windows Update Cleanup\"). Can take 5-15 minutes. Recent updates stay uninstallable.",
+            desc: "Removes update files that newer updates have replaced, with Microsoft's own tool (DISM component cleanup, same as Disk Cleanup's \"Windows Update Cleanup\"). Runs last and can take 5-30 minutes, progress is shown. Recent updates stay uninstallable. Closing Floppa Boost meanwhile is safe: Windows finishes it in the background.",
             default_on: true,
             how: How::Dism,
         },
@@ -233,7 +233,7 @@ fn ps(cmd: &str) -> std::result::Result<String, String> {
     if o.status.success() && err.is_empty() { Ok(String::from_utf8_lossy(&o.stdout).to_string()) } else { Err(err.lines().next().unwrap_or("failed").to_string()) }
 }
 
-pub fn clean(c: &Cat) -> Result {
+pub fn clean(c: &Cat, progress: &mut dyn FnMut(String)) -> Result {
     match &c.how {
         How::Files { dirs, min_age_days, only, recursive } => {
             let (mut b, mut s) = (0, 0);
@@ -251,26 +251,63 @@ pub fn clean(c: &Cat) -> Result {
             Result { freed: before.saturating_sub(after), skipped: 0, note: r.err().unwrap_or_default() }
         }
         How::Dism => {
+            use std::io::Read as _;
             let sys = env("SystemDrive");
             let drive = sys.to_string_lossy().chars().next().unwrap_or('C');
             let before = crate::checks::disk_space(drive).map(|(f, _)| f).unwrap_or(0.0);
-            let out = std::process::Command::new("dism.exe")
-                .args(["/Online", "/Cleanup-Image", "/StartComponentCleanup", "/Quiet", "/NoRestart"])
+            let start = std::time::Instant::now();
+            // no /Quiet: DISM prints "[====  42.0%  ]" which we show as live progress
+            let child = std::process::Command::new("dism.exe")
+                .args(["/Online", "/Cleanup-Image", "/StartComponentCleanup", "/NoRestart"])
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::null())
                 .creation_flags(0x0800_0000)
-                .output();
-            let after = crate::checks::disk_space(drive).map(|(f, _)| f).unwrap_or(0.0);
-            let freed = ((after - before).max(0.0) * 1024f64.powi(3)) as u64;
-            let note = match out {
-                Ok(o) if o.status.success() => String::new(),
-                Ok(o) => format!(
-                    "Windows skipped it (code {}). Usually an update is waiting for a restart: restart and try again.",
-                    o.status.code().unwrap_or(-1)
-                ),
+                .spawn();
+            let note = match child {
+                Ok(mut ch) => {
+                    let mut buf = [0u8; 512];
+                    let mut tail = String::new();
+                    if let Some(mut out) = ch.stdout.take() {
+                        while let Ok(n) = out.read(&mut buf) {
+                            if n == 0 {
+                                break;
+                            }
+                            tail.push_str(&String::from_utf8_lossy(&buf[..n]));
+                            if tail.len() > 400 {
+                                tail = tail[tail.len() - 200..].to_string();
+                            }
+                            let pct = last_percent(&tail);
+                            let mins = start.elapsed().as_secs() / 60;
+                            progress(match pct {
+                                Some(p) => format!("{p:.0} % ({mins} min)"),
+                                None => format!("starting ({mins} min)"),
+                            });
+                        }
+                    }
+                    match ch.wait() {
+                        Ok(st) if st.success() => String::new(),
+                        Ok(st) => format!(
+                            "Windows skipped it (code {}). Usually an update is waiting for a restart: restart and try again.",
+                            st.code().unwrap_or(-1)
+                        ),
+                        Err(e) => e.to_string(),
+                    }
+                }
                 Err(e) => e.to_string(),
             };
+            let after = crate::checks::disk_space(drive).map(|(f, _)| f).unwrap_or(0.0);
+            let freed = ((after - before).max(0.0) * 1024f64.powi(3)) as u64;
             Result { freed, skipped: 0, note }
         }
     }
+}
+
+/// last "12.3%" in DISM's output
+fn last_percent(s: &str) -> Option<f32> {
+    let i = s.rfind('%')?;
+    let head = &s[..i];
+    let start = head.rfind(|c: char| !(c.is_ascii_digit() || c == '.' || c == ',')).map(|x| x + 1).unwrap_or(0);
+    head[start..].replace(',', ".").parse().ok()
 }
 
 pub fn fmt(bytes: u64) -> String {

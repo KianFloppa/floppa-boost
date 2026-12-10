@@ -1,6 +1,6 @@
 {
-  "version": "0.8.0",
-  "sha256": "b5268958302db1228a74b75d0cf3e3da4a458ff56b96caf1886ee70d129aef20",
+  "version": "0.9.0",
+  "sha256": "21a0e9255cdee5436b3260527d093f7745af406920ee610aef8297bf9b9be5c7",
   "file": "FloppaBoost.exe",
-  "notes": "Fixed hidden power settings (USB selective suspend), Defender exclusion for THE FINALS, optional animations/transparency off"
+  "notes": "Live progress for the Windows Update cleanup, update checks every 30 min, Check for updates button"
 }

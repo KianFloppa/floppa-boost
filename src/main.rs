@@ -11,6 +11,8 @@ mod update;
 mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// shown once after the app updated itself
+pub const WHATS_NEW: &str = "live progress for the Windows Update cleanup (runs last now), update checks every 30 minutes with a Check for updates button, restarts only when nothing is running.";
 
 fn main() -> eframe::Result<()> {
     unsafe {
