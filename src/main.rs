@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new (optional): files THE FINALS opens (shader cache, configs) are skipped by Defender's live scan while you play.";
+pub const WHATS_NEW: &str = "new: network checksum offloads back on, so the network chip does packet checks instead of your CPU.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

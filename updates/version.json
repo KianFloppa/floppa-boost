@@ -1,6 +1,6 @@
 {
-  "version": "0.37.0",
-  "sha256": "431bdc448919435fb5fec2f72b8d8cd0a0c33d136e6ba76bbde2ebea93e51667",
+  "version": "0.38.0",
+  "sha256": "e325f35ed9321d462e080f038238eeef65815d31156536d399fb8a9199553428",
   "file": "FloppaBoost.exe",
-  "notes": "Optional Defender process exclusions for THE FINALS"
+  "notes": "Network checksum offloads on"
 }

@@ -278,3 +278,6 @@ Checked on the user's PC (Steam, default path `C:\Program Files (x86)\Steam\stea
 
 ## v0.37.0 (2026-12-10)
 - **Defender process exclusions:** Microsoft Learn "Configure exclusions for files opened by processes": files opened by an excluded process are not scanned wherever they are; the process itself is still scanned unless also file-excluded; they apply to always-on real-time protection. Full path recommended over image name so malware can't reuse the name. Trade-off (Microsoft exclusions overview): process exclusions also stop network protection and ASR rules from inspecting the process. Optional, full paths of Discovery*.exe in the detected game folder only.
+
+## v0.38.0 (2026-12-10)
+- **Checksum offloads:** Microsoft Learn "Using registry values to enable and disable task offloading" / "Enumeration keywords": standardized keywords *IPChecksumOffloadIPv4, *TCPChecksumOffloadIPv4/IPv6, *UDPChecksumOffloadIPv4/IPv6 (and grouped *TCPUDPChecksumOffloadIPv4/IPv6) with values 0 Disabled, 1 Tx Enabled, 2 Rx Enabled, 3 (Default) Rx & Tx Enabled. Offloading moves checksum work from the CPU to the NIC. Set to 3 (or the highest supported value). Large Send Offload left alone (TCP send only; THE FINALS gameplay is UDP).
