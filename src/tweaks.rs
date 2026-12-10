@@ -90,6 +90,8 @@ pub enum Kind {
     TcpAutotune,
     /// remove old compatibility-mode flags from THE FINALS' exes
     CompatClean,
+    /// Wi-Fi adapter roaming aggressiveness / sensitivity to its lowest value
+    WifiRoamLow,
 }
 
 pub struct Tweak {
@@ -322,6 +324,28 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", name: "PowerThrottlingOff", on: d(1), default_off: Val::Missing, when_missing: d(0) }]),
         },
         Tweak {
+            id: "throttle_states_off",
+            name: "CPU throttle states off (plugged in)",
+            desc: "Throttle states (T-states) slow the CPU by skipping clock cycles, an old power-saving method on top of normal clock speeds. This tells Windows not to use them while plugged in, so the CPU only changes speed the normal way. Only changes the plugged-in setting of your active power plan.",
+            category: Category::Power,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::PowerSetting { sub: "54533251-82be-4824-96c1-47b60b740d00", settings: &["3b04d4fd-1cc7-4f23-ab1c-d1337819c4bb"], on: 0, default_off: 1 },
+        },
+        Tweak {
+            id: "device_idle_performance",
+            name: "Device idle policy: Performance (plugged in)",
+            desc: "Tells drivers to use their performance idle timeouts instead of power-saving ones, so devices wait longer before powering down between uses. Only changes the plugged-in setting of your active power plan.",
+            category: Category::Power,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::PowerSetting { sub: "fea3413e-7e05-4911-9a71-700331f1c294", settings: &["4faab71a-92e5-4726-b531-224559672d19"], on: 0, default_off: 1 },
+        },
+        Tweak {
             id: "usb3_lpm_off",
             name: "USB 3 link power saving off (plugged in)",
             desc: "USB 3 connections can drop into low-power link states (U1/U2) between data transfers and need a moment to wake up again. This keeps the links of your mouse, keyboard, headset and USB drives fully awake. Only changes the plugged-in setting of your active power plan.",
@@ -461,6 +485,17 @@ pub fn all() -> Vec<Tweak> {
             recommended: true,
             detect: None,
             kind: Kind::TcpAutotune,
+        },
+        Tweak {
+            id: "wifi_roam_low",
+            name: "Wi-Fi roaming aggressiveness lowest",
+            desc: "Wi-Fi only. Your Wi-Fi card regularly scans for a stronger access point to switch to, and every scan briefly takes it off your network, which shows up as ping spikes. A desktop PC doesn't move, so this sets roaming to the lowest level the driver offers. Your connection drops for a second while it is applied.",
+            category: Category::Network,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::WifiRoamLow,
         },
         Tweak {
             id: "wifi_max_perf",
@@ -855,6 +890,8 @@ pub struct Backup {
     pub tcp_autotune_old: Option<String>,
     /// compatibility flags removed from THE FINALS: "HKCU|<exe path>" -> old value
     pub compat: BTreeMap<String, Val>,
+    /// Wi-Fi roaming values before Floppa Boost: (adapter, keyword, old value)
+    pub wifi_roam: Vec<(String, String, String)>,
 }
 
 fn data_dir() -> PathBuf {
@@ -915,6 +952,7 @@ impl Backup {
             || (id == "last_access_off" && self.last_access_old.is_some())
             || (id == "tcp_autotune" && self.tcp_autotune_old.is_some())
             || (id == "finals_compat_clean" && !self.compat.is_empty())
+            || (id == "wifi_roam_low" && !self.wifi_roam.is_empty())
     }
 }
 
@@ -1421,6 +1459,20 @@ fn eee_props() -> Vec<EeeProp> {
         .collect()
 }
 
+/// Wi-Fi roaming aggressiveness (Intel) / roaming sensitivity (Realtek, MediaTek): the raw value shown as "Lowest",
+/// or "Disabled" if the driver has no "Lowest". Read from the driver's own value list, so it works in any language.
+fn roam_props() -> Vec<EeeProp> {
+    let script = "Get-NetAdapter -Physical | Where-Object { $_.NdisPhysicalMedium -eq 9 } | ForEach-Object { $a = $_.Name; Get-NetAdapterAdvancedProperty -Name $a -AllProperties -ErrorAction SilentlyContinue | Where-Object { $_.RegistryKeyword -match 'Roam' -or $_.DisplayName -match 'Roam' } | ForEach-Object { $low = ''; $dis = ''; for ($i = 0; $i -lt $_.ValidDisplayValues.Count; $i++) { $d = $_.ValidDisplayValues[$i]; if ($d -match '^(1\\.\\s*)?(Lowest|Niedrigst[e]?)$') { $low = $_.ValidRegistryValues[$i] }; if ($d -match '^(Disabled?|Off|Aus|Deaktiviert)$') { $dis = $_.ValidRegistryValues[$i] } }; $off = if ($low -ne '') { $low } else { $dis }; if ($off -ne '') { $a + '|' + $_.RegistryKeyword + '|' + ($_.RegistryValue -join ',') + '|' + $off } } }";
+    ps(script)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| {
+            let p: Vec<&str> = l.trim().split('|').collect();
+            (p.len() == 4).then(|| EeeProp { adapter: p[0].into(), keyword: p[1].into(), value: p[2].into(), off: p[3].into() })
+        })
+        .collect()
+}
+
 // ---------------- TRIM ----------------
 
 /// physical connected adapters that support RSS: (name, enabled)
@@ -1611,6 +1663,7 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::AnimationsOff => animations() == Some((false, false)),
         Kind::NetPowerSaveOff => net_powersave().iter().all(|(_, on)| !on),
         Kind::EeeOff => eee_props().iter().all(|p| p.value == p.off),
+        Kind::WifiRoamLow => roam_props().iter().all(|p| p.value == p.off),
         Kind::TrimOn => trim_disabled() == Some(0),
         Kind::ServiceOff(name) => service_start(name) == Some(4),
         Kind::DefenderLight => defender_scan().map_or(false, |(low, load)| low && load <= 30),
@@ -1693,6 +1746,7 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
     match &t.kind {
         Kind::NetPowerSaveOff if net_powersave().is_empty() => return Status::Unsupported,
         Kind::EeeOff if eee_props().is_empty() && b.eee.is_empty() => return Status::Unsupported,
+        Kind::WifiRoamLow if roam_props().is_empty() && b.wifi_roam.is_empty() => return Status::Unsupported,
         Kind::PowerSetting { sub, settings, .. } if settings.iter().all(|st| power_setting_ac(sub, st).is_none()) => return Status::Unsupported,
         Kind::TrimOn if trim_disabled().is_none() => return Status::Unsupported,
         Kind::ServiceOff(name) if service_start(name).is_none() => return Status::Unsupported,
@@ -1792,7 +1846,7 @@ pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), 
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow => apply_extra(t, b)?,
         Kind::CompatClean => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             for (root, name, old, cleaned) in compat_entries(f) {
@@ -1898,6 +1952,18 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
                     p.keyword.replace('\'', "''"),
                     p.off
                 ))?;
+            }
+        }
+        Kind::WifiRoamLow => {
+            for p in roam_props() {
+                if p.value == p.off {
+                    continue;
+                }
+                if !b.wifi_roam.iter().any(|(a, k, _)| *a == p.adapter && *k == p.keyword) {
+                    b.wifi_roam.push((p.adapter.clone(), p.keyword.clone(), p.value.clone()));
+                    b.save();
+                }
+                ps(&format!("Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'", p.adapter.replace('\'', "''"), p.keyword.replace('\'', "''"), p.off))?;
             }
         }
         Kind::RssOn => {
@@ -2022,6 +2088,11 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
                 ps(&format!("Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'", a.replace('\'', "''"), k.replace('\'', "''"), v.replace('\'', "''")))?;
             }
         }
+        Kind::WifiRoamLow => {
+            for (a, k, v) in std::mem::take(&mut b.wifi_roam) {
+                ps(&format!("Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'", a.replace('\'', "''"), k.replace('\'', "''"), v.replace('\'', "''")))?;
+            }
+        }
         Kind::RssOn => {
             for name in std::mem::take(&mut b.rss) {
                 if name == "*global*" {
@@ -2127,7 +2198,7 @@ pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(),
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow => revert_extra(t, b)?,
         Kind::DefenderExclusion => {
             for p in std::mem::take(&mut b.defender_added) {
                 ps(&format!("Remove-MpPreference -ExclusionPath '{}'", p.replace('\'', "''")))?;

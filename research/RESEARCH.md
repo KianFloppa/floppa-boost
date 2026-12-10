@@ -251,3 +251,8 @@ Checked on the user's PC (Steam, default path `C:\Program Files (x86)\Steam\stea
 
 ## v0.31.0 (2026-12-10)
 - **NVMe power states:** Microsoft Learn, "Power management for storage hardware devices - NVMe": StorNVMe uses Primary/Secondary NVMe Idle Timeout (d639518a-e56d-4345-8af2-b9f32fb26109 / d3d55efd-c1ff-424e-9dc3-441be7833010) to decide when the device is idle, and Primary/Secondary Power State Transition Latency Tolerance (fc95af4d-40e7-4b6d-835a-56d131dbc80e / dbc9e238-6de9-49e3-92cd-8c2b4946b472) to choose the deepest power state whose ENLAT+EXLAT fits the tolerance; higher tolerance = deeper states. The Performance scheme's AC default for both tolerances is 0 ms; Floppa Boost sets 0 ms on AC for the active plan.
+
+## v0.32.0 (2026-12-10)
+- **Throttle states:** Microsoft "Processor power policy on Windows": setting 3b04d4fd-1cc7-4f23-ab1c-d1337819c4bb, 0 Disabled = throttle states are not used, 1 Enabled = throttle states can be used. Set to Disabled on AC.
+- **Device idle policy:** "Other power settings" subgroup fea3413e-7e05-4911-9a71-700331f1c294, setting 4faab71a-92e5-4726-b531-224559672d19: 0 Performance, 1 Power savings (selects conservation vs performance idle timeouts for devices). Set to Performance on AC; usually already the AC default, then shown as already optimized.
+- **Wi-Fi roaming aggressiveness:** Intel "Roaming Aggressiveness" (1. Lowest … 5. Highest) controls how readily the card scans for and switches to another access point; scans take the radio off-channel briefly. Lowest is recommended for stationary PCs. Implemented driver-independently via the adapter's own ValidDisplayValues list; Unsupported when no Wi-Fi adapter offers such a property.

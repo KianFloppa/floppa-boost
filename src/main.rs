@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: NVMe SSD deep sleep off (plugged in), so your M.2 SSD doesn't need to wake up while the game loads map data.";
+pub const WHATS_NEW: &str = "new: CPU throttle states off, device idle policy Performance, and Wi-Fi roaming aggressiveness lowest.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

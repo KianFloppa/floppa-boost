@@ -1,6 +1,6 @@
 {
-  "version": "0.31.0",
-  "sha256": "6010e0f82290a6a31bcc66c1a301c2a3b03666dc6d9f6d4f502c9e7787efaf3b",
+  "version": "0.32.0",
+  "sha256": "98305c36f18b7b899dcb3f760eaf7a8c8a1529549285f29f5c40b2f33532c8e1",
   "file": "FloppaBoost.exe",
-  "notes": "NVMe SSD deep sleep off (plugged in)"
+  "notes": "CPU throttle states off, device idle policy Performance, Wi-Fi roaming lowest"
 }
