@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: Fault Tolerant Heap off, and the THE FINALS compatibility cleanup now also removes a Fault Tolerant Heap entry Windows may have put on the game after crashes.";
+pub const WHATS_NEW: &str = "new (optional): visual effects performance mode, like WinUtil and WinToys, with smooth fonts and thumbnails kept.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

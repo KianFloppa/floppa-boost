@@ -1,6 +1,6 @@
 {
-  "version": "0.41.0",
-  "sha256": "313a522ee7686adf20e66c29ed57edc159058e277b5555c2eb1031759c576434",
+  "version": "0.42.0",
+  "sha256": "5b601bad9fad85f4b7993f718620e484254caa1cc38f9ed5ef9b8db42ddca0eb",
   "file": "FloppaBoost.exe",
-  "notes": "Fault Tolerant Heap off; remove FTH entry from THE FINALS"
+  "notes": "Optional visual effects performance mode"
 }
