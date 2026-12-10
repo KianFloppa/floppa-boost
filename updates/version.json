@@ -1,6 +1,6 @@
 {
-  "version": "0.26.0",
-  "sha256": "3881648e1c8b81820192eb0145314b46b7e40f935525a5f768ac8de93e512ed1",
+  "version": "0.27.0",
+  "sha256": "d739d02f057d11614f39f1f0219f662fceaa0570ac6b130926fa8b3daea7c3df",
   "file": "FloppaBoost.exe",
-  "notes": "PCIe lane check for AMD and NVIDIA graphics cards"
+  "notes": "Optional Location services off, Wi-Fi hint"
 }

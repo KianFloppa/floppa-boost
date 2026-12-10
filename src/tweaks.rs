@@ -647,6 +647,17 @@ pub fn all() -> Vec<Tweak> {
             ]),
         },
         Tweak {
+            id: "location_off",
+            name: "Location services off",
+            desc: "Windows and apps stop looking up where you are. On Wi-Fi, location lookups make the adapter scan for nearby networks, which can cause short ping spikes in online games. Weather, Maps and Find my device lose your location. Matters mostly on Wi-Fi. Optional.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location", name: "Value", on: Val::Str("Deny".into()), default_off: Val::Str("Allow".into()), when_missing: Val::Str("Allow".into()) }]),
+        },
+        Tweak {
             id: "adid_off",
             name: "Advertising ID and tailored experiences off",
             desc: "Apps can no longer use your advertising ID for personalized ads, Microsoft no longer uses your diagnostic data for tailored tips and offers, and websites don't get your language list.",

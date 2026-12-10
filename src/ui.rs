@@ -535,6 +535,9 @@ impl App {
                         check_row(ui, Some(false), true, &format!("Page file is on a hard disk ({l}:)"), "when RAM gets full, Windows swaps to the slow HDD and the game stutters: in System > About > Advanced system settings > Performance > Advanced > Virtual memory, put the page file on your SSD (System managed) instead");
                     }
                 }
+                if sl.wifi_only == Some(true) {
+                    check_row(ui, Some(false), true, "You're online over Wi-Fi", "a network cable gives lower and steadier ping in THE FINALS; on Wi-Fi, the Network boosts (Wi-Fi power saving off, Location services off) help a little");
+                }
                 for (name, advice) in &sl.fps_apps {
                     check_row(ui, Some(false), true, &format!("{name} is running"), advice);
                 }

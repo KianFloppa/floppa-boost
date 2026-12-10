@@ -156,6 +156,8 @@ pub struct Slow {
     pub bus: Vec<(char, String)>,
     /// drive letters that hold a page file
     pub pagefile_drives: Vec<char>,
+    /// connected network: Some(true) = only Wi-Fi is connected, Some(false) = wired
+    pub wifi_only: Option<bool>,
     /// AMD CPUs only: installed AMD Chipset Software version ("" = not installed)
     pub amd_chipset: Option<String>,
     /// running apps known to cost FPS: (process, advice)
@@ -166,6 +168,7 @@ pub fn slow_checks(letters: &[char]) -> Slow {
     let mut script = String::from(
         "try { $m = @(Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop); 'ram=' + $m.Count + '|' + $m[0].SMBIOSMemoryType + '|' + $m[0].ConfiguredClockSpeed + '|' + $m[0].Speed } catch {}\n\
          try { $c = 'Win32_PerfFormattedData_Counters_ProcessorInformation'; $null = Get-CimInstance $c -ErrorAction Stop; Start-Sleep -Milliseconds 700; 'plimit=' + (Get-CimInstance $c -ErrorAction Stop | Where-Object { $_.Name -eq '_Total' }).PercentPerformanceLimit } catch {}\n\
+         try { $up = @(Get-NetAdapter -Physical -ErrorAction Stop | Where-Object Status -eq 'Up'); if ($up.Count) { 'wifi=' + [int](@($up | Where-Object { $_.NdisPhysicalMedium -ne 9 }).Count -eq 0) } } catch {}\n\
          try { Get-CimInstance Win32_PageFileUsage -ErrorAction Stop | ForEach-Object { 'pf=' + $_.Name.Substring(0,1) } } catch {}\n\
          try { $g = Get-CimInstance -Namespace root\\Microsoft\\Windows\\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction Stop; 'hvci=' + [int]($g.SecurityServicesRunning -contains 2) } catch {}\n",
     );
@@ -221,6 +224,8 @@ pub fn slow_checks(letters: &[char]) -> Slow {
                 if p.len() == 5 {
                     lanes.push((p[0].to_string(), p[1].parse().unwrap_or(9), p[2].to_uppercase(), p[3].trim().parse().ok(), p[4].trim().parse().ok()));
                 }
+            } else if let Some(v) = line.strip_prefix("wifi=") {
+                s.wifi_only = Some(v.trim() == "1");
             } else if let Some(v) = line.strip_prefix("amdchip=") {
                 s.amd_chipset = Some(v.trim().to_string());
             } else if let Some(v) = line.strip_prefix("x3dsvc=") {

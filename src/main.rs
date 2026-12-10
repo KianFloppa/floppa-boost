@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "the PCIe lane check now works for AMD and NVIDIA graphics cards (from Windows' own device data).";
+pub const WHATS_NEW: &str = "optional Location services off (fewer Wi-Fi scans), and a hint when you play over Wi-Fi.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

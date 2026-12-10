@@ -230,3 +230,8 @@ Checked on the user's PC (Steam, default path `C:\Program Files (x86)\Steam\stea
 
 ## v0.26.0 (2026-12-10)
 - **PCIe lanes on AMD:** Windows exposes PCIe link data per device as DEVPKEY_PciDevice_CurrentLinkWidth / MaxLinkWidth (readable with Get-PnpDeviceProperty, vendor-independent). Radeon RX cards sit behind an on-card PCIe switch (upstream + downstream port, vendor 1002), so the GPU function reports the internal link; the upstream port carries the real slot link. The check uses the outermost device with the GPU's vendor id and ignores the CPU root port (AMD CPU = 1022), so cards that are x8 by design (e.g. RX 7600 XT) aren't flagged. Logic covered by unit tests (lane_tests in checks.rs).
+
+## v0.27.0 (2026-12-10)
+- **Location services:** Windows locates the PC mainly via nearby Wi-Fi networks, so location requests trigger Wi-Fi scans; scans briefly take the radio off-channel, a known cause of periodic ping spikes on Wi-Fi. Optional, only relevant on Wi-Fi. Same value the Settings > Privacy > Location switch writes (HKLM ConsentStore\location Value Allow/Deny).
+- **Wi-Fi check:** NdisPhysicalMedium 9 = Native 802.11; hint only.
+- **AMD Instant Replay:** AMD measured about 3-4 % FPS cost for ReLive recording (Guru3D, Crimson ReLive 2016 analysis). Not added as a toggle: the user records clips, and the Adrenalin registry layout for it isn't documented.
