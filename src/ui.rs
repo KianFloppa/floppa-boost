@@ -287,19 +287,25 @@ impl App {
             let mut restart = false;
             for i in ids {
                 let t = &all[i];
-                if tweaks::status(t, &b, &f) != Status::Off {
-                    continue;
-                }
-                prog(format!("{}...", t.name));
-                match tweaks::apply(t, &mut b, &f) {
-                    Ok(()) => {
+                // a crash inside one boost must never leave "Optimize the rest" running forever
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    if tweaks::status(t, &b, &f) != Status::Off {
+                        return None;
+                    }
+                    prog(format!("{}...", t.name));
+                    Some(tweaks::apply(t, &mut b, &f))
+                }))
+                .unwrap_or_else(|_| Some(Err("skipped after an internal error (please report this)".to_string())));
+                match r {
+                    None => continue,
+                    Some(Ok(())) => {
                         tweaks::log_change(&format!("ON   {}", t.name));
                         if t.restart && t.id != "hags" {
                             restart = true;
                         }
                         results.push((t.name.to_string(), String::new()));
                     }
-                    Err(e) => results.push((t.name.to_string(), e)),
+                    Some(Err(e)) => results.push((t.name.to_string(), e)),
                 }
             }
             let mut j = job.lock().unwrap();
@@ -1150,10 +1156,16 @@ impl App {
                                 let jp = job.clone();
                                 let cp = c2.clone();
                                 let name = c.name.to_string();
-                                let r = crate::clean::clean(&c, &mut |p: String| {
-                                    jp.lock().unwrap().current = format!("{name}: {p}");
-                                    cp.request_repaint();
-                                });
+                                // a crash inside one category must never leave the cleanup "running" forever
+                                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                    crate::clean::clean(&c, &mut |p: String| {
+                                        if let Ok(mut j) = jp.lock() {
+                                            j.current = format!("{name}: {p}");
+                                        }
+                                        cp.request_repaint();
+                                    })
+                                }))
+                                .unwrap_or_else(|_| crate::clean::Result { freed: 0, skipped: 0, note: "stopped by an internal error, nothing else was changed (please report this)".into() });
                                 job.lock().unwrap().results.push((c.name.to_string(), r.freed, r.skipped, r.note));
                             }
                             let mut j = job.lock().unwrap();

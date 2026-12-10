@@ -269,7 +269,7 @@ pub fn clean(c: &Cat, progress: &mut dyn FnMut(String)) -> Result {
                             }
                             tail.push_str(&String::from_utf8_lossy(&buf[..n]));
                             if tail.len() > 400 {
-                                tail = tail[tail.len() - 200..].to_string();
+                                tail = keep_tail(&tail, 200);
                             }
                             let pct = last_percent(&tail);
                             let mins = start.elapsed().as_secs() / 60;
@@ -297,12 +297,23 @@ pub fn clean(c: &Cat, progress: &mut dyn FnMut(String)) -> Result {
     }
 }
 
+/// The last `n` bytes of `s`, moved forward to the next character boundary. DISM's text is not UTF-8
+/// (German umlauts arrive as replacement characters of 3 bytes), so cutting at a fixed byte could
+/// land inside a character and crash the cleanup.
+fn keep_tail(s: &str, n: usize) -> String {
+    let mut cut = s.len().saturating_sub(n);
+    while cut < s.len() && !s.is_char_boundary(cut) {
+        cut += 1;
+    }
+    s[cut..].to_string()
+}
+
 /// last "12.3%" in DISM's output
 fn last_percent(s: &str) -> Option<f32> {
     let i = s.rfind('%')?;
-    let head = &s[..i];
-    let start = head.rfind(|c: char| !(c.is_ascii_digit() || c == '.' || c == ',')).map(|x| x + 1).unwrap_or(0);
-    head[start..].replace(',', ".").parse().ok()
+    // digits, '.' and ',' directly before the '%' (spaces in between are skipped, some languages print "12,3 %")
+    let num: String = s[..i].chars().rev().skip_while(|c| c.is_whitespace() || *c == '\u{a0}' || *c == '\u{fffd}').take_while(|c| c.is_ascii_digit() || *c == '.' || *c == ',').collect::<Vec<char>>().into_iter().rev().collect();
+    num.replace(',', ".").parse().ok()
 }
 
 pub fn fmt(bytes: u64) -> String {

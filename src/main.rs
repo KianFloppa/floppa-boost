@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "on Windows Insider PCs the two telemetry boosts are now skipped (Insider builds need diagnostic data); Energy saver is switched off before the power mode is set; new optional: wallpaper slideshow paused.";
+pub const WHATS_NEW: &str = "fixed a possible crash of the Windows Update cleanup on German (and other non-English) Windows, and one failing check or boost can no longer leave the app stuck on checking or cleaning.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

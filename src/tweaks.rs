@@ -2249,12 +2249,15 @@ pub fn status_all(tweaks: &[Tweak], b: &Backup, finals: &Option<PathBuf>) -> Vec
                 if i >= n {
                     break;
                 }
-                let st = status(&tweaks[i], b, finals);
-                out.lock().unwrap()[i] = Some(st);
+                // a crash inside one check must not stop the others or leave the app "checking" forever
+                let st = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| status(&tweaks[i], b, finals))).unwrap_or(Status::Unsupported);
+                if let Ok(mut o) = out.lock() {
+                    o[i] = Some(st);
+                }
             });
         }
     });
-    out.into_inner().unwrap().into_iter().map(|s| s.unwrap_or(Status::Unsupported)).collect()
+    out.into_inner().unwrap_or_else(|e| e.into_inner()).into_iter().map(|s| s.unwrap_or(Status::Unsupported)).collect()
 }
 
 pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {

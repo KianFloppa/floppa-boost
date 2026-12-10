@@ -1,6 +1,6 @@
 {
-  "version": "0.48.0",
-  "sha256": "b83bcb7dbb3730a001bc9e4b0b2db372f6474adb08a60ab148ece127669c268b",
+  "version": "0.49.0",
+  "sha256": "616cb2b12f81d83b056f1e91c268efe918a5a8db2e880ac827bb78388fd47ad6",
   "file": "FloppaBoost.exe",
-  "notes": "Insider PCs: telemetry boosts skipped; Energy saver off runs first; optional wallpaper slideshow pause"
+  "notes": "Fix possible cleanup crash on non-English Windows; one failing item can no longer freeze the app"
 }
