@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "background Windows Update and Store downloads are capped at 25 % of your internet, so they can't cause ping spikes mid-match.";
+pub const WHATS_NEW: &str = "the PCIe lane check now works for AMD and NVIDIA graphics cards (from Windows' own device data).";
 
 fn main() -> eframe::Result<()> {
     unsafe {

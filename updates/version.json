@@ -1,6 +1,6 @@
 {
-  "version": "0.25.0",
-  "sha256": "54c67cc68f51fbeead89dd92c45501e188d68637f51cd970739059eb46923003",
+  "version": "0.26.0",
+  "sha256": "3881648e1c8b81820192eb0145314b46b7e40f935525a5f768ac8de93e512ed1",
   "file": "FloppaBoost.exe",
-  "notes": "Background update downloads capped at 25 %"
+  "notes": "PCIe lane check for AMD and NVIDIA graphics cards"
 }

@@ -116,6 +116,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.26.0** (2026-12-10): PCIe lane check for all GPU vendors: `Get-PnpDeviceProperty` DEVPKEY_PciDevice_CurrentLinkWidth / MaxLinkWidth, walking up through same-vendor bridges (AMD Radeon cards have an internal PCIe switch, so the outermost AMD device is the real slot link; the CPU root port is ignored so x8 cards don't show a false warning). nvidia-smi stays as fallback. Intel GPUs skipped (Intel root ports share the vendor id).
 - **0.25.0** (2026-12-10): New: limit background update downloads to 25 % (`HKLM\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization\DOPercentageMaxBackgroundBandwidth` = 25; default 0 = dynamic). Revert removes the policy value.
 - **0.24.0** (2026-12-10): New: SysMain (Superfetch) off (optional, `SysMain` service, original start type restored). New check on AMD CPUs: installed "AMD Chipset Software" version (Uninstall registry), warning below 7.01.08.129 (adds the AMD Application Compatibility Database driver).
 - **0.23.0** (2026-12-10): New: remove old compatibility flags from THE FINALS' exes (`AppCompatFlags\Layers` in HKCU and HKLM: DISABLEDXMAXIMIZEDWINDOWEDMODE, WIN*/VISTA*/NT4 compatibility modes, 256COLOR/16BITCOLOR/640X480, DISABLETHEMES). RUNASADMIN, HIGHDPIAWARE and other flags are kept; old values are backed up and restored on revert.

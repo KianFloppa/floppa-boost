@@ -501,7 +501,7 @@ impl App {
                 }
                 if let Some((name, cur, max)) = &sl.pcie {
                     if cur < max {
-                        check_row(ui, Some(false), false, &format!("{name} runs with {cur} PCIe lanes, it supports {max}"), "the card usually sits in a lower slot or not fully seated: put it in the top long slot (PC off and unplugged) for full bandwidth");
+                        check_row(ui, Some(false), false, &format!("{name} runs with {cur} PCIe lanes, it supports {max}"), "the card usually sits in a lower slot, is not fully seated, or a riser cable limits it: put it in the top long slot (PC off and unplugged) for full bandwidth");
                     } else {
                         check_row(ui, Some(true), false, &format!("{name} uses all {max} PCIe lanes"), "");
                     }

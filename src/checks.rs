@@ -183,15 +183,21 @@ pub fn slow_checks(letters: &[char]) -> Slow {
         script.push_str("try { 'x3dsvc=' + (Get-Service amd3dvcacheSvc -ErrorAction Stop).Status } catch { 'x3dsvc=Missing' }\n");
         script.push_str("'gamebar=' + [int]([bool](Get-AppxPackage Microsoft.XboxGamingOverlay -ErrorAction SilentlyContinue))\n");
     }
+    // PCIe lanes of every graphics card, from Windows' device properties (any vendor).
+    // Walks up from the GPU through bridges of the same vendor (AMD cards have an internal
+    // switch), so the last same-vendor device is where the card meets the motherboard.
+    script.push_str(r#"try { Get-PnpDevice -Class Display -PresentOnly -ErrorAction Stop | Where-Object { $_.InstanceId -like 'PCI\*' } | ForEach-Object { $n = $_.FriendlyName; $id = $_.InstanceId; for ($i = 0; $i -lt 4 -and $id; $i++) { $c = (Get-PnpDeviceProperty -InstanceId $id -KeyName DEVPKEY_PciDevice_CurrentLinkWidth -ErrorAction SilentlyContinue).Data; $m = (Get-PnpDeviceProperty -InstanceId $id -KeyName DEVPKEY_PciDevice_MaxLinkWidth -ErrorAction SilentlyContinue).Data; $v = if ($id -match 'VEN_([0-9A-F]{4})') { $matches[1] } else { '' }; 'lane=' + $n + '|' + $i + '|' + $v + '|' + $c + '|' + $m; $id = (Get-PnpDeviceProperty -InstanceId $id -KeyName DEVPKEY_Device_Parent -ErrorAction SilentlyContinue).Data } } } catch {}
+"#);
     let out = crate::run::ps(&script, 30);
     let mut s = Slow::default();
+    let mut lanes: Vec<(String, u32, String, Option<u32>, Option<u32>)> = Vec::new();
     s.fps_apps = fps_apps();
     let mut x3d_svc = None;
     let mut gamebar = None;
     s.cpu_load = cpu_load();
     s.heavy = heavy_apps();
     s.gpu = gpu_apps();
-    s.pcie = nvidia_pcie();
+    s.pcie = nvidia_pcie(); // fallback; replaced below by Windows' own data when available
     if let Ok(o) = out {
         for line in o.stdout.lines() {
             let line = line.trim();
@@ -209,6 +215,11 @@ pub fn slow_checks(letters: &[char]) -> Slow {
             } else if let Some(v) = line.strip_prefix("pf=") {
                 if let Some(c) = v.trim().chars().next() {
                     s.pagefile_drives.push(c.to_ascii_uppercase());
+                }
+            } else if let Some(v) = line.strip_prefix("lane=") {
+                let p: Vec<&str> = v.split('|').collect();
+                if p.len() == 5 {
+                    lanes.push((p[0].to_string(), p[1].parse().unwrap_or(9), p[2].to_uppercase(), p[3].trim().parse().ok(), p[4].trim().parse().ok()));
                 }
             } else if let Some(v) = line.strip_prefix("amdchip=") {
                 s.amd_chipset = Some(v.trim().to_string());
@@ -232,10 +243,51 @@ pub fn slow_checks(letters: &[char]) -> Slow {
             }
         }
     }
+    if let Some(l) = pcie_from_lanes(&lanes) {
+        s.pcie = Some(l);
+    }
     if x3d {
         s.x3d = Some((x3d_svc.unwrap_or_else(|| "Unknown".into()), gamebar.unwrap_or(true)));
     }
     s
+}
+
+/// From the chain GPU -> parent -> ...: the outermost device of the GPU's own vendor is the card's
+/// link to the motherboard. Skipped for Intel GPUs (Intel CPU root ports share the vendor id).
+fn pcie_from_lanes(lanes: &[(String, u32, String, Option<u32>, Option<u32>)]) -> Option<(String, u32, u32)> {
+    let mut names: Vec<&String> = lanes.iter().map(|l| &l.0).collect();
+    names.dedup();
+    let mut worst: Option<(String, u32, u32)> = None;
+    for name in names {
+        let mut chain: Vec<_> = lanes.iter().filter(|l| &l.0 == name).collect();
+        chain.sort_by_key(|l| l.1);
+        let Some(first) = chain.first() else { continue };
+        let ven = first.2.clone();
+        if ven.is_empty() || ven == "8086" || name.to_lowercase().contains("microsoft") {
+            continue;
+        }
+        let mut edge = None;
+        for l in &chain {
+            if l.2 != ven {
+                break;
+            }
+            if let (Some(c), Some(m)) = (l.3, l.4) {
+                if c > 0 && m > 0 {
+                    edge = Some((c, m));
+                }
+            }
+        }
+        if let Some((c, m)) = edge {
+            let better = match &worst {
+                Some((_, wc, wm)) => (c as f64 / m as f64) < (*wc as f64 / *wm as f64),
+                None => true,
+            };
+            if better {
+                worst = Some((name.clone(), c, m));
+            }
+        }
+    }
+    worst
 }
 
 /// "7.01.08.129" style versions compared number by number
@@ -697,5 +749,29 @@ fn ntset() -> Option<NtSsi> {
             return None;
         }
         GetProcAddress(h, b"NtSetSystemInformation\0".as_ptr()).map(|f| std::mem::transmute(f))
+    }
+}
+
+#[cfg(test)]
+mod lane_tests {
+    use super::pcie_from_lanes;
+    fn l(n: &str, i: u32, v: &str, c: u32, m: u32) -> (String, u32, String, Option<u32>, Option<u32>) {
+        (n.into(), i, v.into(), Some(c), Some(m))
+    }
+    #[test]
+    fn amd_internal_switch_uses_upstream_port() {
+        // GPU reports internal x16, upstream port is the real slot link (x8 of x16), AMD CPU root port ignored
+        let v = vec![l("RX", 0, "1002", 16, 16), l("RX", 1, "1002", 16, 16), l("RX", 2, "1002", 8, 16), l("RX", 3, "1022", 8, 16)];
+        assert_eq!(pcie_from_lanes(&v), Some(("RX".into(), 8, 16)));
+    }
+    #[test]
+    fn x8_card_in_x16_slot_is_fine() {
+        let v = vec![l("RX 7600 XT", 0, "1002", 16, 16), l("RX 7600 XT", 1, "1002", 16, 16), l("RX 7600 XT", 2, "1002", 8, 8), l("RX 7600 XT", 3, "1022", 8, 16)];
+        assert_eq!(pcie_from_lanes(&v), Some(("RX 7600 XT".into(), 8, 8)));
+    }
+    #[test]
+    fn nvidia_direct() {
+        let v = vec![l("RTX", 0, "10DE", 16, 16), l("RTX", 1, "1022", 16, 16)];
+        assert_eq!(pcie_from_lanes(&v), Some(("RTX".into(), 16, 16)));
     }
 }
