@@ -1,6 +1,6 @@
 {
-  "version": "0.46.0",
-  "sha256": "d14ee63ffee20997923160c0e3c88e476359e829ea06d1ddc472cba2a1d5de94",
+  "version": "0.47.0",
+  "sha256": "401550cd61a49e22344783b3fc53dfae7795cc1a45d46197e82c72806de836ee",
   "file": "FloppaBoost.exe",
-  "notes": "Visual effects boost no longer overlaps with No animations; overlap audit of all boosts"
+  "notes": "Energy saver off (always-on and adaptive modes too)"
 }

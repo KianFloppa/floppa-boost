@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "\"Visual effects: performance mode\" no longer overlaps with \"No animations\": it is applied live through Windows' own settings call and each boost now changes its own effects only.";
+pub const WHATS_NEW: &str = "new: Energy saver off, including the always-on and adaptive modes that Windows 11 now also has on desktop PCs.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

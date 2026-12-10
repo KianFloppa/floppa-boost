@@ -442,6 +442,21 @@ pub fn all() -> Vec<Tweak> {
             ]),
         },
         Tweak {
+            id: "energy_saver_off",
+            name: "Energy saver off (also the \"always on\" and adaptive modes)",
+            desc: "Since Windows 11 24H2, Energy saver also exists on desktop PCs and can be set to always on or, in newer builds, to adaptive (Windows switches it on by itself). While it is on, Windows trades performance for lower power use, limits background work and locks the power mode setting. This switches Energy saver off, turns the adaptive mode off and removes the \"always on\" policy if one is set. Does nothing if it was never on. Restart recommended.",
+            category: Category::Power,
+            impact: Impact::Medium,
+            restart: true,
+            recommended: true,
+            detect: None,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\Power", name: "EnergySaverState", on: d(2), default_off: d(2), when_missing: d(2) },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows\CurrentVersion\whesvc", name: "ECP_WhatIf", on: d(1), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\Power\EnergySaver", name: "EnableEnergySaver", on: Val::Missing, default_off: Val::Missing, when_missing: Val::Missing },
+            ]),
+        },
+        Tweak {
             id: "throttle_states_off",
             name: "CPU throttle states off (plugged in)",
             desc: "Throttle states (T-states) slow the CPU by skipping clock cycles, an old power-saving method on top of normal clock speeds. This tells Windows not to use them while plugged in, so the CPU only changes speed the normal way. Only changes the plugged-in setting of your active power plan.",
