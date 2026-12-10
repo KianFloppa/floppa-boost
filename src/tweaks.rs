@@ -76,6 +76,12 @@ fn s(v: &str) -> Val {
 
 const DX_KEY: &str = r"Software\Microsoft\DirectX\UserGpuPreferences";
 const MOUSE: &str = r"Control Panel\Mouse";
+const IFEO_FINALS: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\Discovery.exe\PerfOptions";
+
+/// above normal (6) or high (3) already set counts as "priority already raised"
+fn priority_set() -> bool {
+    matches!(reg::read(Root::HKLM, IFEO_FINALS, "CpuPriorityClass"), Val::Dword(6) | Val::Dword(3))
+}
 
 pub fn all() -> Vec<Tweak> {
     vec![
@@ -176,6 +182,24 @@ pub fn all() -> Vec<Tweak> {
                 RegSet { root: Root::HKCU, path: MOUSE, name: "MouseThreshold1", on: s("0"), default_off: s("6"), when_missing: s("6") },
                 RegSet { root: Root::HKCU, path: MOUSE, name: "MouseThreshold2", on: s("0"), default_off: s("10"), when_missing: s("10") },
             ]),
+        },
+        Tweak {
+            id: "finals_priority",
+            name: "THE FINALS: above-normal CPU priority",
+            desc: "Windows starts Discovery.exe (THE FINALS) with \"above normal\" priority, so background apps can't steal CPU time from it. Windows sets this itself when the game starts (Image File Execution Options), no tool touches the running game. Optional: the gain is small on a PC without heavy background apps. Deliberately not \"High\" or \"Realtime\", which can starve audio, voice chat and mouse drivers and cause stutter.",
+            category: Category::Gaming,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: Some(priority_set),
+            kind: Kind::Reg(vec![RegSet {
+                root: Root::HKLM,
+                path: IFEO_FINALS,
+                name: "CpuPriorityClass",
+                on: d(6),
+                default_off: Val::Missing,
+                when_missing: Val::Missing,
+            }]),
         },
         Tweak {
             id: "delivery_opt_off",
@@ -428,8 +452,38 @@ fn today() -> String {
     format!("{:04}-{:02}-{:02}", st.wYear, st.wMonth, st.wDay)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Status {
+    On,
+    Off,
+    /// switched on, becomes active after a restart
+    Pending,
+    /// this PC can't use it (e.g. GPU without hardware scheduling)
+    Unsupported,
+}
+
+/// Real state. For GPU scheduling the graphics kernel is asked directly, so a setting that is
+/// already active is never switched on again (= no restart for nothing), and a setting that only
+/// waits for a restart shows as "waiting for restart".
+pub fn status(t: &Tweak, b: &Backup, finals: &Option<String>) -> Status {
+    if t.id == "hags" {
+        let reg_on = reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode") == Val::Dword(2);
+        return match crate::checks::hags_runtime() {
+            Some(h) if !h.supported => Status::Unsupported,
+            Some(h) if h.enabled => Status::On,
+            Some(_) => if reg_on { Status::Pending } else { Status::Off },
+            None => if reg_on { Status::On } else { Status::Off },
+        };
+    }
+    if is_on(t, b, finals) { Status::On } else { Status::Off }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
+    /// switched on, active after the next restart
+    WaitingRestart,
+    /// not available on this PC
+    NotSupported,
     /// optimized, and Floppa Boost never changed it
     AlreadyOptimized,
     /// optimized by Floppa Boost (original value is in the backup)
@@ -438,7 +492,14 @@ pub enum Origin {
     CanOptimize,
 }
 
-pub fn origin(t: &Tweak, on: bool, b: &Backup) -> Origin {
+pub fn origin(t: &Tweak, st: Status, b: &Backup) -> Origin {
+    if st == Status::Pending {
+        return Origin::WaitingRestart;
+    }
+    if st == Status::Unsupported {
+        return Origin::NotSupported;
+    }
+    let on = st == Status::On;
     if !on {
         Origin::CanOptimize
     } else if b.has(t.id) {
@@ -570,7 +631,10 @@ fn after_change(t: &Tweak) {
 
 pub struct Requirements {
     pub secure_boot: Option<bool>,
+    /// switched on in Windows Security (registry)
     pub memory_integrity: bool,
+    /// actually running right now (None = not checked yet / unknown)
+    pub memory_integrity_running: Option<bool>,
 }
 
 pub fn requirements() -> Requirements {
@@ -579,7 +643,7 @@ pub fn requirements() -> Requirements {
         _ => None, // legacy BIOS / unsupported
     };
     let hvci = reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity", "Enabled") == Val::Dword(1);
-    Requirements { secure_boot: sb, memory_integrity: hvci }
+    Requirements { secure_boot: sb, memory_integrity: hvci, memory_integrity_running: None }
 }
 
 // ---------------- restore point ----------------

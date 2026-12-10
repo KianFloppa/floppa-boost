@@ -1,0 +1,282 @@
+//! Read-only system checks: they never change anything.
+//! - real runtime state of GPU scheduling (asked from the graphics kernel, not the registry)
+//! - Memory Integrity really running (not just switched on and waiting for a restart)
+//! - free disk space, SSD or HDD, monitor refresh rate, GPU driver age, page file
+
+use crate::reg::{self, Root, Val};
+use std::ffi::c_void;
+use std::os::windows::process::CommandExt;
+
+// ---------------- GPU scheduling (HAGS) runtime state ----------------
+
+#[repr(C)]
+struct AdapterInfo {
+    h: u32,
+    luid_low: u32,
+    luid_high: i32,
+    sources: u32,
+    precise: i32,
+}
+#[repr(C)]
+struct EnumAdapters2 {
+    num: u32,
+    adapters: *mut AdapterInfo,
+}
+#[repr(C)]
+struct QueryAdapterInfo {
+    h: u32,
+    ty: u32,
+    data: *mut c_void,
+    size: u32,
+}
+
+const KMTQAITYPE_WDDM_2_7_CAPS: u32 = 70;
+const KMTQAITYPE_WDDM_2_9_CAPS: u32 = 74;
+
+pub struct Hags {
+    pub supported: bool,
+    pub enabled: bool,
+}
+
+/// Asks the graphics kernel (like Windows Settings does) whether GPU scheduling is supported and
+/// active right now. None = could not ask (very old driver): fall back to the registry.
+pub fn hags_runtime() -> Option<Hags> {
+    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+    unsafe {
+        let name: Vec<u16> = "gdi32.dll\0".encode_utf16().collect();
+        let lib = LoadLibraryW(name.as_ptr());
+        if lib.is_null() {
+            return None;
+        }
+        let en = GetProcAddress(lib, b"D3DKMTEnumAdapters2\0".as_ptr())?;
+        let qa = GetProcAddress(lib, b"D3DKMTQueryAdapterInfo\0".as_ptr())?;
+        let cl = GetProcAddress(lib, b"D3DKMTCloseAdapter\0".as_ptr())?;
+        let en: unsafe extern "system" fn(*mut EnumAdapters2) -> i32 = std::mem::transmute(en);
+        let qa: unsafe extern "system" fn(*const QueryAdapterInfo) -> i32 = std::mem::transmute(qa);
+        let cl: unsafe extern "system" fn(*const u32) -> i32 = std::mem::transmute(cl);
+
+        let mut e = EnumAdapters2 { num: 0, adapters: std::ptr::null_mut() };
+        if en(&mut e) < 0 || e.num == 0 {
+            return None;
+        }
+        let mut list: Vec<AdapterInfo> = (0..e.num).map(|_| AdapterInfo { h: 0, luid_low: 0, luid_high: 0, sources: 0, precise: 0 }).collect();
+        e.adapters = list.as_mut_ptr();
+        if en(&mut e) < 0 {
+            return None;
+        }
+        let mut answered = false;
+        let mut out = Hags { supported: false, enabled: false };
+        for a in list.iter().take(e.num as usize) {
+            let mut caps: u32 = 0;
+            // WDDM 2.9+: bits 0-1 support state (0 = not supported), bit 2 enabled
+            let q = QueryAdapterInfo { h: a.h, ty: KMTQAITYPE_WDDM_2_9_CAPS, data: &mut caps as *mut u32 as *mut c_void, size: 4 };
+            if qa(&q) >= 0 {
+                answered = true;
+                out.supported |= caps & 0b11 != 0;
+                out.enabled |= caps & 0b100 != 0;
+            } else {
+                // WDDM 2.7: bit 0 supported, bit 1 enabled
+                let q = QueryAdapterInfo { h: a.h, ty: KMTQAITYPE_WDDM_2_7_CAPS, data: &mut caps as *mut u32 as *mut c_void, size: 4 };
+                if qa(&q) >= 0 {
+                    answered = true;
+                    out.supported |= caps & 1 != 0;
+                    out.enabled |= caps & 2 != 0;
+                }
+            }
+            let h = a.h;
+            cl(&h);
+        }
+        if answered { Some(out) } else { None }
+    }
+}
+
+// ---------------- disks ----------------
+
+#[derive(Clone)]
+pub struct Disk {
+    pub letter: char,
+    pub label: &'static str,
+    pub free_gb: f64,
+    pub total_gb: f64,
+    /// "SSD", "HDD" or "" if unknown
+    pub media: String,
+}
+
+impl Disk {
+    pub fn free_pct(&self) -> f64 {
+        if self.total_gb > 0.0 { self.free_gb / self.total_gb * 100.0 } else { 0.0 }
+    }
+    /// 2 = good, 1 = getting low, 0 = too low
+    pub fn grade(&self) -> u8 {
+        let (gb, pct) = (self.free_gb, self.free_pct());
+        if gb >= 50.0 && pct >= 15.0 {
+            2
+        } else if gb >= 25.0 && pct >= 10.0 {
+            1
+        } else {
+            0
+        }
+    }
+}
+
+pub fn disk_space(letter: char) -> Option<(f64, f64)> {
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    let root: Vec<u16> = format!("{letter}:\\\0").encode_utf16().collect();
+    let (mut free, mut total, mut _tf) = (0u64, 0u64, 0u64);
+    let ok = unsafe { GetDiskFreeSpaceExW(root.as_ptr(), &mut free, &mut total, &mut _tf) };
+    if ok == 0 {
+        return None;
+    }
+    let g = 1024f64.powi(3);
+    Some((free as f64 / g, total as f64 / g))
+}
+
+// ---------------- slow checks (PowerShell, run in the background) ----------------
+
+#[derive(Clone, Default)]
+pub struct Slow {
+    /// Memory Integrity actually running (None = could not ask Windows)
+    pub hvci_running: Option<bool>,
+    /// drive letter -> "SSD" / "HDD"
+    pub media: Vec<(char, String)>,
+}
+
+pub fn slow_checks(letters: &[char]) -> Slow {
+    let mut script = String::from(
+        "try { $g = Get-CimInstance -Namespace root\\Microsoft\\Windows\\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction Stop; 'hvci=' + [int]($g.SecurityServicesRunning -contains 2) } catch {}\n",
+    );
+    for l in letters {
+        script.push_str(&format!(
+            "try {{ $p = Get-Partition -DriveLetter {l} -ErrorAction Stop; $d = Get-PhysicalDisk | Where-Object {{ $_.DeviceId -eq [string]$p.DiskNumber }}; 'media{l}=' + $d.MediaType }} catch {{}}\n"
+        ));
+    }
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .creation_flags(0x0800_0000)
+        .output();
+    let mut s = Slow::default();
+    if let Ok(o) = out {
+        for line in String::from_utf8_lossy(&o.stdout).lines() {
+            let line = line.trim();
+            if let Some(v) = line.strip_prefix("hvci=") {
+                s.hvci_running = Some(v == "1");
+            } else if let Some(rest) = line.strip_prefix("media") {
+                let mut it = rest.splitn(2, '=');
+                if let (Some(l), Some(m)) = (it.next().and_then(|x| x.chars().next()), it.next()) {
+                    let m = m.trim();
+                    if m == "SSD" || m == "HDD" {
+                        s.media.push((l, m.to_string()));
+                    }
+                }
+            }
+        }
+    }
+    s
+}
+
+// ---------------- monitor refresh rate ----------------
+
+pub struct Refresh {
+    pub current: u32,
+    pub max: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Main monitor: current refresh rate vs the highest one it offers at the current resolution.
+pub fn refresh_rate() -> Option<Refresh> {
+    use windows_sys::Win32::Graphics::Gdi::*;
+    unsafe {
+        let mut cur: DEVMODEW = std::mem::zeroed();
+        cur.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+        if EnumDisplaySettingsW(std::ptr::null(), ENUM_CURRENT_SETTINGS, &mut cur) == 0 {
+            return None;
+        }
+        let mut max = cur.dmDisplayFrequency;
+        let mut i = 0u32;
+        loop {
+            let mut m: DEVMODEW = std::mem::zeroed();
+            m.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+            if EnumDisplaySettingsW(std::ptr::null(), i, &mut m) == 0 {
+                break;
+            }
+            if m.dmPelsWidth == cur.dmPelsWidth && m.dmPelsHeight == cur.dmPelsHeight && m.dmDisplayFrequency > max {
+                max = m.dmDisplayFrequency;
+            }
+            i += 1;
+            if i > 5000 {
+                break;
+            }
+        }
+        Some(Refresh { current: cur.dmDisplayFrequency, max, width: cur.dmPelsWidth, height: cur.dmPelsHeight })
+    }
+}
+
+// ---------------- GPU driver ----------------
+
+pub struct Driver {
+    pub gpu: String,
+    pub version: String,
+    /// (year, month, day)
+    pub date: Option<(i32, u32, u32)>,
+}
+
+const DISPLAY_CLASS: &str = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
+
+pub fn gpu_drivers() -> Vec<Driver> {
+    let mut out = Vec::new();
+    for i in 0..10 {
+        let key = format!("{DISPLAY_CLASS}\\{i:04}");
+        let Val::Str(desc) = reg::read(Root::HKLM, &key, "DriverDesc") else { continue };
+        let low = desc.to_lowercase();
+        if low.contains("basic display") || low.contains("basic render") || low.contains("virtual") || low.contains("parsec") {
+            continue;
+        }
+        let version = match reg::read(Root::HKLM, &key, "DriverVersion") {
+            Val::Str(v) => v,
+            _ => String::new(),
+        };
+        // DriverDate is "M-D-YYYY"
+        let date = match reg::read(Root::HKLM, &key, "DriverDate") {
+            Val::Str(d) => {
+                let p: Vec<&str> = d.split('-').collect();
+                if p.len() == 3 {
+                    match (p[2].parse(), p[0].parse(), p[1].parse()) {
+                        (Ok(y), Ok(m), Ok(dd)) => Some((y, m, dd)),
+                        _ => None,
+                    }
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        };
+        if !out.iter().any(|d: &Driver| d.gpu == desc) {
+            out.push(Driver { gpu: desc, version, date });
+        }
+    }
+    out
+}
+
+/// months between a driver date and today
+pub fn months_old(date: (i32, u32, u32)) -> i32 {
+    use windows_sys::Win32::System::SystemInformation::GetLocalTime;
+    let mut st = unsafe { std::mem::zeroed() };
+    unsafe { GetLocalTime(&mut st) };
+    (st.wYear as i32 - date.0) * 12 + (st.wMonth as i32 - date.1 as i32)
+}
+
+// ---------------- page file ----------------
+
+/// false = the page file was switched off completely (Unreal Engine games can crash)
+pub fn pagefile_on() -> bool {
+    match reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", "PagingFiles") {
+        // REG_MULTI_SZ arrives as raw bytes (UTF-16)
+        Val::Bin(b) => {
+            let u: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            String::from_utf16_lossy(&u).chars().any(|c| c.is_alphanumeric())
+        }
+        Val::Str(s) => !s.trim().is_empty(),
+        _ => true, // unknown: don't raise a false alarm
+    }
+}

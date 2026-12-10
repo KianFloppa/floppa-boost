@@ -1,5 +1,6 @@
 use crate::startup::{self, StartupApp};
-use crate::tweaks::{self, Backup, FirstScan, Impact, Origin, Tweak};
+use crate::checks;
+use crate::tweaks::{self, Backup, FirstScan, Impact, Origin, Status, Tweak};
 use eframe::egui::{self, Color32, RichText};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -7,6 +8,7 @@ use std::time::{Duration, Instant};
 const ACCENT: Color32 = Color32::from_rgb(0, 220, 90);
 const RED: Color32 = Color32::from_rgb(230, 80, 70);
 const AMBER: Color32 = Color32::from_rgb(235, 180, 60);
+const BLUE: Color32 = Color32::from_rgb(120, 200, 255);
 
 #[derive(PartialEq, Clone, Copy)]
 enum Tab {
@@ -19,7 +21,7 @@ enum Tab {
 pub struct App {
     tab: Tab,
     tweaks: Vec<Tweak>,
-    state: Vec<bool>,
+    state: Vec<Status>,
     backup: Backup,
     finals: Option<String>,
     finals_input: String,
@@ -33,6 +35,13 @@ pub struct App {
     first: FirstScan,
     win: tweaks::WindowsInfo,
     scanned_at: Instant,
+    slow: Arc<Mutex<Option<checks::Slow>>>,
+    slow_result: Option<checks::Slow>,
+    slow_busy: bool,
+    refresh_rate: Option<checks::Refresh>,
+    drivers: Vec<checks::Driver>,
+    disks: Vec<checks::Disk>,
+    pagefile_on: bool,
 }
 
 impl App {
@@ -58,19 +67,81 @@ impl App {
             first: FirstScan::default(),
             win: tweaks::windows_info(),
             scanned_at: Instant::now(),
+            slow: Arc::new(Mutex::new(None)),
+            slow_result: None,
+            slow_busy: false,
+            refresh_rate: None,
+            drivers: vec![],
+            disks: vec![],
+            pagefile_on: true,
         };
         app.refresh();
-        app.first = FirstScan::load_or_record(&app.tweaks, &app.state);
+        let on: Vec<bool> = app.state.iter().map(|s| matches!(s, Status::On | Status::Pending)).collect();
+        app.first = FirstScan::load_or_record(&app.tweaks, &on);
+        app.system_checks(&cc.egui_ctx);
         app
     }
 
     fn refresh(&mut self) {
-        self.state = self.tweaks.iter().map(|t| tweaks::is_on(t, &self.backup, &self.finals)).collect();
+        self.state = self.tweaks.iter().map(|t| tweaks::status(t, &self.backup, &self.finals)).collect();
         self.scanned_at = Instant::now();
+    }
+
+    fn on(&self, i: usize) -> bool {
+        matches!(self.state[i], Status::On | Status::Pending)
     }
 
     fn origin(&self, i: usize) -> Origin {
         tweaks::origin(&self.tweaks[i], self.state[i], &self.backup)
+    }
+
+    /// fast checks now, slow ones (PowerShell) in the background
+    fn system_checks(&mut self, ctx: &egui::Context) {
+        self.refresh_rate = checks::refresh_rate();
+        self.drivers = checks::gpu_drivers();
+        self.pagefile_on = checks::pagefile_on();
+        let mut letters = vec!['C'];
+        if let Some(c) = self.finals.as_ref().and_then(|p| p.chars().next()).map(|c| c.to_ascii_uppercase()) {
+            if c.is_ascii_alphabetic() && !letters.contains(&c) {
+                letters.push(c);
+            }
+        }
+        self.disks = letters
+            .iter()
+            .filter_map(|&l| {
+                checks::disk_space(l).map(|(free, total)| checks::Disk {
+                    letter: l,
+                    label: if l == 'C' { "Windows drive" } else { "THE FINALS drive" },
+                    free_gb: free,
+                    total_gb: total,
+                    media: String::new(),
+                })
+            })
+            .collect();
+        if let Some(d) = self.disks.iter_mut().find(|d| d.letter != 'C') {
+            d.label = "THE FINALS drive";
+        }
+        if self.finals.as_ref().map_or(false, |p| p.to_uppercase().starts_with('C')) {
+            if let Some(d) = self.disks.first_mut() {
+                d.label = "Windows + THE FINALS drive";
+            }
+        }
+        if !self.slow_busy {
+            self.slow_busy = true;
+            let slot = self.slow.clone();
+            let c = ctx.clone();
+            std::thread::spawn(move || {
+                let r = checks::slow_checks(&letters);
+                *slot.lock().unwrap() = Some(r);
+                c.request_repaint();
+            });
+        }
+    }
+
+    fn restart_pending(&self) -> bool {
+        self.state.iter().any(|s| *s == Status::Pending)
+            || (self.req.memory_integrity && self.req.memory_integrity_running == Some(false))
+            || self.restart_needed
     }
 
     /// short explanation of where an "already optimized" setting came from
@@ -85,15 +156,18 @@ impl App {
             }
             Origin::ByBoost => "Optimized by Floppa Boost (your old value is backed up)".into(),
             Origin::CanOptimize => "Can be optimized".into(),
+            Origin::WaitingRestart => "Switched on, becomes active after your next restart (no need to switch it on again)".into(),
+            Origin::NotSupported => "Not available on this PC (your graphics card or driver doesn't support it)".into(),
         }
     }
 
     fn optimize_rest(&mut self) {
-        let todo: Vec<usize> = (0..self.tweaks.len()).filter(|&i| self.tweaks[i].recommended && !self.state[i]).collect();
+        // only what is really off: never re-applies something already active or waiting for a restart
+        let todo: Vec<usize> = (0..self.tweaks.len()).filter(|&i| self.tweaks[i].recommended && self.state[i] == Status::Off).collect();
         let mut fails = 0;
         for i in todo {
             self.set(i, true);
-            if !self.state[i] {
+            if !self.on(i) {
                 fails += 1;
             }
         }
@@ -105,27 +179,35 @@ impl App {
     }
 
     fn overview_tab(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.label(RichText::new("System check").strong().size(20.0).color(ACCENT));
             ui.label(RichText::new(format!("{}   |   first scan {}   |   checked {} s ago", self.win.version, self.first.date, self.scanned_at.elapsed().as_secs())).weak());
             ui.add_space(6.0);
 
             let n = self.tweaks.len();
-            let already = (0..n).filter(|&i| self.origin(i) == Origin::AlreadyOptimized).count();
-            let by_boost = (0..n).filter(|&i| self.origin(i) == Origin::ByBoost).count();
-            let open: Vec<usize> = (0..n).filter(|&i| self.origin(i) == Origin::CanOptimize).collect();
+            let count = |o: Origin| (0..n).filter(|&i| self.origin(i) == o).count();
+            let already = count(Origin::AlreadyOptimized);
+            let by_boost = count(Origin::ByBoost);
+            let waiting = count(Origin::WaitingRestart);
+            let unsupported = count(Origin::NotSupported);
+            let open_n = count(Origin::CanOptimize);
+            let usable = n - unsupported;
 
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 stat(ui, already, "already optimized", "before Floppa Boost / by you", ACCENT);
-                stat(ui, by_boost, "optimized by Floppa Boost", "old values backed up", Color32::from_rgb(120, 200, 255));
-                stat(ui, open.len(), "can be optimized", "see below", if open.is_empty() { Color32::GRAY } else { AMBER });
+                stat(ui, by_boost, "optimized by Floppa Boost", "old values backed up", BLUE);
+                if waiting > 0 {
+                    stat(ui, waiting, "waiting for restart", "already switched on", AMBER);
+                }
+                stat(ui, open_n, "can be optimized", "see below", if open_n == 0 { Color32::GRAY } else { AMBER });
             });
             ui.add_space(4.0);
-            let frac = (already + by_boost) as f32 / n.max(1) as f32;
-            ui.add(egui::ProgressBar::new(frac).text(format!("{} of {} Windows gaming settings optimized", already + by_boost, n)).fill(Color32::from_rgb(0, 140, 60)));
+            let done = already + by_boost;
+            ui.add(egui::ProgressBar::new(done as f32 / usable.max(1) as f32).text(format!("{done} of {usable} Windows gaming settings active")).fill(Color32::from_rgb(0, 140, 60)));
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                let rec = open.iter().filter(|&&i| self.tweaks[i].recommended).count();
+                let rec = (0..n).filter(|&i| self.tweaks[i].recommended && self.state[i] == Status::Off).count();
                 if ui.add_enabled(rec > 0, egui::Button::new(RichText::new(format!("Optimize the rest ({rec})")).strong()).fill(Color32::from_rgb(0, 110, 50))).clicked() {
                     self.optimize_rest();
                 }
@@ -133,20 +215,25 @@ impl App {
                     self.refresh();
                     self.req = tweaks::requirements();
                     self.startup = startup::list();
+                    self.system_checks(&ctx);
                     self.say("Scan finished", true);
                 }
             });
+            ui.label(RichText::new("\"Optimize the rest\" only touches settings that are really off. Anything already active or waiting for a restart is left alone, so you never restart for nothing.").small().weak());
 
             ui.add_space(10.0);
-            for (title, which, col) in [
-                ("Can be optimized", Origin::CanOptimize, AMBER),
-                ("Already optimized before Floppa Boost", Origin::AlreadyOptimized, ACCENT),
-                ("Optimized by Floppa Boost", Origin::ByBoost, Color32::from_rgb(120, 200, 255)),
+            for (title, which) in [
+                ("Waiting for restart", Origin::WaitingRestart),
+                ("Can be optimized", Origin::CanOptimize),
+                ("Already optimized before Floppa Boost", Origin::AlreadyOptimized),
+                ("Optimized by Floppa Boost", Origin::ByBoost),
+                ("Not available on this PC", Origin::NotSupported),
             ] {
                 let items: Vec<usize> = (0..n).filter(|&i| self.origin(i) == which).collect();
                 if items.is_empty() {
                     continue;
                 }
+                let col = origin_color(which);
                 ui.label(RichText::new(format!("{title} ({})", items.len())).strong().size(16.0).color(col));
                 for i in items {
                     let note = self.origin_note(i);
@@ -155,6 +242,9 @@ impl App {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(self.tweaks[i].name).strong());
+                            if !self.tweaks[i].recommended {
+                                ui.label(RichText::new("Optional").small().weak());
+                            }
                             if which == Origin::CanOptimize {
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     if ui.button("Optimize").clicked() {
@@ -172,21 +262,63 @@ impl App {
                 ui.add_space(8.0);
             }
 
+            // ---------- PC checks (read only) ----------
+            ui.label(RichText::new("PC checks").strong().size(16.0).color(ACCENT));
+            ui.label(RichText::new("Read only: these are checked, never changed.").small().weak());
+            let busy = self.slow_busy;
+            for d in self.disks.clone() {
+                let g = d.grade();
+                let media = match d.media.as_str() {
+                    "" if busy => " - checking drive type...".to_string(),
+                    "" => String::new(),
+                    m => format!(" - {m}"),
+                };
+                let advice = match g {
+                    2 => "plenty of room",
+                    1 => "getting low: keep at least 50 GB and 15 % free",
+                    _ => "too full: Windows updates, the page file, shader caches and game patches need room. Free up space to at least 50 GB and 15 %",
+                };
+                check_row(ui, Some(g == 2), g == 1, &format!("{} {}: {:.0} GB free of {:.0} GB ({:.0} %){media}", d.label, d.letter, d.free_gb, d.total_gb, d.free_pct()), advice);
+                if d.media == "HDD" && d.label.contains("FINALS") {
+                    check_row(ui, Some(false), false, "THE FINALS is on a hard disk (HDD)", "Unreal Engine 5 streams the map while you play: move the game to an SSD for fewer stutters");
+                }
+            }
+            match &self.refresh_rate {
+                Some(r) if r.current + 1 >= r.max => check_row(ui, Some(true), false, &format!("Main monitor runs at its highest refresh rate: {} Hz ({}x{})", r.current, r.width, r.height), ""),
+                Some(r) => {
+                    check_row(ui, Some(false), false, &format!("Main monitor runs at {} Hz, but it supports {} Hz at {}x{}", r.current, r.max, r.width, r.height), "Set it to the highest value in Windows Display settings (Advanced display)");
+                    if ui.small_button("Open display settings").clicked() {
+                        open("ms-settings:display-advanced");
+                    }
+                }
+                None => {}
+            }
+            for drv in &self.drivers {
+                let (ok, warn, txt) = match drv.date {
+                    Some(dt) => {
+                        let m = checks::months_old(dt);
+                        let line = format!("{}: driver {} from {:04}-{:02}-{:02}", drv.gpu, drv.version, dt.0, dt.1, dt.2);
+                        if m <= 4 { (Some(true), false, line) } else if m <= 9 { (Some(false), true, format!("{line} ({m} months old)")) } else { (Some(false), false, format!("{line} ({m} months old)")) }
+                    }
+                    None => (None, false, format!("{}: driver {}", drv.gpu, drv.version)),
+                };
+                let tip = if ok == Some(true) { "" } else { "Update it from NVIDIA / AMD / Intel: new drivers often fix THE FINALS stutters and crashes" };
+                check_row(ui, ok, warn, &txt, tip);
+            }
+            check_row(ui, Some(self.pagefile_on), false, if self.pagefile_on { "Page file is on" } else { "Page file is switched OFF" }, if self.pagefile_on { "" } else { "Unreal Engine games can crash without it: set it back to \"Automatically manage\" in System > Advanced > Performance > Virtual memory" });
+
+            ui.add_space(10.0);
             ui.label(RichText::new("THE FINALS ready?").strong().size(16.0).color(ACCENT));
-            let check = |ui: &mut egui::Ui, ok: Option<bool>, text: &str| {
-                ui.horizontal(|ui| {
-                    let (t, c) = match ok {
-                        Some(true) => ("OK ", ACCENT),
-                        Some(false) => ("FIX", RED),
-                        None => ("N/A", Color32::GRAY),
-                    };
-                    ui.label(RichText::new(t).strong().monospace().color(c));
-                    ui.label(text);
-                });
+            let mi_running = self.req.memory_integrity_running;
+            let (mi_ok, mi_text) = match (self.req.memory_integrity, mi_running) {
+                (true, Some(false)) => (Some(false), "Memory Integrity is switched on but not running yet: restart your PC"),
+                (true, _) => (Some(true), "Memory Integrity on (required by the anti-cheat)"),
+                (false, Some(true)) => (Some(true), "Memory Integrity running (required by the anti-cheat)"),
+                (false, _) => (Some(false), "Memory Integrity OFF: THE FINALS will not start. Turn it on in Core isolation"),
             };
-            check(ui, Some(self.req.memory_integrity), "Memory Integrity on (required by the anti-cheat)");
-            check(ui, self.req.secure_boot, "Secure Boot on (required if your PC supports it)");
-            check(ui, Some(self.finals.is_some()), "Game found (for the GPU setting)");
+            check_row(ui, mi_ok, false, mi_text, "");
+            check_row(ui, self.req.secure_boot, false, "Secure Boot on (required if your PC supports it)", "");
+            check_row(ui, Some(self.finals.is_some()), false, "Game found (for the GPU and priority settings)", "");
             let on_startup = self.startup.iter().filter(|a| a.enabled).count();
             ui.horizontal(|ui| {
                 ui.label(RichText::new("   ").monospace());
@@ -207,7 +339,9 @@ impl App {
         let r = if on { tweaks::apply(t, &mut self.backup, &self.finals) } else { tweaks::revert(t, &mut self.backup, &self.finals) };
         match r {
             Ok(()) => {
-                if t.restart {
+                // GPU scheduling reports its real state itself ("waiting for restart");
+                // other restart tweaks can't be checked, so remember it for this session
+                if t.restart && t.id != "hags" {
                     self.restart_needed = true;
                 }
                 let msg = format!("{}: {}", t.name, if on { "on" } else { "back to your original setting" });
@@ -218,7 +352,7 @@ impl App {
                 self.say(msg, false);
             }
         }
-        self.state[i] = tweaks::is_on(&self.tweaks[i], &self.backup, &self.finals);
+        self.state[i] = tweaks::status(&self.tweaks[i], &self.backup, &self.finals);
     }
 
     fn top(&mut self, ui: &mut egui::Ui) {
@@ -241,14 +375,14 @@ impl App {
         if !self.admin {
             ui.colored_label(RED, "Not running as administrator: system-wide tweaks will fail. Right-click FloppaBoost.exe > Run as administrator.");
         }
-        if self.restart_needed {
-            ui.colored_label(AMBER, "Restart your PC to finish some changes.");
+        if self.restart_pending() {
+            ui.colored_label(AMBER, "Restart your PC to finish some changes (see \"Waiting for restart\" on the Overview).");
         }
     }
 
     fn boost_tab(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            let todo: Vec<usize> = (0..self.tweaks.len()).filter(|&i| self.tweaks[i].recommended && !self.state[i]).collect();
+            let todo: Vec<usize> = (0..self.tweaks.len()).filter(|&i| self.tweaks[i].recommended && self.state[i] == Status::Off).collect();
             let label = if todo.is_empty() { "All recommended tweaks are on".to_string() } else { format!("Apply all recommended ({})", todo.len()) };
             if ui.add_enabled(!todo.is_empty(), egui::Button::new(RichText::new(label).strong()).fill(Color32::from_rgb(0, 110, 50))).clicked() {
                 self.optimize_rest();
@@ -290,8 +424,9 @@ impl App {
                         ui.set_width(ui.available_width());
                         let t = &self.tweaks[i];
                         ui.horizontal(|ui| {
-                            let mut on = self.state[i];
-                            if toggle(ui, &mut on).clicked() {
+                            let mut on = self.on(i);
+                            let supported = self.state[i] != Status::Unsupported;
+                            if ui.add_enabled_ui(supported, |ui| toggle(ui, &mut on)).inner.clicked() && supported {
                                 flip = Some(on);
                             }
                             ui.label(RichText::new(t.name).strong().size(15.0));
@@ -308,11 +443,7 @@ impl App {
                                 ui.label(RichText::new("Recommended").small().weak());
                             }
                         });
-                        let col = match self.origin(i) {
-                            Origin::AlreadyOptimized => ACCENT,
-                            Origin::ByBoost => Color32::from_rgb(120, 200, 255),
-                            Origin::CanOptimize => AMBER,
-                        };
+                        let col = origin_color(self.origin(i));
                         ui.label(RichText::new(self.origin_note(i)).small().color(col));
                         ui.label(t.desc);
                     });
@@ -385,7 +516,8 @@ impl App {
             for (name, why) in [
                 ("Memory Integrity / VBS off", "the most common \"FPS tweak\", but THE FINALS requires it ON"),
                 ("Virtual Machine Platform off", "part of Core isolation, which THE FINALS requires"),
-                ("Game process priority / CPU affinity hacks", "touch the game process; anti-cheat lists tools that interfere with the game"),
+                ("High / Realtime priority, CPU affinity tools", "can starve audio, voice chat and input; tools that change the running game are blocked by the anti-cheat. Only the gentle \"above normal\" option is offered (Boost tab, optional)"),
+                ("bcdedit / HPET / timer resolution tweaks", "change boot settings the new anti-cheat checks (Elytra needs kernel debugging off and driver signing on), no reliable gain"),
                 ("Nagle / TCP tweaks, NetworkThrottlingIndex", "THE FINALS uses UDP, these do nothing for it"),
                 ("Debloat, services off, Defender off", "risky, can break Windows Update or the anti-cheat, no proven FPS gain"),
                 ("NVIDIA Profile Inspector tweaks", "explicitly banned while playing THE FINALS"),
@@ -441,6 +573,32 @@ impl App {
     }
 }
 
+fn origin_color(o: Origin) -> Color32 {
+    match o {
+        Origin::AlreadyOptimized => ACCENT,
+        Origin::ByBoost => BLUE,
+        Origin::CanOptimize | Origin::WaitingRestart => AMBER,
+        Origin::NotSupported => Color32::GRAY,
+    }
+}
+
+/// OK / LOW / FIX / N/A row (text labels only, no symbols)
+fn check_row(ui: &mut egui::Ui, ok: Option<bool>, warn: bool, text: &str, tip: &str) {
+    ui.horizontal_wrapped(|ui| {
+        let (t, c) = match (ok, warn) {
+            (Some(true), _) => ("OK ", ACCENT),
+            (Some(false), true) => ("LOW", AMBER),
+            (Some(false), false) => ("FIX", RED),
+            (None, _) => ("N/A", Color32::GRAY),
+        };
+        ui.label(RichText::new(t).strong().monospace().color(c));
+        ui.label(text);
+        if !tip.is_empty() {
+            ui.label(RichText::new(format!("- {tip}")).small().weak());
+        }
+    });
+}
+
 fn stat(ui: &mut egui::Ui, n: usize, what: &str, sub: &str, col: Color32) {
     egui::Frame::group(ui.style()).show(ui, |ui| {
         ui.set_min_width(200.0);
@@ -481,6 +639,16 @@ fn toggle(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
 impl eframe::App for App {
     fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = root.ctx().clone();
+        if let Some(sl) = self.slow.lock().unwrap().take() {
+            self.slow_busy = false;
+            for d in &mut self.disks {
+                if let Some((_, m)) = sl.media.iter().find(|(l, _)| *l == d.letter) {
+                    d.media = m.clone();
+                }
+            }
+            self.slow_result = Some(sl);
+        }
+        self.req.memory_integrity_running = self.slow_result.as_ref().and_then(|s| s.hvci_running);
         let done = self.restore.lock().unwrap().take();
         if let Some(r) = done {
             self.restore_busy = false;

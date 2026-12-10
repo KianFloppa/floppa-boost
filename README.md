@@ -19,6 +19,10 @@ Safe, reversible Windows 11 gaming tweaks in one small Rust app (`FloppaBoost.ex
 - **Optimized by Floppa Boost**: changed by the app; your old value is in the backup.
 - **Can be optimized**: each has an **Optimize** button, plus **Optimize the rest** for all of them.
 
+**Real state, no restart for nothing:** GPU scheduling is asked directly from the graphics driver, not guessed from the registry. Anything already active is never switched on again. A setting that's already switched on but needs a restart shows as **Waiting for restart**, so you never apply it twice or restart for nothing. "Optimize the rest" only touches settings that are really off. A GPU that can't do hardware scheduling shows **Not available on this PC**.
+
+**PC checks (read only):** free space on the Windows drive and the THE FINALS drive (OK at 50 GB and 15 % free), SSD or HDD, monitor running at its highest refresh rate, GPU driver age, and whether the page file is on.
+
 It also shows a progress bar, your Windows version, THE FINALS readiness (Memory Integrity, Secure Boot, game found) and how many apps start with Windows. The checks follow Windows' real defaults, so a missing registry value counts as whatever Windows actually does. For example, Game Mode is on by default, and Windows Update sharing defaults to local network only, which doesn't use your internet upload. A power plan that keeps the CPU at 100 % (High or Ultimate Performance) counts as optimized.
 
 **Boost**
@@ -34,6 +38,7 @@ It also shows a progress bar, your Windows version, THE FINALS readiness (Memory
 | Power throttling off | Small | Recommended |
 | Mouse acceleration off | Small | |
 | No Windows Update uploads to other PCs | Medium | |
+| THE FINALS: above-normal CPU priority (optional) | Small | |
 
 The tab also has **Apply all recommended**, **Create restore point** and **Revert everything** buttons.
 
@@ -65,5 +70,6 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.3.0** (2026-12-10): GPU scheduling state is now read from the graphics kernel. New **Waiting for restart** and **Not available on this PC** states. "Optimize the rest" never re-applies active or pending settings. Memory Integrity "on but not running yet" is detected. New PC checks: disk space and SSD/HDD, refresh rate, GPU driver age, page file. New optional above-normal priority for Discovery.exe (THE FINALS) through Image File Execution Options.
 - **0.2.0** (2026-12-10): New **Overview** main page with a system check (already optimized before Floppa Boost / optimized by Floppa Boost / can be optimized). The Boost tab shows the same origin on every switch. Detection now follows Windows' real defaults (Game Mode, Game DVR, mouse, power throttling, Windows Update sharing). Any 100 % CPU power plan counts as optimized. Fixed a power plan GUID parser crash on German Windows. Game DVR impact lowered to Medium, since background recording is off by default.
 - **0.1.0** (2026-12-10): First version.

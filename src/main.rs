@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 //! Floppa Boost - safe, reversible Windows 11 gaming tweaks, tuned for THE FINALS.
 
+mod checks;
 mod reg;
 mod startup;
 mod tweaks;

@@ -59,3 +59,31 @@ Sources for the windowed-games and VRR registry format: ElevenForum tutorials (S
 - Mouse: Windows default MouseSpeed 1 / Threshold1 6 / Threshold2 10 = acceleration on.
 - Power plan: optimized if the active plan's minimum processor state (plugged in) is 100 % (`powercfg /query SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMIN`, works in every Windows language).
 - HAGS: a missing `HwSchMode` is treated as off (the default depends on the GPU and driver).
+
+## v0.3.0 research (2026-12-10)
+
+### Real state instead of registry guesses (no restart for nothing)
+- **GPU scheduling (HAGS):** `HwSchMode` often does **not exist by default**, so the registry can't tell if HAGS is on (Microsoft Q&A, 2022-11-22: https://learn.microsoft.com/en-gb/answers/questions/1099420/how-to-detect-if-enable-hardware-accelerated-gpu-s). Floppa Boost asks the graphics kernel instead: `D3DKMTQueryAdapterInfo` with `KMTQAITYPE_WDDM_2_9_CAPS` (74; bits 0-1 support state, bit 2 enabled) and a fallback to `KMTQAITYPE_WDDM_2_7_CAPS` (70; bit 0 supported, bit 1 enabled). Struct docs: https://ntdoc.m417z.com/d3dkmt_wddm_2_7_caps, https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmdt/ns-d3dkmdt-d3dkmt_wddm_2_9_caps
+  - enabled now: **On** (never re-applied)
+  - registry says on, kernel says off: **Waiting for restart** (not re-applied either)
+  - GPU without support: **Not available on this PC** (switch disabled)
+- **Memory Integrity:** the registry value can be 1 while it's not running yet (waiting for a restart). Floppa Boost checks `Win32_DeviceGuard.SecurityServicesRunning` contains 2 (HVCI running).
+- **Power throttling** has no runtime query, so a restart reminder is shown for the session after changing it.
+
+### Free disk space
+- Microsoft gives **no official number** (How-To Geek: https://www.howtogeek.com/324956/how-much-free-space-should-you-leave-on-your-windows-pc).
+- Common SSD guidance: keep **10-15 % free** so garbage collection and TRIM keep write speed up (SlashGear: https://www.slashgear.com/2239238/minimum-free-space-to-leave-ssd/). Tech Guided: there's no universal "80 % full cliff", but you need absolute room for the biggest game update and temporary patch files: https://techguided.com/how-much-free-space-should-you-leave-on-a-gaming-ssd/
+- Typical advice for the Windows drive: 50 GB+ for Windows updates and the page file (Steam forum consensus).
+- **Floppa Boost rule:** OK = at least **50 GB and 15 %** free; LOW = at least 25 GB and 10 %; below that = FIX. Checked for the Windows drive and the drive THE FINALS is on. Also flags THE FINALS on an HDD (UE5 streams the map from disk).
+
+### CPU priority for THE FINALS
+- Game exe: `Discovery.exe` (EAC log: `ExecutablePath: Discovery/Binaries/Win64/Discovery.exe`).
+- Anti-cheat-protected games block tools from changing the priority of the running process (access denied), e.g. Easy Anti-Cheat (Steam forum, Insurgency: Sandstorm).
+- **Image File Execution Options PerfOptions** (`HKLM\...\Image File Execution Options\Discovery.exe\PerfOptions`, `CpuPriorityClass`) makes **Windows** apply the priority at process creation. Bitsum (Process Lasso docs): this works for anti-cheat-protected processes and "is not known to cause any alerts within anti-cheat systems": https://bitsum.com/apps/process-lasso/docs/rules/priorities/
+- Values: 1 idle, 2 normal, 3 high, 5 below normal, 6 above normal.
+- **Floppa Boost choice:** optional (not in "recommended"), **above normal (6)** only. High or Realtime can starve audio, voice chat and input threads and cause stutter, and gains are small without heavy background load. Embark doesn't mention priority on its anti-cheat page, so it stays opt-in.
+
+### New read-only checks
+- Main monitor refresh rate vs the highest it supports at the current resolution (`EnumDisplaySettingsW`): a 144/240 Hz monitor left at 60 Hz is very common.
+- GPU driver version and date (display class registry key): older than 4 months = LOW, older than 9 months = FIX.
+- Page file switched off (`PagingFiles` empty) = FIX: Unreal Engine games can crash without it.
