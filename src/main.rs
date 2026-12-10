@@ -14,10 +14,10 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: 5 AMD graphics driver boosts (Radeon Chill off, V-Sync not forced, frame-rate cap off, Enhanced Sync off, Anti-Lag on), a button to put the monitor on its highest refresh rate, game launcher helpers yield to the game. Removed: the voice-call volume switch.";
+pub const WHATS_NEW: &str = "Removed: all AMD graphics driver boosts. Floppa Boost no longer reads or changes AMD driver settings; anything 0.56.0 changed was put back. Kept from 0.55.0: monitor refresh-rate button, game launcher helpers yield to the game.";
 
 fn main() -> eframe::Result<()> {
-    // helper mode for AMD driver settings: no window, no single-instance check (see adlx.rs)
+    // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)
     {
         let args: Vec<String> = std::env::args().collect();
         if let Some(i) = args.iter().position(|a| a == "--adlx") {

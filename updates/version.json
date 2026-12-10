@@ -1,6 +1,6 @@
 {
-  "version": "0.56.0",
-  "sha256": "0a111866ee62f480a607ea1425781f0c9fee93ac9abf7f8eee1c72447f39e2ba",
+  "version": "0.57.0",
+  "sha256": "ae018ba3f5dca601dedd5e8fbfdb7af822276afa3ae66d4525c48cdb28fba4e4",
   "file": "FloppaBoost.exe",
-  "notes": "5 AMD graphics driver boosts (Chill off, V-Sync not forced, frame cap off, Enhanced Sync off, Anti-Lag on), monitor refresh-rate button, launcher helpers"
+  "notes": "Removed all AMD graphics driver boosts; anything 0.56.0 changed is put back"
 }

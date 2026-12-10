@@ -1,7 +1,9 @@
-//! AMD graphics driver settings through AMD's official ADLX interface (amdadlx64.dll, installed with the driver).
+//! RESTORE ONLY. Floppa Boost does not read or change AMD driver settings (user rule, 2026-12-10).
+//! Version 0.56.0 briefly offered five AMD driver boosts through AMD's ADLX interface (amdadlx64.dll);
+//! they were removed in 0.57.0. This file is kept for one purpose: putting back a driver value that
+//! 0.56.0 changed, once, from the backup. Without such a backup entry nothing here ever runs.
 //!
-//! This code only ever runs in a short-lived helper process (`FloppaBoost.exe --adlx ...`). If the
-//! driver interface is missing or misbehaves, only the helper ends and the boost shows as not available.
+//! It runs in a short-lived helper process (`FloppaBoost.exe --adlx set <name> <old value>`).
 //!
 //! The vtable slot numbers follow the C declarations in the ADLX SDK
 //! (github.com/GPUOpen-LibrariesAndSDKs/ADLX, SDK/Include/ISystem.h and I3DSettings.h, SDK 2.0.0.125).
@@ -177,26 +179,6 @@ impl Adlx {
         Ok(Adlx { services, gpus, gpu_list, terminate })
     }
 
-    /// (supported, value) from the first graphics card that supports the setting
-    unsafe fn read(&self, s: &Setting) -> (bool, i32) {
-        for &gpu in &self.gpus {
-            let Some(iface) = get_obj_for_gpu(self.services, s.service_slot, gpu) else { continue };
-            let supported = get_bool(iface, s.supported_slot).unwrap_or(false);
-            let value = if !supported {
-                None
-            } else if s.mode {
-                get_i32(iface, s.get_slot)
-            } else {
-                get_bool(iface, s.get_slot).map(|b| b as i32)
-            };
-            release(iface);
-            if let Some(v) = value {
-                return (true, v);
-            }
-        }
-        (false, 0)
-    }
-
     /// writes the value on every graphics card that supports the setting
     unsafe fn write(&self, s: &Setting, value: i32) -> Result<(), String> {
         let mut done = 0;
@@ -232,8 +214,8 @@ impl Adlx {
     }
 }
 
-/// Entry point of the helper process. `get` prints one `name=supported,value` line per setting,
-/// `set <name> <value>` prints `ok`. Errors are printed as `error=...` with exit code 1.
+/// Entry point of the helper process: `set <name> <value>` prints `ok`.
+/// Errors are printed as `error=...` with exit code 1.
 pub fn run(args: &[String]) -> i32 {
     use std::io::Write;
     unsafe {
@@ -242,15 +224,6 @@ pub fn run(args: &[String]) -> i32 {
     }
     let result: Result<String, String> = unsafe {
         match args.first().map(String::as_str) {
-            Some("get") => Adlx::open().map(|a| {
-                let mut out = String::new();
-                for s in &SETTINGS {
-                    let (sup, v) = a.read(s);
-                    out.push_str(&format!("{}={},{}\n", s.name, sup as u8, v));
-                }
-                a.close();
-                out
-            }),
             Some("set") => match (args.get(1).and_then(|n| SETTINGS.iter().find(|s| s.name == n)), args.get(2).and_then(|v| v.parse::<i32>().ok())) {
                 (Some(s), Some(v)) if (s.mode && (0..=3).contains(&v)) || (!s.mode && (0..=1).contains(&v)) => Adlx::open().and_then(|a| {
                     let r = a.write(s, v);
@@ -259,7 +232,7 @@ pub fn run(args: &[String]) -> i32 {
                 }),
                 _ => Err("unknown setting or value".into()),
             },
-            _ => Err("usage: --adlx get | set <name> <value>".into()),
+            _ => Err("usage: --adlx set <name> <value>".into()),
         }
     };
     let (text, code) = match result {
