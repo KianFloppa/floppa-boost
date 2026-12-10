@@ -41,6 +41,8 @@ pub struct RegSet {
     pub on: Val,
     /// used to switch off only if no backup exists (e.g. after a Windows reinstall)
     pub default_off: Val,
+    /// what Windows does when the value doesn't exist (its built-in default)
+    pub when_missing: Val,
 }
 
 pub enum Kind {
@@ -61,6 +63,8 @@ pub struct Tweak {
     pub restart: bool,
     pub recommended: bool,
     pub kind: Kind,
+    /// custom "is this already optimized?" check, when "equals the on value" is too strict
+    pub detect: Option<fn() -> bool>,
 }
 
 fn d(v: u32) -> Val {
@@ -83,9 +87,10 @@ pub fn all() -> Vec<Tweak> {
             impact: Impact::Medium,
             restart: false,
             recommended: true,
+            detect: None,
             kind: Kind::Reg(vec![
-                RegSet { root: Root::HKCU, path: r"Software\Microsoft\GameBar", name: "AutoGameModeEnabled", on: d(1), default_off: d(0) },
-                RegSet { root: Root::HKCU, path: r"Software\Microsoft\GameBar", name: "AllowAutoGameMode", on: d(1), default_off: d(0) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\GameBar", name: "AutoGameModeEnabled", on: d(1), default_off: d(0), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\GameBar", name: "AllowAutoGameMode", on: d(1), default_off: d(0), when_missing: d(1) },
             ]),
         },
         Tweak {
@@ -96,19 +101,21 @@ pub fn all() -> Vec<Tweak> {
             impact: Impact::Medium,
             restart: true,
             recommended: true,
-            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", name: "HwSchMode", on: d(2), default_off: d(1) }]),
+            detect: None,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", name: "HwSchMode", on: d(2), default_off: d(1), when_missing: d(1) }]),
         },
         Tweak {
             id: "game_dvr_off",
-            name: "Background recording off (Game DVR)",
-            desc: "Stops Xbox Game Bar from constantly recording the last minutes of gameplay in the background. Saves GPU and disk work. Your own recorder (OBS, ShadowPlay) is not affected.",
+            name: "Game Bar recording off (Game DVR)",
+            desc: "Turns off Xbox Game Bar captures, including \"record what happened\" (constant background recording of your last minutes). Saves GPU and disk work if it was on. Your own recorder (OBS, ShadowPlay) is not affected.",
             category: Category::Gaming,
-            impact: Impact::High,
+            impact: Impact::Medium,
             restart: false,
             recommended: true,
+            detect: None,
             kind: Kind::Reg(vec![
-                RegSet { root: Root::HKCU, path: r"System\GameConfigStore", name: "GameDVR_Enabled", on: d(0), default_off: d(1) },
-                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\GameDVR", name: "AppCaptureEnabled", on: d(0), default_off: d(1) },
+                RegSet { root: Root::HKCU, path: r"System\GameConfigStore", name: "GameDVR_Enabled", on: d(0), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\GameDVR", name: "AppCaptureEnabled", on: d(0), default_off: d(1), when_missing: d(1) },
             ]),
         },
         Tweak {
@@ -119,6 +126,7 @@ pub fn all() -> Vec<Tweak> {
             impact: Impact::Medium,
             restart: false,
             recommended: true,
+            detect: None,
             kind: Kind::GpuPrefFinals,
         },
         Tweak {
@@ -129,6 +137,7 @@ pub fn all() -> Vec<Tweak> {
             impact: Impact::Low,
             restart: false,
             recommended: true,
+            detect: None,
             kind: Kind::DxGlobal { key: "SwapEffectUpgradeEnable", on: "1", off: "0" },
         },
         Tweak {
@@ -139,6 +148,7 @@ pub fn all() -> Vec<Tweak> {
             impact: Impact::High,
             restart: false,
             recommended: true,
+            detect: None,
             kind: Kind::PowerPlan,
         },
         Tweak {
@@ -149,7 +159,8 @@ pub fn all() -> Vec<Tweak> {
             impact: Impact::Low,
             restart: true,
             recommended: true,
-            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", name: "PowerThrottlingOff", on: d(1), default_off: Val::Missing }]),
+            detect: None,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", name: "PowerThrottlingOff", on: d(1), default_off: Val::Missing, when_missing: d(0) }]),
         },
         Tweak {
             id: "mouse_accel_off",
@@ -159,26 +170,29 @@ pub fn all() -> Vec<Tweak> {
             impact: Impact::Low,
             restart: false,
             recommended: true,
+            detect: None,
             kind: Kind::Reg(vec![
-                RegSet { root: Root::HKCU, path: MOUSE, name: "MouseSpeed", on: s("0"), default_off: s("1") },
-                RegSet { root: Root::HKCU, path: MOUSE, name: "MouseThreshold1", on: s("0"), default_off: s("6") },
-                RegSet { root: Root::HKCU, path: MOUSE, name: "MouseThreshold2", on: s("0"), default_off: s("10") },
+                RegSet { root: Root::HKCU, path: MOUSE, name: "MouseSpeed", on: s("0"), default_off: s("1"), when_missing: s("1") },
+                RegSet { root: Root::HKCU, path: MOUSE, name: "MouseThreshold1", on: s("0"), default_off: s("6"), when_missing: s("6") },
+                RegSet { root: Root::HKCU, path: MOUSE, name: "MouseThreshold2", on: s("0"), default_off: s("10"), when_missing: s("10") },
             ]),
         },
         Tweak {
             id: "delivery_opt_off",
             name: "No Windows Update uploads to other PCs",
-            desc: "Windows can upload updates to other people's PCs over the internet, which uses your upload bandwidth and can raise your ping. This turns it off. Updates still download normally.",
+            desc: "If set to \"devices on the internet\", Windows uploads updates to other people's PCs, which uses your upload bandwidth and can raise your ping. The Windows default (local network only) is already fine. This turns peer uploads off completely. Updates still download normally.",
             category: Category::Network,
             impact: Impact::Medium,
             restart: false,
             recommended: true,
+            detect: Some(delivery_ok),
             kind: Kind::Reg(vec![RegSet {
                 root: Root::HKU,
                 path: r"S-1-5-20\Software\Microsoft\Windows\CurrentVersion\DeliveryOptimization\Settings",
                 name: "DownloadMode",
                 on: d(0),
                 default_off: Val::Missing,
+                when_missing: d(1),
             }]),
         },
     ]
@@ -325,19 +339,129 @@ fn plan_exists(guid: &str) -> bool {
 
 // ---------------- state / apply / revert ----------------
 
+fn effective(r: &RegSet) -> Val {
+    match reg::read(r.root, r.path, r.name) {
+        Val::Missing => r.when_missing.clone(),
+        v => v,
+    }
+}
+
+fn delivery_ok() -> bool {
+    // 0 = off, 1 = local network only (Windows default), 99/100 = bypass/simple: none upload over the internet.
+    // Only 2 (group) and 3 (internet) upload to other PCs over the internet.
+    !matches!(
+        reg::read(Root::HKU, r"S-1-5-20\Software\Microsoft\Windows\CurrentVersion\DeliveryOptimization\Settings", "DownloadMode"),
+        Val::Dword(2) | Val::Dword(3)
+    )
+}
+
+/// Minimum processor state (plugged in) of the active plan, in %. Language independent.
+fn min_cpu_state_ac() -> Option<u32> {
+    let out = powercfg(&["/query", "SCHEME_CURRENT", "SUB_PROCESSOR", "PROCTHROTTLEMIN"]).ok()?;
+    let hex: Vec<u32> = out
+        .split_whitespace()
+        .filter_map(|w| w.strip_prefix("0x").and_then(|h| u32::from_str_radix(h, 16).ok()))
+        .collect();
+    // order: min possible, max possible, increment, AC index, DC index
+    if hex.len() >= 2 { Some(hex[hex.len() - 2]) } else { None }
+}
+
 pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<String>) -> bool {
+    if let Some(f) = t.detect {
+        return f();
+    }
     match &t.kind {
-        Kind::Reg(sets) => sets.iter().all(|r| reg::read(r.root, r.path, r.name) == r.on),
+        Kind::Reg(sets) => sets.iter().all(|r| effective(r) == r.on),
         Kind::DxGlobal { key, on, .. } => dx_get().iter().any(|(k, v)| k == key && v == on),
         Kind::GpuPrefFinals => match finals {
             Some(p) => matches!(reg::read(Root::HKCU, DX_KEY, p), Val::Str(s) if s.contains("GpuPreference=2")),
             None => false,
         },
-        Kind::PowerPlan => match (&b.power_ours, active_plan()) {
-            (Some(ours), Some(act)) => *ours == act,
-            _ => false,
-        },
+        Kind::PowerPlan => {
+            let ours = matches!((&b.power_ours, active_plan()), (Some(o), Some(a)) if *o == a);
+            // High performance / Ultimate / any plan that keeps the CPU at 100 % counts as optimized
+            ours || min_cpu_state_ac() == Some(100)
+        }
     }
+}
+
+// ---------------- first scan: what was already optimized before Floppa Boost ----------------
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FirstScan {
+    pub date: String,
+    /// tweak id -> was it already optimized the first time Floppa Boost looked
+    pub state: BTreeMap<String, bool>,
+}
+
+impl FirstScan {
+    /// Loads the first scan, or records it now. Tweaks added in later versions are recorded when first seen.
+    pub fn load_or_record(tweaks: &[Tweak], states: &[bool]) -> Self {
+        let path = data_dir().join("first_scan.json");
+        let mut fs: FirstScan = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let mut changed = false;
+        if fs.date.is_empty() {
+            fs.date = today();
+            changed = true;
+        }
+        for (t, on) in tweaks.iter().zip(states) {
+            if !fs.state.contains_key(t.id) {
+                fs.state.insert(t.id.to_string(), *on);
+                changed = true;
+            }
+        }
+        if changed {
+            let _ = std::fs::create_dir_all(data_dir());
+            if let Ok(j) = serde_json::to_vec_pretty(&fs) {
+                let _ = std::fs::write(&path, j);
+            }
+        }
+        fs
+    }
+}
+
+fn today() -> String {
+    use windows_sys::Win32::System::SystemInformation::GetLocalTime;
+    let mut st = unsafe { std::mem::zeroed() };
+    unsafe { GetLocalTime(&mut st) };
+    format!("{:04}-{:02}-{:02}", st.wYear, st.wMonth, st.wDay)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    /// optimized, and Floppa Boost never changed it
+    AlreadyOptimized,
+    /// optimized by Floppa Boost (original value is in the backup)
+    ByBoost,
+    /// not optimized yet
+    CanOptimize,
+}
+
+pub fn origin(t: &Tweak, on: bool, b: &Backup) -> Origin {
+    if !on {
+        Origin::CanOptimize
+    } else if b.has(t.id) {
+        Origin::ByBoost
+    } else {
+        Origin::AlreadyOptimized
+    }
+}
+
+pub struct WindowsInfo {
+    pub version: String,
+}
+
+pub fn windows_info() -> WindowsInfo {
+    let k = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+    let get = |n: &str| match reg::read(Root::HKLM, k, n) {
+        Val::Str(s) => s,
+        Val::Dword(d) => d.to_string(),
+        _ => String::new(),
+    };
+    let build: u32 = get("CurrentBuildNumber").parse().unwrap_or(0);
+    let name = if build >= 22000 { "Windows 11" } else { "Windows 10" };
+    WindowsInfo { version: format!("{name} {} (build {}.{})", get("DisplayVersion"), build, get("UBR")) }
 }
 
 pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<String>) -> Result<(), String> {

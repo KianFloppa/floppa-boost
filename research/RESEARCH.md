@@ -50,3 +50,12 @@ Sources for the windowed-games and VRR registry format: ElevenForum tutorials (S
 - MMCSS "Games" task priority: only affects apps that register with MMCSS; UE5 games don't.
 - Debloat, services off, Defender off, telemetry scripts: risk of breaking Windows Update or the anti-cheat, no measured FPS gain.
 - Anything BIOS (user rule: never change the BIOS).
+
+## Windows defaults used for "already optimized" (v0.2.0)
+
+- Game Mode: on by default in Windows 11, even if `AutoGameModeEnabled` doesn't exist.
+- Delivery Optimization `DownloadMode`: default 1 = local network only. Only 2 (group) and 3 (internet) upload over the internet, so 0, 1, 99, 100 and missing count as fine.
+- Game Bar "record what happened" (background recording) is off by default. Captures themselves (`AppCaptureEnabled`, `GameDVR_Enabled`) are on by default.
+- Mouse: Windows default MouseSpeed 1 / Threshold1 6 / Threshold2 10 = acceleration on.
+- Power plan: optimized if the active plan's minimum processor state (plugged in) is 100 % (`powercfg /query SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMIN`, works in every Windows language).
+- HAGS: a missing `HwSchMode` is treated as off (the default depends on the GPU and driver).

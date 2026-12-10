@@ -1,5 +1,5 @@
 use crate::startup::{self, StartupApp};
-use crate::tweaks::{self, Backup, Impact, Tweak};
+use crate::tweaks::{self, Backup, FirstScan, Impact, Origin, Tweak};
 use eframe::egui::{self, Color32, RichText};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -10,6 +10,7 @@ const AMBER: Color32 = Color32::from_rgb(235, 180, 60);
 
 #[derive(PartialEq, Clone, Copy)]
 enum Tab {
+    Overview,
     Boost,
     Finals,
     Startup,
@@ -29,6 +30,9 @@ pub struct App {
     restore: Arc<Mutex<Option<Result<String, String>>>>,
     restore_busy: bool,
     admin: bool,
+    first: FirstScan,
+    win: tweaks::WindowsInfo,
+    scanned_at: Instant,
 }
 
 impl App {
@@ -38,7 +42,7 @@ impl App {
         cc.egui_ctx.set_visuals(v);
         let finals = tweaks::find_finals();
         let mut app = Self {
-            tab: Tab::Boost,
+            tab: Tab::Overview,
             tweaks: tweaks::all(),
             state: vec![],
             backup: Backup::load(),
@@ -51,13 +55,147 @@ impl App {
             restore: Arc::new(Mutex::new(None)),
             restore_busy: false,
             admin: unsafe { windows_sys::Win32::UI::Shell::IsUserAnAdmin() != 0 },
+            first: FirstScan::default(),
+            win: tweaks::windows_info(),
+            scanned_at: Instant::now(),
         };
         app.refresh();
+        app.first = FirstScan::load_or_record(&app.tweaks, &app.state);
         app
     }
 
     fn refresh(&mut self) {
         self.state = self.tweaks.iter().map(|t| tweaks::is_on(t, &self.backup, &self.finals)).collect();
+        self.scanned_at = Instant::now();
+    }
+
+    fn origin(&self, i: usize) -> Origin {
+        tweaks::origin(&self.tweaks[i], self.state[i], &self.backup)
+    }
+
+    /// short explanation of where an "already optimized" setting came from
+    fn origin_note(&self, i: usize) -> String {
+        match self.origin(i) {
+            Origin::AlreadyOptimized => {
+                if self.first.state.get(self.tweaks[i].id).copied().unwrap_or(false) {
+                    format!("Already optimized before Floppa Boost (first scan {})", self.first.date)
+                } else {
+                    "Already optimized (changed outside Floppa Boost)".into()
+                }
+            }
+            Origin::ByBoost => "Optimized by Floppa Boost (your old value is backed up)".into(),
+            Origin::CanOptimize => "Can be optimized".into(),
+        }
+    }
+
+    fn optimize_rest(&mut self) {
+        let todo: Vec<usize> = (0..self.tweaks.len()).filter(|&i| self.tweaks[i].recommended && !self.state[i]).collect();
+        let mut fails = 0;
+        for i in todo {
+            self.set(i, true);
+            if !self.state[i] {
+                fails += 1;
+            }
+        }
+        if fails == 0 {
+            self.say("All recommended tweaks are on. Your old settings are backed up.", true);
+        } else {
+            self.say(format!("{fails} tweak(s) could not be applied, see the status line"), false);
+        }
+    }
+
+    fn overview_tab(&mut self, ui: &mut egui::Ui) {
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.label(RichText::new("System check").strong().size(20.0).color(ACCENT));
+            ui.label(RichText::new(format!("{}   |   first scan {}   |   checked {} s ago", self.win.version, self.first.date, self.scanned_at.elapsed().as_secs())).weak());
+            ui.add_space(6.0);
+
+            let n = self.tweaks.len();
+            let already = (0..n).filter(|&i| self.origin(i) == Origin::AlreadyOptimized).count();
+            let by_boost = (0..n).filter(|&i| self.origin(i) == Origin::ByBoost).count();
+            let open: Vec<usize> = (0..n).filter(|&i| self.origin(i) == Origin::CanOptimize).collect();
+
+            ui.horizontal(|ui| {
+                stat(ui, already, "already optimized", "before Floppa Boost / by you", ACCENT);
+                stat(ui, by_boost, "optimized by Floppa Boost", "old values backed up", Color32::from_rgb(120, 200, 255));
+                stat(ui, open.len(), "can be optimized", "see below", if open.is_empty() { Color32::GRAY } else { AMBER });
+            });
+            ui.add_space(4.0);
+            let frac = (already + by_boost) as f32 / n.max(1) as f32;
+            ui.add(egui::ProgressBar::new(frac).text(format!("{} of {} Windows gaming settings optimized", already + by_boost, n)).fill(Color32::from_rgb(0, 140, 60)));
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                let rec = open.iter().filter(|&&i| self.tweaks[i].recommended).count();
+                if ui.add_enabled(rec > 0, egui::Button::new(RichText::new(format!("Optimize the rest ({rec})")).strong()).fill(Color32::from_rgb(0, 110, 50))).clicked() {
+                    self.optimize_rest();
+                }
+                if ui.button("Scan again").clicked() {
+                    self.refresh();
+                    self.req = tweaks::requirements();
+                    self.startup = startup::list();
+                    self.say("Scan finished", true);
+                }
+            });
+
+            ui.add_space(10.0);
+            for (title, which, col) in [
+                ("Can be optimized", Origin::CanOptimize, AMBER),
+                ("Already optimized before Floppa Boost", Origin::AlreadyOptimized, ACCENT),
+                ("Optimized by Floppa Boost", Origin::ByBoost, Color32::from_rgb(120, 200, 255)),
+            ] {
+                let items: Vec<usize> = (0..n).filter(|&i| self.origin(i) == which).collect();
+                if items.is_empty() {
+                    continue;
+                }
+                ui.label(RichText::new(format!("{title} ({})", items.len())).strong().size(16.0).color(col));
+                for i in items {
+                    let note = self.origin_note(i);
+                    let mut go = false;
+                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(self.tweaks[i].name).strong());
+                            if which == Origin::CanOptimize {
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.button("Optimize").clicked() {
+                                        go = true;
+                                    }
+                                });
+                            }
+                        });
+                        ui.label(RichText::new(note).small().color(col));
+                    });
+                    if go {
+                        self.set(i, true);
+                    }
+                }
+                ui.add_space(8.0);
+            }
+
+            ui.label(RichText::new("THE FINALS ready?").strong().size(16.0).color(ACCENT));
+            let check = |ui: &mut egui::Ui, ok: Option<bool>, text: &str| {
+                ui.horizontal(|ui| {
+                    let (t, c) = match ok {
+                        Some(true) => ("OK ", ACCENT),
+                        Some(false) => ("FIX", RED),
+                        None => ("N/A", Color32::GRAY),
+                    };
+                    ui.label(RichText::new(t).strong().monospace().color(c));
+                    ui.label(text);
+                });
+            };
+            check(ui, Some(self.req.memory_integrity), "Memory Integrity on (required by the anti-cheat)");
+            check(ui, self.req.secure_boot, "Secure Boot on (required if your PC supports it)");
+            check(ui, Some(self.finals.is_some()), "Game found (for the GPU setting)");
+            let on_startup = self.startup.iter().filter(|a| a.enabled).count();
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("   ").monospace());
+                ui.label(format!("{on_startup} apps start with Windows"));
+                if ui.small_button("Manage startup apps").clicked() {
+                    self.tab = Tab::Startup;
+                }
+            });
+        });
     }
 
     fn say(&mut self, msg: impl Into<String>, ok: bool) {
@@ -88,13 +226,13 @@ impl App {
             ui.label(RichText::new("FLOPPA BOOST").strong().size(20.0).color(ACCENT));
             ui.label(RichText::new(format!("v{}", crate::VERSION)).weak());
             ui.add_space(12.0);
-            for (t, name) in [(Tab::Boost, "Boost"), (Tab::Finals, "THE FINALS"), (Tab::Startup, "Startup apps")] {
+            for (t, name) in [(Tab::Overview, "Overview"), (Tab::Boost, "Boost"), (Tab::Finals, "THE FINALS"), (Tab::Startup, "Startup apps")] {
                 if ui.selectable_label(self.tab == t, RichText::new(name).size(15.0)).clicked() {
                     self.tab = t;
                     if t == Tab::Startup {
                         self.startup = startup::list();
                     }
-                    if t == Tab::Finals {
+                    if t == Tab::Finals || t == Tab::Overview {
                         self.req = tweaks::requirements();
                     }
                 }
@@ -113,18 +251,7 @@ impl App {
             let todo: Vec<usize> = (0..self.tweaks.len()).filter(|&i| self.tweaks[i].recommended && !self.state[i]).collect();
             let label = if todo.is_empty() { "All recommended tweaks are on".to_string() } else { format!("Apply all recommended ({})", todo.len()) };
             if ui.add_enabled(!todo.is_empty(), egui::Button::new(RichText::new(label).strong()).fill(Color32::from_rgb(0, 110, 50))).clicked() {
-                let mut fails = 0;
-                for i in todo {
-                    self.set(i, true);
-                    if !self.state[i] {
-                        fails += 1;
-                    }
-                }
-                if fails == 0 {
-                    self.say("All recommended tweaks are on. Your old settings are backed up.", true);
-                } else {
-                    self.say(format!("{fails} tweak(s) could not be applied, see the red notes"), false);
-                }
+                self.optimize_rest();
             }
             let rp = if self.restore_busy { "Creating restore point..." } else { "Create restore point" };
             if ui.add_enabled(!self.restore_busy, egui::Button::new(rp)).clicked() {
@@ -181,6 +308,12 @@ impl App {
                                 ui.label(RichText::new("Recommended").small().weak());
                             }
                         });
+                        let col = match self.origin(i) {
+                            Origin::AlreadyOptimized => ACCENT,
+                            Origin::ByBoost => Color32::from_rgb(120, 200, 255),
+                            Origin::CanOptimize => AMBER,
+                        };
+                        ui.label(RichText::new(self.origin_note(i)).small().color(col));
                         ui.label(t.desc);
                     });
                     if let Some(on) = flip {
@@ -308,6 +441,17 @@ impl App {
     }
 }
 
+fn stat(ui: &mut egui::Ui, n: usize, what: &str, sub: &str, col: Color32) {
+    egui::Frame::group(ui.style()).show(ui, |ui| {
+        ui.set_min_width(200.0);
+        ui.vertical(|ui| {
+            ui.label(RichText::new(n.to_string()).size(30.0).strong().color(col));
+            ui.label(RichText::new(what).strong());
+            ui.label(RichText::new(sub).small().weak());
+        });
+    });
+}
+
 fn open(target: &str) {
     let w: Vec<u16> = target.encode_utf16().chain(std::iter::once(0)).collect();
     let verb: Vec<u16> = "open\0".encode_utf16().collect();
@@ -362,6 +506,7 @@ impl eframe::App for App {
             }
         });
         egui::CentralPanel::default().show(root, |ui| match self.tab {
+            Tab::Overview => self.overview_tab(ui),
             Tab::Boost => self.boost_tab(ui),
             Tab::Finals => self.finals_tab(ui),
             Tab::Startup => self.startup_tab(ui),

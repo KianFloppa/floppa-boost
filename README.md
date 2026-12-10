@@ -14,13 +14,20 @@ Safe, reversible Windows 11 gaming tweaks in one small Rust app (`FloppaBoost.ex
 
 ## Tabs
 
+**Overview** (main page): a system check of every setting Floppa Boost knows about, sorted into:
+- **Already optimized before Floppa Boost**: it was already set well when Floppa Boost first scanned your PC (the date of that first scan is saved in `%APPDATA%\FloppaBoost\first_scan.json`), or you changed it yourself outside the app.
+- **Optimized by Floppa Boost**: changed by the app; your old value is in the backup.
+- **Can be optimized**: each has an **Optimize** button, plus **Optimize the rest** for all of them.
+
+It also shows a progress bar, your Windows version, THE FINALS readiness (Memory Integrity, Secure Boot, game found) and how many apps start with Windows. The checks follow Windows' real defaults, so a missing registry value counts as whatever Windows actually does. For example, Game Mode is on by default, and Windows Update sharing defaults to local network only, which doesn't use your internet upload. A power plan that keeps the CPU at 100 % (High or Ultimate Performance) counts as optimized.
+
 **Boost**
 
 | Tweak | Impact | Restart |
 |---|---|---|
 | Game Mode | Medium | |
 | Hardware-accelerated GPU scheduling | Medium | Yes |
-| Background recording off (Game DVR) | High | |
+| Game Bar recording off (Game DVR) | Medium | |
 | THE FINALS on the high-performance GPU | Medium | |
 | Optimizations for windowed games (DX11 games only) | Small | |
 | Ultimate Performance power plan | High | |
@@ -58,4 +65,5 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.2.0** (2026-12-10): New **Overview** main page with a system check (already optimized before Floppa Boost / optimized by Floppa Boost / can be optimized). The Boost tab shows the same origin on every switch. Detection now follows Windows' real defaults (Game Mode, Game DVR, mouse, power throttling, Windows Update sharing). Any 100 % CPU power plan counts as optimized. Fixed a power plan GUID parser crash on German Windows. Game DVR impact lowered to Medium, since background recording is off by default.
 - **0.1.0** (2026-12-10): First version.
