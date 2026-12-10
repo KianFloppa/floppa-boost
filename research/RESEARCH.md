@@ -313,3 +313,7 @@ Checked on the user's PC (Steam, default path `C:\Program Files (x86)\Steam\stea
 ## v0.44.0 (2026-12-10): app performance
 - A full status refresh used to run about 50 `powercfg /qh` processes and about 25 PowerShell processes one after another, and each tool wait polled every 50 ms. Now: PowerReadACValueIndex (powrprof.dll; returns the AC value index of a setting on a scheme) with PowerGetActiveScheme for the plan, powercfg only as fallback; 5 s query cache (cleared around every apply/revert) removes the duplicate "supported?" + "on?" queries; status checks spread over up to 8 threads; WaitForSingleObject on the child process handle. Idle behaviour was already event-driven (egui repaints only on input or when a background job reports).
 - Not verified on real Windows (cross-compiled only); the powercfg fallback keeps the old behaviour whenever the API path fails.
+
+## v0.45.0 (2026-12-10): code review
+- Reviewed status/apply/revert paths and ran clippy (style warnings only). Bugs found and fixed are listed in the README changelog. Parser for `powercfg /qh` index lists and the restore helper are covered by standalone unit tests (English and German powercfg output, range-type settings, partial failures).
+- Open point: the index meaning of "ATI PowerPlay Settings" could not be confirmed from a primary source (Winhance uses 2 = maximum performance); the boost now takes the highest index the driver itself lists instead of a fixed number.

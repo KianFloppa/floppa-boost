@@ -1,6 +1,6 @@
 {
-  "version": "0.44.0",
-  "sha256": "096436267d5ab062f9ffb9c1c17080fa91844543c60c7a3c3fa39dcfe7dfe8d9",
+  "version": "0.45.0",
+  "sha256": "6a29c17c32b3a5d85711dc9acb1e5a9b4e49d77facc608bde8dad42a81657cb8",
   "file": "FloppaBoost.exe",
-  "notes": "App speed: parallel status checks, direct power setting reads, cached queries"
+  "notes": "Code review fixes: task boosts restore only their own tasks, failed switch-back keeps your backups, safer graphics power values"
 }

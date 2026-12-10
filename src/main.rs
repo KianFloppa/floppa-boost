@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "the app itself got faster: status checks run in parallel, power settings are read straight from Windows instead of starting powercfg, and repeated PowerShell questions are answered once.";
+pub const WHATS_NEW: &str = "bug fixes from a code review: switching one task boost back no longer re-enables the other one's tasks, a failed switch-back never forgets your original values, and the graphics power boost only writes values your driver offers.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

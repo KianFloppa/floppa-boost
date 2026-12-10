@@ -431,10 +431,12 @@ pub fn all() -> Vec<Tweak> {
             recommended: true,
             detect: None,
             kind: Kind::PowerMulti(&[
-                ("f693fb01-e858-4f00-b20f-f30e12ac06d6", "191f65b5-d45c-4a4f-8aae-1ab8bfd980e6", 2),
-                ("44f3beca-a7c0-460e-9df2-bb8b99e0cba6", "3619c3f2-afb2-4afc-b0e9-e7fef372de36", 2),
+                // ATI PowerPlay, Intel graphics plan, AMD power slider: the highest index is maximum performance
+                ("f693fb01-e858-4f00-b20f-f30e12ac06d6", "191f65b5-d45c-4a4f-8aae-1ab8bfd980e6", HIGHEST),
+                ("44f3beca-a7c0-460e-9df2-bb8b99e0cba6", "3619c3f2-afb2-4afc-b0e9-e7fef372de36", HIGHEST),
+                // switchable graphics: 2 = maximize performance (3 would force the power-saving GPU)
                 ("e276e160-7cb0-43c6-b20b-73f5dce39954", "a1662ab2-9d34-4e53-ba8b-2639b9e20857", 2),
-                ("c763b4ec-0e50-4b6b-9bed-2b92a6ee884e", "7ec1751b-60ed-4588-afb5-9819d3d77d90", 3),
+                ("c763b4ec-0e50-4b6b-9bed-2b92a6ee884e", "7ec1751b-60ed-4588-afb5-9819d3d77d90", HIGHEST),
             ]),
         },
         Tweak {
@@ -1137,7 +1139,10 @@ impl Backup {
             || (id == "eee_off" && !self.eee.is_empty())
             || (id == "trim_on" && self.trim_old.is_some())
             || (id == "diagtrack_off" && self.services.contains_key("DiagTrack"))
-            || (id == "telemetry_tasks_off" && !self.tasks.is_empty())
+            || (id == "search_indexing_off" && self.services.contains_key("WSearch"))
+            || (id == "sysmain_off" && self.services.contains_key("SysMain"))
+            || (id == "telemetry_tasks_off" && self.tasks.iter().any(|k| !is_diag_task(k)))
+            || (id == "diag_tasks_off" && self.tasks.iter().any(|k| is_diag_task(k)))
             || (id == "defender_light" && self.defender_scan.is_some())
             || (id == "rss_on" && !self.rss.is_empty())
             || (id == "last_access_off" && self.last_access_old.is_some())
@@ -1375,6 +1380,36 @@ fn power_setting_ac(sub: &str, setting: &str) -> Option<u32> {
         .collect();
     // last two hex values are the AC and DC index
     if hex.len() >= 2 { Some(hex[hex.len() - 2]) } else { None }
+}
+
+/// Index values a list-type power setting offers, from `powercfg /qh` ("Possible Setting Index: 002").
+/// Works in any Windows language: takes lines that end in ": " + exactly three digits.
+fn parse_setting_indexes(out: &str) -> Vec<u32> {
+    out.lines()
+        .filter_map(|l| {
+            let (_, last) = l.trim().rsplit_once(':')?;
+            let last = last.trim();
+            (last.len() == 3 && last.bytes().all(|b| b.is_ascii_digit())).then(|| last.parse().ok()).flatten()
+        })
+        .collect()
+}
+
+/// "use the highest index the setting offers"
+const HIGHEST: u32 = u32::MAX;
+
+/// The value to write for a driver-defined power setting, or None when this PC's driver doesn't
+/// offer it (so an index the driver doesn't know is never written).
+fn multi_target(sub: &str, st: &str, want: u32) -> Option<u32> {
+    power_setting_ac(sub, st)?;
+    let out = cached(&format!("powercfg|{sub}|{st}"), || powercfg(&["/qh", "SCHEME_CURRENT", sub, st])).unwrap_or_default();
+    let idx = parse_setting_indexes(&out);
+    if want == HIGHEST {
+        idx.into_iter().max()
+    } else if idx.is_empty() || idx.contains(&want) {
+        Some(want)
+    } else {
+        None
+    }
 }
 
 fn powrprof_raw(name: &[u8]) -> Option<unsafe extern "system" fn() -> isize> {
@@ -1807,7 +1842,7 @@ fn rss_states() -> Vec<(String, bool)> {
 /// disablelastaccess 0-3 (registry value is 0x8000000X when system managed)
 fn last_access() -> Option<u32> {
     match reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\FileSystem", "NtfsDisableLastAccessUpdate") {
-        Val::Dword(v) => Some(if v & 0x8000_0000 != 0 { 2 + (v & 1) } else { v & 1 }),
+        Val::Dword(v) => Some(v & 3),
         _ => Some(2),
     }
 }
@@ -1879,6 +1914,48 @@ fn service_start(name: &str) -> Option<u32> {
 fn sc(args: &[&str]) -> Result<(), String> {
     let o = crate::run::run("sc.exe", args, 20)?;
     if o.ok { Ok(()) } else { Err(format!("sc {} failed", args.join(" "))) }
+}
+
+/// tasks of "Background diagnostic tasks off" (the shared task backup list also holds the telemetry tasks)
+fn is_diag_task(key: &str) -> bool {
+    ["Power Efficiency Diagnostics", "DiskDiagnostic", "MareBackup", "\\Maps\\"].iter().any(|p| key.contains(p))
+}
+
+/// Restores every backed-up entry. Entries that fail stay in the backup (so nothing is forgotten
+/// and it can be tried again); entries for which `gone` is true are dropped without trying.
+fn restore_list<T>(list: &mut Vec<T>, gone: impl Fn(&T) -> bool, mut op: impl FnMut(&T) -> Result<(), String>) -> Result<(), String> {
+    let mut failed = Vec::new();
+    let mut first_err = None;
+    for x in std::mem::take(list) {
+        if gone(&x) {
+            continue;
+        }
+        if let Err(e) = op(&x) {
+            first_err.get_or_insert(e);
+            failed.push(x);
+        }
+    }
+    *list = failed;
+    match first_err {
+        Some(e) => Err(e),
+        None => Ok(()),
+    }
+}
+
+/// Names of all network adapters Windows knows right now (None = could not ask)
+fn adapter_names() -> Option<Vec<String>> {
+    let out = psq("(Get-NetAdapter -IncludeHidden -ErrorAction Stop).Name -join \"`n\"").ok()?;
+    let v: Vec<String> = out.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
+    (!v.is_empty()).then_some(v)
+}
+
+/// true when the adapter was removed or renamed since the backup was made
+fn adapter_gone(name: &str) -> bool {
+    adapter_names().map_or(false, |v| !v.iter().any(|n| n.eq_ignore_ascii_case(name)))
+}
+
+fn set_adv(a: &str, k: &str, v: &str) -> Result<(), String> {
+    ps(&format!("Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'", a.replace('\'', "''"), k.replace('\'', "''"), v.replace('\'', "''"))).map(|_| ())
 }
 
 /// existing tasks only: ("path|name", enabled). State is read as a number, so any Windows language works.
@@ -1972,7 +2049,7 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
             !vals.is_empty() && vals.iter().all(|v| v == on)
         }
         Kind::PowerMulti(list) => {
-            let vals: Vec<bool> = list.iter().filter_map(|(sub, st, on)| power_setting_ac(sub, st).map(|v| v == *on)).collect();
+            let vals: Vec<bool> = list.iter().filter_map(|(sub, st, on)| multi_target(sub, st, *on).and_then(|want| power_setting_ac(sub, st).map(|v| v == want))).collect();
             !vals.is_empty() && vals.iter().all(|ok| *ok)
         }
         Kind::PowerModeBest => power_mode().map_or(false, |g| guid_str(&g) == guid_str(&BEST_PERF)),
@@ -2108,7 +2185,7 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
         Kind::ChecksumOn if checksum_props().is_empty() && b.checksum.is_empty() => return Status::Unsupported,
         Kind::IntModOff if intmod_props().is_empty() && b.intmod.is_empty() => return Status::Unsupported,
         Kind::PowerSetting { sub, settings, .. } if settings.iter().all(|st| power_setting_ac(sub, st).is_none()) => return Status::Unsupported,
-        Kind::PowerMulti(list) if list.iter().all(|(sub, st, _)| power_setting_ac(sub, st).is_none()) => return Status::Unsupported,
+        Kind::PowerMulti(list) if list.iter().all(|(sub, st, on)| multi_target(sub, st, *on).is_none()) => return Status::Unsupported,
         Kind::TrimOn if trim_disabled().is_none() => return Status::Unsupported,
         Kind::ServiceOff(name) if service_start(name).is_none() => return Status::Unsupported,
         Kind::DefenderLight if defender_scan().is_none() && b.defender_scan.is_none() => return Status::Unsupported,
@@ -2296,6 +2373,7 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             let plan = active_plan().ok_or("could not read the active power plan")?;
             let mut any = false;
             for (sub, st, on) in list.iter() {
+                let Some(on) = multi_target(sub, st, *on) else { continue };
                 let Some(old) = power_setting_ac(sub, st) else { continue };
                 any = true;
                 let key = format!("{}|{st}", t.id);
@@ -2524,14 +2602,12 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             set_access(old)?;
         }
         Kind::NetPowerSaveOff => {
-            for name in std::mem::take(&mut b.net_powersave) {
-                ps(&format!("$p = Get-NetAdapterPowerManagement -Name '{}'; $p.AllowComputerToTurnOffDevice = 'Enabled'; $p | Set-NetAdapterPowerManagement", name.replace('\'', "''")))?;
-            }
+            restore_list(&mut b.net_powersave, |n| adapter_gone(n), |name| {
+                ps(&format!("$p = Get-NetAdapterPowerManagement -Name '{}'; $p.AllowComputerToTurnOffDevice = 'Enabled'; $p | Set-NetAdapterPowerManagement", name.replace('\'', "''"))).map(|_| ())
+            })?;
         }
         Kind::EeeOff => {
-            for (a, k, v) in std::mem::take(&mut b.eee) {
-                ps(&format!("Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'", a.replace('\'', "''"), k.replace('\'', "''"), v.replace('\'', "''")))?;
-            }
+            restore_list(&mut b.eee, |(a, _, _)| adapter_gone(a), |(a, k, v)| set_adv(a, k, v))?;
         }
         Kind::QosFinals => {
             ps("Get-NetQosPolicy -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'Floppa Boost THE FINALS*' } | Remove-NetQosPolicy -Confirm:$false -ErrorAction SilentlyContinue")?;
@@ -2539,28 +2615,22 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             reg::write(Root::HKLM, QOS_KEY, "Do not use NLA", &old)?;
         }
         Kind::IntModOff => {
-            for (a, k, v) in std::mem::take(&mut b.intmod) {
-                ps(&format!("Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'", a.replace('\'', "''"), k.replace('\'', "''"), v.replace('\'', "''")))?;
-            }
+            restore_list(&mut b.intmod, |(a, _, _)| adapter_gone(a), |(a, k, v)| set_adv(a, k, v))?;
         }
         Kind::ChecksumOn => {
-            for (a, k, v) in std::mem::take(&mut b.checksum) {
-                ps(&format!("Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'", a.replace('\'', "''"), k.replace('\'', "''"), v.replace('\'', "''")))?;
-            }
+            restore_list(&mut b.checksum, |(a, _, _)| adapter_gone(a), |(a, k, v)| set_adv(a, k, v))?;
         }
         Kind::WifiRoamLow => {
-            for (a, k, v) in std::mem::take(&mut b.wifi_roam) {
-                ps(&format!("Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'", a.replace('\'', "''"), k.replace('\'', "''"), v.replace('\'', "''")))?;
-            }
+            restore_list(&mut b.wifi_roam, |(a, _, _)| adapter_gone(a), |(a, k, v)| set_adv(a, k, v))?;
         }
         Kind::RssOn => {
-            for name in std::mem::take(&mut b.rss) {
+            restore_list(&mut b.rss, |n| n != "*global*" && adapter_gone(n), |name| {
                 if name == "*global*" {
-                    ps("Set-NetOffloadGlobalSetting -ReceiveSideScaling Disabled")?;
-                    continue;
+                    ps("Set-NetOffloadGlobalSetting -ReceiveSideScaling Disabled").map(|_| ())
+                } else {
+                    ps(&format!("Disable-NetAdapterRss -Name '{}'", name.replace('\'', "''"))).map(|_| ())
                 }
-                ps(&format!("Disable-NetAdapterRss -Name '{}'", name.replace('\'', "''")))?;
-            }
+            })?;
         }
         Kind::TcpAutotune => {
             if let Some(old) = b.tcp_autotune_old.take() {
@@ -2590,11 +2660,18 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
                 let _ = sc(&["start", name]);
             }
         }
-        Kind::TasksOff(_) => {
-            for key in std::mem::take(&mut b.tasks) {
+        Kind::TasksOff(list) => {
+            // only this boost's tasks (the telemetry and the diagnostic boost share one backup list)
+            let mine: Vec<String> = list.iter().map(|(p, n)| format!("{p}|{n}")).collect();
+            let existing: Vec<String> = task_states(list).into_iter().map(|(k, _)| k).collect();
+            let (mut todo, keep): (Vec<String>, Vec<String>) = std::mem::take(&mut b.tasks).into_iter().partition(|k| mine.contains(k));
+            let r = restore_list(&mut todo, |k| !existing.contains(k), |key| {
                 let (path, name) = key.split_once('|').unwrap_or(("", ""));
-                ps(&format!("Enable-ScheduledTask -TaskPath '{}' -TaskName '{}' | Out-Null", path.replace('\'', "''"), name.replace('\'', "''")))?;
-            }
+                ps(&format!("Enable-ScheduledTask -TaskPath '{}' -TaskName '{}' | Out-Null", path.replace('\'', "''"), name.replace('\'', "''"))).map(|_| ())
+            });
+            b.tasks = keep;
+            b.tasks.extend(todo);
+            r?;
         }
         Kind::TrimOn => {
             if let Some(old) = b.trim_old.take() {
@@ -2619,7 +2696,23 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
 
 pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), String> {
     cache_clear();
+    let before = b.clone();
     let r = revert_inner(t, b, finals);
+    if r.is_err() {
+        // keep what was restored so far for the list-type backups, and put every other
+        // original value back into the backup, so a failed switch-back never forgets anything
+        let partial = std::mem::replace(b, before);
+        b.net_powersave = partial.net_powersave;
+        b.eee = partial.eee;
+        b.intmod = partial.intmod;
+        b.checksum = partial.checksum;
+        b.wifi_roam = partial.wifi_roam;
+        b.rss = partial.rss;
+        b.tasks = partial.tasks;
+        b.defender_added = partial.defender_added;
+        b.defender_proc_added = partial.defender_proc_added;
+        b.save();
+    }
     cache_clear();
     r
 }
@@ -2667,14 +2760,10 @@ fn revert_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(
         }
         Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff => revert_extra(t, b)?,
         Kind::DefenderProcess => {
-            for p in std::mem::take(&mut b.defender_proc_added) {
-                ps(&format!("Remove-MpPreference -ExclusionProcess '{}'", p.replace('\'', "''")))?;
-            }
+            restore_list(&mut b.defender_proc_added, |_| false, |p| ps(&format!("Remove-MpPreference -ExclusionProcess '{}'", p.replace('\'', "''"))).map(|_| ()))?;
         }
         Kind::DefenderExclusion => {
-            for p in std::mem::take(&mut b.defender_added) {
-                ps(&format!("Remove-MpPreference -ExclusionPath '{}'", p.replace('\'', "''")))?;
-            }
+            restore_list(&mut b.defender_added, |_| false, |p| ps(&format!("Remove-MpPreference -ExclusionPath '{}'", p.replace('\'', "''"))).map(|_| ()))?;
         }
         Kind::PowerPlan => {
             // back to Balanced if we never saw the old plan
