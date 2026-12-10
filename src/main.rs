@@ -12,7 +12,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "network boosts (adapter sleep off, Energy-Efficient Ethernet off, Wi-Fi power saving off), SSD TRIM check, plus checks for pending restarts, CPU load at idle and RAM in use.";
+pub const WHATS_NEW: &str = "new Telemetry, ads and tracking section: lowest diagnostic data level, telemetry service and tasks off, ads and auto-installed apps off, advertising ID, typing data, activity history, Recall and Bing search.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

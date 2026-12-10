@@ -52,6 +52,16 @@ It also shows a progress bar, your Windows version, THE FINALS readiness (Memory
 | Sticky Keys / Filter Keys pop-up off | Medium | |
 | Hibernation off, frees disk space (optional, desktops) | Medium | |
 | Storage Sense on (optional) | Small | |
+| **Telemetry, ads and tracking** | | |
+| Diagnostic data: lowest level (AllowTelemetry 0, feedback notifications, CEIP, app telemetry) | Small | |
+| Telemetry service off (DiagTrack) | Medium | |
+| Telemetry scheduled tasks off (Compatibility Appraiser, CEIP, Autochk proxy, SIUF, WER queue) | Medium | |
+| Ads, suggestions and auto-installed apps off | Medium | |
+| Advertising ID and tailored experiences off | Small | |
+| Typing, inking data and feedback prompts off | Small | |
+| Activity history off | Small | |
+| Recall and Click to Do off (Windows AI policies) | Medium | |
+| Bing web results in Start search off (optional) | Small | |
 | Windows animations off (optional) | Small | |
 | Transparency effects off (optional) | Small | |
 | No Windows Update uploads to other PCs | Medium | |
@@ -101,6 +111,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.13.0** (2026-12-10): New "Telemetry, ads and tracking" section with 9 tweaks checked against current Windows 11 24H2/25H2/26H2 documentation. The service and scheduled-task kinds back up the original start type and task state.
 - **0.12.0** (2026-12-10): Network boosts: adapter sleep off (`Set-NetAdapterPowerManagement`), EEE / Green Ethernet off on wired adapters (`Set-NetAdapterAdvancedProperty`, only values the driver labels Disabled/Off), Wi-Fi power saving off. SSD TRIM on. New checks: pending Windows restart, CPU load at idle, RAM in use. Power settings that don't exist on a PC show as "not available".
 - **0.11.0** (2026-12-10): Status checks and "Optimize the rest" run in the background (no freezing), with progress shown and controls locked meanwhile. "Optimize the rest" creates a Windows restore point first, once a day. Every change is logged to `%APPDATA%\FloppaBoost\history.log`, and the Overview shows the latest changes.
 - **0.10.0** (2026-12-10): CPU boosts: power mode Best performance, processor boost mode Aggressive, energy performance preference 0 (P- and E-cores), core parking off. AMD dual-chiplet X3D detection skips Ultimate Performance and core parking there. CPU name/threads and on-battery checks. "Optimize the rest" re-checks after a power plan switch.

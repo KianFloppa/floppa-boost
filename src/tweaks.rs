@@ -22,6 +22,7 @@ pub enum Category {
     Input,
     Network,
     Storage,
+    Privacy,
     Visual,
 }
 
@@ -33,6 +34,7 @@ impl Category {
             Category::Input => "Mouse and keyboard",
             Category::Network => "Network",
             Category::Storage => "Storage",
+            Category::Privacy => "Telemetry, ads and tracking",
             Category::Visual => "Desktop look (optional)",
         }
     }
@@ -75,6 +77,10 @@ pub enum Kind {
     EeeOff,
     /// SSD TRIM (fsutil DisableDeleteNotify)
     TrimOn,
+    /// a Windows service set to Disabled and stopped (original start type backed up)
+    ServiceOff(&'static str),
+    /// scheduled tasks disabled: (task path, task name)
+    TasksOff(&'static [(&'static str, &'static str)]),
 }
 
 pub struct Tweak {
@@ -397,6 +403,157 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::Reg(vec![RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy", name: "01", on: d(1), default_off: d(0), when_missing: d(0) }]),
         },
         Tweak {
+            id: "telemetry_level",
+            name: "Diagnostic data: lowest level",
+            desc: "Policy AllowTelemetry = 0: the lowest diagnostic data level your Windows edition allows (on Home and Pro that is \"Required\" only, no optional data). Also turns off feedback notifications, the Customer Experience Improvement Program and application telemetry. Windows Update keeps working. Settings will say some options are \"managed by your organization\" - that is just this policy.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\Windows\DataCollection", name: "AllowTelemetry", on: d(0), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\Windows\DataCollection", name: "DoNotShowFeedbackNotifications", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\SQMClient\Windows", name: "CEIPEnable", on: d(0), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\Windows\AppCompat", name: "AITEnable", on: d(0), default_off: Val::Missing, when_missing: Val::Missing },
+            ]),
+        },
+        Tweak {
+            id: "diagtrack_off",
+            name: "Telemetry service off (DiagTrack)",
+            desc: "Stops and disables \"Connected User Experiences and Telemetry\", the service that collects and uploads diagnostic data in the background. Windows Update, the Store and games keep working. Switching it back on restores the original start type.",
+            category: Category::Privacy,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::ServiceOff("DiagTrack"),
+        },
+        Tweak {
+            id: "telemetry_tasks_off",
+            name: "Telemetry scheduled tasks off",
+            desc: "Disables the background tasks that scan your PC and send compatibility and usage data: Microsoft Compatibility Appraiser (CompatTelRunner.exe, known for sudden CPU spikes), CEIP Consolidator / USB CEIP, Autochk proxy, feedback (SIUF) and error-report queue tasks. Only tasks that exist on your build are touched. Monthly security updates are not affected.",
+            category: Category::Privacy,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::TasksOff(&[
+                (r"\Microsoft\Windows\Application Experience\", "Microsoft Compatibility Appraiser"),
+                (r"\Microsoft\Windows\Application Experience\", "Microsoft Compatibility Appraiser Exp"),
+                (r"\Microsoft\Windows\Application Experience\", "ProgramDataUpdater"),
+                (r"\Microsoft\Windows\Customer Experience Improvement Program\", "Consolidator"),
+                (r"\Microsoft\Windows\Customer Experience Improvement Program\", "UsbCeip"),
+                (r"\Microsoft\Windows\Autochk\", "Proxy"),
+                (r"\Microsoft\Windows\Feedback\Siuf\", "DmClient"),
+                (r"\Microsoft\Windows\Feedback\Siuf\", "DmClientOnScenarioDownload"),
+                (r"\Microsoft\Windows\Windows Error Reporting\", "QueueReporting"),
+            ]),
+        },
+        Tweak {
+            id: "ads_off",
+            name: "Ads, suggestions and auto-installed apps off",
+            desc: "Stops Windows from silently installing promoted apps and games, and removes suggestions in Start, Settings, the lock screen (fun facts), tips notifications, the welcome experience after updates, Microsoft account nags on Start and ads in File Explorer.",
+            category: Category::Privacy,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", name: "SilentInstalledAppsEnabled", on: d(0), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", name: "SystemPaneSuggestionsEnabled", on: d(0), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", name: "SoftLandingEnabled", on: d(0), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", name: "SubscribedContent-310093Enabled", on: d(0), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", name: "SubscribedContent-338387Enabled", on: d(0), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", name: "SubscribedContent-338388Enabled", on: d(0), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", name: "SubscribedContent-338389Enabled", on: d(0), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", name: "SubscribedContent-338393Enabled", on: d(0), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", name: "SubscribedContent-353694Enabled", on: d(0), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", name: "SubscribedContent-353696Enabled", on: d(0), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", name: "RotatingLockScreenOverlayEnabled", on: d(0), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", name: "Start_IrisRecommendations", on: d(0), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", name: "Start_AccountNotifications", on: d(0), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", name: "ShowSyncProviderNotifications", on: d(0), default_off: d(1), when_missing: d(1) },
+            ]),
+        },
+        Tweak {
+            id: "adid_off",
+            name: "Advertising ID and tailored experiences off",
+            desc: "Apps can no longer use your advertising ID for personalized ads, Microsoft no longer uses your diagnostic data for tailored tips and offers, and websites don't get your language list.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo", name: "Enabled", on: d(0), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\Privacy", name: "TailoredExperiencesWithDiagnosticDataEnabled", on: d(0), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Control Panel\International\User Profile", name: "HttpAcceptLanguageOptOut", on: d(1), default_off: d(0), when_missing: d(0) },
+            ]),
+        },
+        Tweak {
+            id: "typing_feedback_off",
+            name: "Typing, inking data and feedback prompts off",
+            desc: "Windows stops collecting what you type and write to \"improve\" recognition, stops harvesting contacts for it, and never asks for feedback.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Input\TIPC", name: "Enabled", on: d(0), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\InputPersonalization", name: "RestrictImplicitInkCollection", on: d(1), default_off: d(0), when_missing: d(0) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\InputPersonalization", name: "RestrictImplicitTextCollection", on: d(1), default_off: d(0), when_missing: d(0) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\InputPersonalization\TrainedDataStore", name: "HarvestContacts", on: d(0), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Siuf\Rules", name: "NumberOfSIUFInPeriod", on: d(0), default_off: Val::Missing, when_missing: Val::Missing },
+            ]),
+        },
+        Tweak {
+            id: "activity_off",
+            name: "Activity history off",
+            desc: "Windows stops recording which apps, files and websites you use and never uploads that history to Microsoft.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\Windows\System", name: "EnableActivityFeed", on: d(0), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\Windows\System", name: "PublishUserActivities", on: d(0), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\Windows\System", name: "UploadUserActivities", on: d(0), default_off: Val::Missing, when_missing: Val::Missing },
+            ]),
+        },
+        Tweak {
+            id: "recall_off",
+            name: "Recall and Click to Do off",
+            desc: "Microsoft's official Windows AI policies (Windows 11 24H2 and newer): Recall can't be enabled or save screen snapshots, and Click to Do is off. Recall takes a snapshot of your screen every few seconds on Copilot+ PCs, which costs CPU, disk and privacy. Harmless on PCs without Recall. If Recall was installed, it is removed after a restart.",
+            category: Category::Privacy,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\Windows\WindowsAI", name: "AllowRecallEnablement", on: d(0), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\Windows\WindowsAI", name: "DisableAIDataAnalysis", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKCU, path: r"Software\Policies\Microsoft\Windows\WindowsAI", name: "DisableAIDataAnalysis", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKCU, path: r"Software\Policies\Microsoft\Windows\WindowsAI", name: "DisableClickToDo", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+            ]),
+        },
+        Tweak {
+            id: "web_search_off",
+            name: "Bing web results in Start search off",
+            desc: "Start menu search only finds things on your PC: no Bing web results, no search highlights. Searching gets faster and sends nothing online. Optional.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKCU, path: r"Software\Policies\Microsoft\Windows\Explorer", name: "DisableSearchBoxSuggestions", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\SearchSettings", name: "IsDynamicSearchBoxEnabled", on: d(0), default_off: d(1), when_missing: d(1) },
+            ]),
+        },
+        Tweak {
             id: "animations_off",
             name: "Windows animations off",
             desc: "No window and menu animations: Alt+Tab and opening or minimizing windows feel instant. Purely visual, no effect on in-game FPS. Optional.",
@@ -456,6 +613,10 @@ pub struct Backup {
     pub eee: Vec<(String, String, String)>,
     /// old DisableDeleteNotify value
     pub trim_old: Option<u32>,
+    /// service name -> original start type (2 auto, 3 manual, 4 disabled)
+    pub services: BTreeMap<String, u32>,
+    /// scheduled tasks Floppa Boost disabled: "path|name"
+    pub tasks: Vec<String>,
 }
 
 fn data_dir() -> PathBuf {
@@ -492,6 +653,8 @@ impl Backup {
             || (id == "net_powersave_off" && !self.net_powersave.is_empty())
             || (id == "eee_off" && !self.eee.is_empty())
             || (id == "trim_on" && self.trim_old.is_some())
+            || (id == "diagtrack_off" && self.services.contains_key("DiagTrack"))
+            || (id == "telemetry_tasks_off" && !self.tasks.is_empty())
     }
 }
 
@@ -942,6 +1105,44 @@ fn fsutil_trim(v: u32) -> Result<(), String> {
     if out.status.success() { Ok(()) } else { Err("fsutil refused the TRIM change".into()) }
 }
 
+// ---------------- services and scheduled tasks ----------------
+
+fn service_start(name: &str) -> Option<u32> {
+    match reg::read(Root::HKLM, &format!(r"SYSTEM\CurrentControlSet\Services\{name}"), "Start") {
+        Val::Dword(v) => Some(v),
+        _ => None,
+    }
+}
+
+fn sc(args: &[&str]) -> Result<(), String> {
+    let out = std::process::Command::new("sc.exe").args(args).creation_flags(0x0800_0000).output().map_err(|e| e.to_string())?;
+    if out.status.success() { Ok(()) } else { Err(format!("sc {} failed", args.join(" "))) }
+}
+
+/// existing tasks only: ("path|name", enabled). State is read as a number, so any Windows language works.
+fn task_states(list: &[(&str, &str)]) -> Vec<(String, bool)> {
+    let mut script = String::new();
+    for (path, name) in list {
+        script.push_str(&format!(
+            "$t = Get-ScheduledTask -TaskPath '{}' -TaskName '{}' -ErrorAction SilentlyContinue; if ($t) {{ '{}|{}|' + [int]$t.State }}\n",
+            path.replace('\'', "''"),
+            name.replace('\'', "''"),
+            path,
+            name
+        ));
+    }
+    ps(&script)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| {
+            let l = l.trim();
+            let (key, state) = l.rsplit_once('|')?;
+            // 1 = Disabled, 2 = Queued, 3 = Ready, 4 = Running
+            Some((key.to_string(), state.trim() != "1"))
+        })
+        .collect()
+}
+
 fn hibernate_on() -> Option<bool> {
     match reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled") {
         Val::Dword(v) => Some(v != 0),
@@ -1019,6 +1220,11 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::NetPowerSaveOff => net_powersave().iter().all(|(_, on)| !on),
         Kind::EeeOff => eee_props().iter().all(|p| p.value == p.off),
         Kind::TrimOn => trim_disabled() == Some(0),
+        Kind::ServiceOff(name) => service_start(name) == Some(4),
+        Kind::TasksOff(list) => {
+            let st = task_states(list);
+            !st.is_empty() && st.iter().all(|(_, enabled)| !enabled)
+        }
         Kind::PowerPlan => {
             let ours = matches!((&b.power_ours, active_plan()), (Some(o), Some(a)) if *o == a);
             // High performance / Ultimate / any plan that keeps the CPU at 100 % counts as optimized
@@ -1092,6 +1298,8 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
         Kind::EeeOff if eee_props().is_empty() && b.eee.is_empty() => return Status::Unsupported,
         Kind::PowerSetting { sub, settings, .. } if settings.iter().all(|st| power_setting_ac(sub, st).is_none()) => return Status::Unsupported,
         Kind::TrimOn if trim_disabled().is_none() => return Status::Unsupported,
+        Kind::ServiceOff(name) if service_start(name).is_none() => return Status::Unsupported,
+        Kind::TasksOff(list) if task_states(list).is_empty() && b.tasks.is_empty() => return Status::Unsupported,
         _ => {}
     }
     if t.id == "hags" {
@@ -1183,7 +1391,7 @@ pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), 
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) => apply_extra(t, b)?,
         Kind::DefenderExclusion => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             let have = defender_exclusions();
@@ -1281,6 +1489,28 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
                 ))?;
             }
         }
+        Kind::ServiceOff(name) => {
+            let cur = service_start(name).ok_or("this service doesn't exist on your Windows")?;
+            if !b.services.contains_key(*name) {
+                b.services.insert(name.to_string(), cur);
+                b.save();
+            }
+            sc(&["config", name, "start=", "disabled"])?;
+            let _ = sc(&["stop", name]); // may already be stopped
+        }
+        Kind::TasksOff(list) => {
+            for (key, enabled) in task_states(list) {
+                if !enabled {
+                    continue;
+                }
+                let (path, name) = key.split_once('|').unwrap_or(("", ""));
+                ps(&format!("Disable-ScheduledTask -TaskPath '{}' -TaskName '{}' | Out-Null", path.replace('\'', "''"), name.replace('\'', "''")))?;
+                if !b.tasks.contains(&key) {
+                    b.tasks.push(key);
+                    b.save();
+                }
+            }
+        }
         Kind::TrimOn => {
             if b.trim_old.is_none() {
                 b.trim_old = trim_disabled();
@@ -1342,6 +1572,26 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
                 ps(&format!("Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'", a.replace('\'', "''"), k.replace('\'', "''"), v.replace('\'', "''")))?;
             }
         }
+        Kind::ServiceOff(name) => {
+            // Windows default for DiagTrack: automatic
+            let old = b.services.remove(*name).unwrap_or(2);
+            let mode = match old {
+                2 => "auto",
+                3 => "demand",
+                4 => "disabled",
+                _ => "demand",
+            };
+            sc(&["config", name, "start=", mode])?;
+            if old == 2 {
+                let _ = sc(&["start", name]);
+            }
+        }
+        Kind::TasksOff(_) => {
+            for key in std::mem::take(&mut b.tasks) {
+                let (path, name) = key.split_once('|').unwrap_or(("", ""));
+                ps(&format!("Enable-ScheduledTask -TaskPath '{}' -TaskName '{}' | Out-Null", path.replace('\'', "''"), name.replace('\'', "''")))?;
+            }
+        }
         Kind::TrimOn => {
             if let Some(old) = b.trim_old.take() {
                 if old != 0 {
@@ -1396,7 +1646,7 @@ pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(),
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) => revert_extra(t, b)?,
         Kind::DefenderExclusion => {
             for p in std::mem::take(&mut b.defender_added) {
                 ps(&format!("Remove-MpPreference -ExclusionPath '{}'", p.replace('\'', "''")))?;
