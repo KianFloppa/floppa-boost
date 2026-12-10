@@ -265,3 +265,9 @@ Checked on the user's PC (Steam, default path `C:\Program Files (x86)\Steam\stea
 - **Bug (user report):** New-NetQosPolicy rejects names containing \ ( ) / # * [ ]. The NLA value had already been set and backed up, so re-applying after the update works; revert still restores it.
 - **Diagnostic tasks:** Power Efficiency Diagnostics\AnalyzeSystem (power-efficiency trace during maintenance), DiskDiagnostic\Microsoft-Windows-DiskDiagnosticDataCollector (disk diagnostic data for Microsoft), Application Experience\MareBackup (compatibility telemetry), Maps\MapsUpdateTask / MapsToastTask (offline maps). None are needed for updates, security or TRIM.
 - **Rejected:** NTFS memoryusage 2 (Microsoft's fsutil docs warn it might reduce overall system performance), AMD driver registry edits (comparable to driver profile editors Embark bans).
+
+## v0.35.0 (2026-12-10)
+- **Maximum processor state:** Microsoft Learn "MaxPerformance" (PowerCfg PROCTHROTTLEMAX, PROCTHROTTLEMAX1): maximum processor performance state as a percentage, 0-100. A common "cooler laptop" tip sets 99 %, which disables turbo/boost on many CPUs; restored to 100 % on AC.
+- **Maximum processor frequency:** PROCFREQMAX 75b0ae3f-bce0-45a7-8c89-c9611c25e100 (Microsoft Q&A powercfg output; Microsoft Learn "MaxFrequency" = maximum processor performance state in MHz); default 0 MHz = unlimited (TenForums). Set to 0 on AC; the second (…e101) is the class-1 core variant, ignored where missing.
+- **System cooling policy:** 94d3a615-a899-4ac5-ae2b-e4d8f634367f, Active = increase fan speed before slowing the processor, Passive = slow the processor before increasing fan speed (TheWindowsClub processor power management). Set Active on AC.
+- **User report:** "Policy name may not contain…" after 0.34.0 came from the still-running 0.33.0 (released exe checked: no bracketed policy names).

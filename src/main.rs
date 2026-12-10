@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "fixed: the DSCP 46 boost for THE FINALS failed because of brackets in its rule names. New: background diagnostic tasks off.";
+pub const WHATS_NEW: &str = "new: Maximum processor state 100 %, no CPU frequency cap and cooling policy Active (all plugged in), so nothing in your power plan holds back the CPU boost clock.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

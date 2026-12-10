@@ -1,6 +1,6 @@
 {
-  "version": "0.34.0",
-  "sha256": "12a49f3b25f2c2cd09302e94ca30739f0e4fd9dbaafec0867a8a45e428af75ce",
+  "version": "0.35.0",
+  "sha256": "d23bc5d24b16effaf0ccb39f422814fbecc35a03850ffad26e1a714e602ddac4",
   "file": "FloppaBoost.exe",
-  "notes": "Fix DSCP 46 rule names; background diagnostic tasks off"
+  "notes": "Max processor state 100 %, no CPU frequency cap, cooling policy Active"
 }
