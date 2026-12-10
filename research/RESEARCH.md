@@ -287,3 +287,5 @@ Checked on the user's PC (Steam, default path `C:\Program Files (x86)\Steam\stea
 - **Auto SR:** Copilot+ PCs / handhelds with NPU only (Ryzen 5 7500F has none). **Advanced Shader Delivery:** Microsoft Store / Xbox PC app games so far; Steam and Epic "expected soon".
 - **Variable refresh rate (Windows):** Graphics > Advanced graphics settings; lets games without native VRR use the monitor's VRR (needs a VRR monitor and driver). Guides in 2026 still list VRR on among the settings that measurably help. Stored as VRROptimizeEnable in DirectXUserGlobalSettings.
 - **Auto HDR:** tone-mapping pass per frame for SDR DX11/DX12 games; only active with Windows HDR on. ElevenForum documents AutoHDREnable in DirectXUserGlobalSettings. Optional off.
+
+- **Correction (0.39.1):** THE FINALS has no native HDR; Steam community threads (Dec 2023, May 2024) say players force Windows Auto HDR on Discovery.exe. Auto HDR off is therefore a looks-vs-GPU-time choice for this game, kept optional.

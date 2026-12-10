@@ -1,6 +1,6 @@
 {
-  "version": "0.39.0",
-  "sha256": "d5e3106b1ba8bac1c32eac1f547c08ee9dd5185a393ea6b5d8a6a843e889dba2",
+  "version": "0.39.1",
+  "sha256": "44b2b05dba211902eab98c8b3b8dec70342908749ad8c95e3e71baa4e8d6b74a",
   "file": "FloppaBoost.exe",
-  "notes": "Windows VRR on, optional Auto HDR off"
+  "notes": "Corrected Auto HDR description"
 }

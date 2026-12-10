@@ -266,7 +266,7 @@ pub fn all() -> Vec<Tweak> {
         Tweak {
             id: "auto_hdr_off",
             name: "Auto HDR off",
-            desc: "Auto HDR converts SDR games to HDR with an extra processing pass on every frame. If you play in SDR, or the game has its own HDR (THE FINALS does), it only costs GPU time. Only matters if Windows HDR is on. Optional.",
+            desc: "Auto HDR converts SDR games to HDR with an extra processing pass on every frame. THE FINALS has no HDR of its own, so on an HDR monitor Auto HDR is what gives it HDR: turning it off saves that pass but shows the game in SDR. Only matters if Windows HDR is on. Optional, your choice of looks vs. a little GPU time.",
             category: Category::Gaming,
             impact: Impact::Low,
             restart: false,
