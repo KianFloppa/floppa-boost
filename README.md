@@ -116,6 +116,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.33.0** (2026-12-10): New: THE FINALS traffic marked DSCP 46 (`New-NetQosPolicy` for Discovery.exe / Discovery-d.exe / Discovery-e.exe, DSCPAction 46, all network profiles; `HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\QoS\Do not use NLA` = "1" so the policy applies on non-domain PCs). Revert removes the policies and restores the old NLA value.
 - **0.32.0** (2026-12-10): New: CPU throttle states off (processor setting 3b04d4fd-1cc7-4f23-ab1c-d1337819c4bb = Disabled on AC), device idle policy Performance (fea3413e…/4faab71a-92e5-4726-b531-224559672d19 = 0 on AC), Wi-Fi roaming aggressiveness lowest (driver property containing "Roam", set to the value shown as Lowest, else Disabled; old values backed up).
 - **0.31.0** (2026-12-10): New: NVMe SSD deep sleep off (Primary + Secondary NVMe Power State Transition Latency Tolerance fc95af4d… / dbc9e238… = 0 ms on AC, as in Windows' Performance scheme). Repository made public under the MIT license.
 - **0.30.0** (2026-12-10): New: USB 3 link power saving off (power setting 2a737441…/d4e98f31…, AC = Off) and SATA link power saving off (0012ee47…/0b2d69d7… HIPM/DIPM, AC = Active). Removed "Keep the DirectX shader cache during automatic cleanup": AMD and NVIDIA store DX12 shaders in their own driver caches, which Windows cleanup doesn't touch, so it had next to no effect; users who had it on get their original Autorun value restored automatically.

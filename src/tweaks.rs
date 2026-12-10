@@ -92,6 +92,8 @@ pub enum Kind {
     CompatClean,
     /// Wi-Fi adapter roaming aggressiveness / sensitivity to its lowest value
     WifiRoamLow,
+    /// Policy-based QoS: THE FINALS' traffic marked DSCP 46 (Expedited Forwarding)
+    QosFinals,
 }
 
 pub struct Tweak {
@@ -474,6 +476,17 @@ pub fn all() -> Vec<Tweak> {
             recommended: true,
             detect: None,
             kind: Kind::RssOn,
+        },
+        Tweak {
+            id: "qos_finals",
+            name: "THE FINALS network traffic marked high priority (DSCP 46)",
+            desc: "Marks the game's packets with DSCP 46 (Expedited Forwarding, the mark used for voice calls) through Windows' own Policy-based QoS. Routers that prioritise by this mark, such as Wi-Fi with WMM or routers with gaming QoS, then send your game packets before downloads and streams on the same network. If your router ignores the mark, nothing changes. Nothing touches the game itself. Needs a restart.",
+            category: Category::Network,
+            impact: Impact::Low,
+            restart: true,
+            recommended: true,
+            detect: None,
+            kind: Kind::QosFinals,
         },
         Tweak {
             id: "tcp_autotune",
@@ -892,6 +905,8 @@ pub struct Backup {
     pub compat: BTreeMap<String, Val>,
     /// Wi-Fi roaming values before Floppa Boost: (adapter, keyword, old value)
     pub wifi_roam: Vec<(String, String, String)>,
+    /// "Do not use NLA" before the QoS tweak (Some(Missing) = didn't exist)
+    pub qos_nla: Option<Val>,
 }
 
 fn data_dir() -> PathBuf {
@@ -953,6 +968,7 @@ impl Backup {
             || (id == "tcp_autotune" && self.tcp_autotune_old.is_some())
             || (id == "finals_compat_clean" && !self.compat.is_empty())
             || (id == "wifi_roam_low" && !self.wifi_roam.is_empty())
+            || (id == "qos_finals" && self.qos_nla.is_some())
     }
 }
 
@@ -1459,6 +1475,18 @@ fn eee_props() -> Vec<EeeProp> {
         .collect()
 }
 
+const QOS_KEY: &str = r"SYSTEM\CurrentControlSet\Services\Tcpip\QoS";
+
+/// all three THE FINALS QoS policies exist and "Do not use NLA" is set
+fn qos_finals_on() -> bool {
+    let nla = matches!(reg::read(Root::HKLM, QOS_KEY, "Do not use NLA"), Val::Str(ref v) if v.trim() == "1") || matches!(reg::read(Root::HKLM, QOS_KEY, "Do not use NLA"), Val::Dword(1));
+    if !nla {
+        return false;
+    }
+    let out = ps("@(Get-NetQosPolicy -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'Floppa Boost THE FINALS*' -and $_.DSCPAction -eq 46 }).Count").unwrap_or_default();
+    out.trim().parse::<u32>().unwrap_or(0) >= 3
+}
+
 /// Wi-Fi roaming aggressiveness (Intel) / roaming sensitivity (Realtek, MediaTek): the raw value shown as "Lowest",
 /// or "Disabled" if the driver has no "Lowest". Read from the driver's own value list, so it works in any language.
 fn roam_props() -> Vec<EeeProp> {
@@ -1664,6 +1692,7 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::NetPowerSaveOff => net_powersave().iter().all(|(_, on)| !on),
         Kind::EeeOff => eee_props().iter().all(|p| p.value == p.off),
         Kind::WifiRoamLow => roam_props().iter().all(|p| p.value == p.off),
+        Kind::QosFinals => qos_finals_on(),
         Kind::TrimOn => trim_disabled() == Some(0),
         Kind::ServiceOff(name) => service_start(name) == Some(4),
         Kind::DefenderLight => defender_scan().map_or(false, |(low, load)| low && load <= 30),
@@ -1846,7 +1875,7 @@ pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), 
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals => apply_extra(t, b)?,
         Kind::CompatClean => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             for (root, name, old, cleaned) in compat_entries(f) {
@@ -1953,6 +1982,18 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
                     p.off
                 ))?;
             }
+        }
+        Kind::QosFinals => {
+            if b.qos_nla.is_none() {
+                b.qos_nla = Some(reg::read(Root::HKLM, QOS_KEY, "Do not use NLA"));
+                b.save();
+            }
+            reg::write(Root::HKLM, QOS_KEY, "Do not use NLA", &Val::Str("1".into()))?;
+            let mut cmd = String::from("Get-NetQosPolicy -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'Floppa Boost THE FINALS*' } | Remove-NetQosPolicy -Confirm:$false -ErrorAction SilentlyContinue; ");
+            for exe in ["Discovery.exe", "Discovery-d.exe", "Discovery-e.exe"] {
+                cmd.push_str(&format!("New-NetQosPolicy -Name 'Floppa Boost THE FINALS ({exe})' -AppPathNameMatchCondition '{exe}' -IPProtocolMatchCondition Both -NetworkProfile All -DSCPAction 46 -ErrorAction Stop | Out-Null; "));
+            }
+            ps(&cmd)?;
         }
         Kind::WifiRoamLow => {
             for p in roam_props() {
@@ -2088,6 +2129,11 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
                 ps(&format!("Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'", a.replace('\'', "''"), k.replace('\'', "''"), v.replace('\'', "''")))?;
             }
         }
+        Kind::QosFinals => {
+            ps("Get-NetQosPolicy -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'Floppa Boost THE FINALS*' } | Remove-NetQosPolicy -Confirm:$false -ErrorAction SilentlyContinue")?;
+            let old = b.qos_nla.take().unwrap_or(Val::Missing);
+            reg::write(Root::HKLM, QOS_KEY, "Do not use NLA", &old)?;
+        }
         Kind::WifiRoamLow => {
             for (a, k, v) in std::mem::take(&mut b.wifi_roam) {
                 ps(&format!("Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'", a.replace('\'', "''"), k.replace('\'', "''"), v.replace('\'', "''")))?;
@@ -2198,7 +2244,7 @@ pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(),
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals => revert_extra(t, b)?,
         Kind::DefenderExclusion => {
             for p in std::mem::take(&mut b.defender_added) {
                 ps(&format!("Remove-MpPreference -ExclusionPath '{}'", p.replace('\'', "''")))?;
