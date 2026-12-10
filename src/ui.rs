@@ -240,7 +240,14 @@ impl App {
                     "Already optimized (changed outside Floppa Boost)".into()
                 }
             }
-            Origin::ByBoost => "Optimized by Floppa Boost (your old value is backed up)".into(),
+            Origin::ByBoost => {
+                let id = self.tweaks[i].id;
+                if (id == "telemetry_level" || id == "diagtrack_off") && tweaks::insider_pc() {
+                    "Optimized by Floppa Boost. This PC gets Windows Insider builds, which Microsoft only delivers with optional diagnostic data on: switch this off if you want new Insider builds".into()
+                } else {
+                    "Optimized by Floppa Boost (your old value is backed up)".into()
+                }
+            }
             Origin::CanOptimize => "Can be optimized".into(),
             Origin::WaitingRestart => "Switched on, becomes active after your next restart (no need to switch it on again)".into(),
             Origin::NotSupported => tweaks::not_available_reason(&self.tweaks[i]).unwrap_or("Not available on this PC (your graphics card or driver doesn't support it)").into(),

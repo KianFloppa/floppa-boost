@@ -303,6 +303,21 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::DxGlobal { key: "SwapEffectUpgradeEnable", on: "1", off: "0" },
         },
         Tweak {
+            id: "energy_saver_off",
+            name: "Energy saver off (also the \"always on\" and adaptive modes)",
+            desc: "Since Windows 11 24H2, Energy saver also exists on desktop PCs and can be set to always on or, in newer builds, to adaptive (Windows switches it on by itself). While it is on, Windows trades performance for lower power use, limits background work and locks the power mode setting. This switches Energy saver off, turns the adaptive mode off and removes the \"always on\" policy if one is set. Does nothing if it was never on. Restart recommended.",
+            category: Category::Power,
+            impact: Impact::Medium,
+            restart: true,
+            recommended: true,
+            detect: None,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\Power", name: "EnergySaverState", on: d(2), default_off: d(2), when_missing: d(2) },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows\CurrentVersion\whesvc", name: "ECP_WhatIf", on: d(1), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\Power\EnergySaver", name: "EnableEnergySaver", on: Val::Missing, default_off: Val::Missing, when_missing: Val::Missing },
+            ]),
+        },
+        Tweak {
             id: "power_plan",
             name: "Ultimate Performance power plan",
             desc: "CPU always ready at full speed, no power-saving delays. Uses more power: on a laptop, only use it while plugged in. Turning it off switches back to your previous plan.",
@@ -439,21 +454,6 @@ pub fn all() -> Vec<Tweak> {
                 // switchable graphics: 2 = maximize performance (3 would force the power-saving GPU)
                 ("e276e160-7cb0-43c6-b20b-73f5dce39954", "a1662ab2-9d34-4e53-ba8b-2639b9e20857", 2),
                 ("c763b4ec-0e50-4b6b-9bed-2b92a6ee884e", "7ec1751b-60ed-4588-afb5-9819d3d77d90", HIGHEST),
-            ]),
-        },
-        Tweak {
-            id: "energy_saver_off",
-            name: "Energy saver off (also the \"always on\" and adaptive modes)",
-            desc: "Since Windows 11 24H2, Energy saver also exists on desktop PCs and can be set to always on or, in newer builds, to adaptive (Windows switches it on by itself). While it is on, Windows trades performance for lower power use, limits background work and locks the power mode setting. This switches Energy saver off, turns the adaptive mode off and removes the \"always on\" policy if one is set. Does nothing if it was never on. Restart recommended.",
-            category: Category::Power,
-            impact: Impact::Medium,
-            restart: true,
-            recommended: true,
-            detect: None,
-            kind: Kind::Reg(vec![
-                RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\Power", name: "EnergySaverState", on: d(2), default_off: d(2), when_missing: d(2) },
-                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows\CurrentVersion\whesvc", name: "ECP_WhatIf", on: d(1), default_off: d(1), when_missing: d(1) },
-                RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\Power\EnergySaver", name: "EnableEnergySaver", on: Val::Missing, default_off: Val::Missing, when_missing: Val::Missing },
             ]),
         },
         Tweak {
@@ -998,6 +998,17 @@ pub fn all() -> Vec<Tweak> {
                 RegSet { root: Root::HKCU, path: r"Software\Policies\Microsoft\Windows\Explorer", name: "DisableSearchBoxSuggestions", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
                 RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\SearchSettings", name: "IsDynamicSearchBoxEnabled", on: d(0), default_off: d(1), when_missing: d(1) },
             ]),
+        },
+        Tweak {
+            id: "slideshow_paused",
+            name: "Wallpaper slideshow paused (plugged in)",
+            desc: "Only matters if your desktop background is a slideshow: every time the picture changes, Windows redraws the desktop and, with automatic accent colour, recolours the whole interface, which can show up as a short hitch in a running game. This pauses the slideshow through Windows' own power setting; the current picture stays. Optional.",
+            category: Category::Visual,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::PowerSetting { sub: "0d7dbae2-4294-402a-ba8e-26777e8488cd", settings: &["309dce9b-bef4-4119-9921-a851fb12f0f4"], on: 1, default_off: 0 },
         },
         Tweak {
             id: "visual_fx_performance",
@@ -1782,7 +1793,16 @@ impl Settings {
 
 const SHADER_CACHE_HANDLER: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\D3D Shader Cache";
 
+/// This PC is set up to receive Windows Insider preview builds
+pub fn insider_pc() -> bool {
+    const K: &str = r"SOFTWARE\Microsoft\WindowsSelfHost\Applicability";
+    matches!(reg::read(Root::HKLM, K, "BranchName"), Val::Str(ref b) if !b.trim().is_empty()) || reg::read(Root::HKLM, K, "IsBuildFlightingEnabled") == Val::Dword(1)
+}
+
 pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
+    if (t.id == "telemetry_level" || t.id == "diagtrack_off") && insider_pc() {
+        return Some("Skipped: this PC gets Windows Insider preview builds, and Microsoft only delivers those while optional diagnostic data is on. If you switched this on earlier and new Insider builds stopped arriving, switch it back off.");
+    }
     if matches!(t.kind, Kind::DefenderExclusion | Kind::DefenderLight | Kind::DefenderProcess) && LEAVE_DEFENDER.load(std::sync::atomic::Ordering::SeqCst) {
         return Some("Skipped: you chose to leave all Windows Defender settings untouched (Boost tab).");
     }

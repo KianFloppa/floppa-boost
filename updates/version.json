@@ -1,6 +1,6 @@
 {
-  "version": "0.47.0",
-  "sha256": "401550cd61a49e22344783b3fc53dfae7795cc1a45d46197e82c72806de836ee",
+  "version": "0.48.0",
+  "sha256": "b83bcb7dbb3730a001bc9e4b0b2db372f6474adb08a60ab148ece127669c268b",
   "file": "FloppaBoost.exe",
-  "notes": "Energy saver off (always-on and adaptive modes too)"
+  "notes": "Insider PCs: telemetry boosts skipped; Energy saver off runs first; optional wallpaper slideshow pause"
 }
