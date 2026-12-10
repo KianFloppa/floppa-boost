@@ -766,6 +766,17 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::TcpAutotune,
         },
         Tweak {
+            id: "swift_pair_off",
+            name: "Bluetooth Swift Pair listening off",
+            desc: "With Swift Pair on, Windows keeps listening for Bluetooth devices nearby that are in pairing mode, to pop up a \"Connect\" notification. Microsoft's own hardware guide notes that this listening shares air time with Wi-Fi when both run on the same radio, which most Wi-Fi cards with Bluetooth do. This switches the pop-up off; devices you already paired keep working, and new ones pair in Settings > Bluetooth & devices as usual. Does nothing on PCs without Bluetooth.",
+            category: Category::Network,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\Bluetooth", name: "QuickPair", on: d(0), default_off: d(1), when_missing: d(1) }]),
+        },
+        Tweak {
             id: "wifi_roam_low",
             name: "Wi-Fi roaming aggressiveness lowest",
             desc: "Wi-Fi only. Your Wi-Fi card regularly scans for a stronger access point to switch to, and every scan briefly takes it off your network, which shows up as ping spikes. A desktop PC doesn't move, so this sets roaming to the lowest level the driver offers. Your connection drops for a second while it is applied.",
@@ -1138,6 +1149,44 @@ pub fn all() -> Vec<Tweak> {
                 (r"\Microsoft\Windows\Application Experience\", "StartupAppTask"),
                 (r"\Microsoft\Windows\Autochk\", "Proxy"),
                 (r"\Microsoft\Windows\Speech\", "SpeechModelDownloadTask"),
+            ]),
+        },
+        Tweak {
+            id: "inventory_off",
+            name: "App inventory scanning off",
+            desc: "Windows' Inventory Collector scans installed apps, files, devices and drivers in the background and sends the list to Microsoft. This uses Windows' own policy \"Turn off Inventory Collector\". Programs, drivers and updates keep working normally.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\Windows\AppCompat", name: "DisableInventory", on: d(1), default_off: Val::Missing, when_missing: Val::Missing }]),
+        },
+        Tweak {
+            id: "pca_off",
+            name: "Program Compatibility Assistant off",
+            desc: "The Program Compatibility Assistant watches every program you start and checks afterwards whether it had known problems on this Windows version (the \"This program might not have installed correctly\" pop-up). This uses Windows' own policy \"Turn off Program Compatibility Assistant\". Optional: very old programs then don't get its automatic fixes.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\Windows\AppCompat", name: "DisablePCA", on: d(1), default_off: Val::Missing, when_missing: Val::Missing }]),
+        },
+        Tweak {
+            id: "office_telemetry_off",
+            name: "Microsoft Office telemetry tasks off",
+            desc: "If Microsoft Office is installed, its telemetry agent runs at every sign-in and on a timer to collect and upload usage data. This switches those scheduled tasks off. Office itself and its updates keep working. Shows \"not available\" without Office.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::TasksOff(&[
+                (r"\Microsoft\Office\", "OfficeTelemetryAgentLogOn2016"),
+                (r"\Microsoft\Office\", "OfficeTelemetryAgentFallBack2016"),
+                (r"\Microsoft\Office\", "OfficeTelemetryAgentLogOn"),
+                (r"\Microsoft\Office\", "OfficeTelemetryAgentFallBack"),
             ]),
         },
         Tweak {
@@ -1529,7 +1578,8 @@ impl Backup {
             || (id == "diagtrack_off" && self.services.contains_key("DiagTrack"))
             || (id == "search_indexing_off" && self.services.contains_key("WSearch"))
             || (id == "sysmain_off" && self.services.contains_key("SysMain"))
-            || (id == "telemetry_tasks_off" && self.tasks.iter().any(|k| !is_diag_task(k) && !is_maint_task(k) && !is_extra_task(k)))
+            || (id == "telemetry_tasks_off" && self.tasks.iter().any(|k| !is_diag_task(k) && !is_maint_task(k) && !is_extra_task(k) && !is_office_task(k)))
+            || (id == "office_telemetry_off" && self.tasks.iter().any(|k| is_office_task(k)))
             || (id == "extra_tasks_off" && self.tasks.iter().any(|k| is_extra_task(k)))
             || (id == "maintenance_heavy_off" && self.tasks.iter().any(|k| is_maint_task(k)))
             || (id == "diag_tasks_off" && self.tasks.iter().any(|k| is_diag_task(k)))
@@ -2511,6 +2561,10 @@ fn sc(args: &[&str]) -> Result<(), String> {
 }
 
 /// tasks of "Background diagnostic tasks off" (the shared task backup list also holds the telemetry tasks)
+fn is_office_task(key: &str) -> bool {
+    key.contains("OfficeTelemetryAgent")
+}
+
 fn is_extra_task(key: &str) -> bool {
     ["StartupAppTask", "\\Autochk\\", "SpeechModelDownloadTask"].iter().any(|p| key.contains(p))
 }
