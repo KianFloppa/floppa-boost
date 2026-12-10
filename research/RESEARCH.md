@@ -211,3 +211,7 @@ Checked on the user's PC (Steam, default path `C:\Program Files (x86)\Steam\stea
 - **Global RSS:** `Get-/Set-NetOffloadGlobalSetting -ReceiveSideScaling` is the system-wide switch (same as `netsh int tcp set global rss=`); if it is off, per-adapter RSS has no effect.
 - **Page file on HDD:** advice only; Floppa Boost never moves the page file itself.
 - **Rejected this round:** Spectre/Meltdown mitigations off (security), processor idle disable (heat, no gain with HWP), BCD/timer tweaks (anti-cheat), driver profile edits (NVIDIA Profile Inspector banned by Embark).
+
+## v0.22.0 (2026-12-10)
+- **Compressed game files:** NTFS compression ("Compress this drive to save disk space" / folder Advanced attributes) sets FILE_ATTRIBUTE_COMPRESSED (0x800); every read is decompressed by the CPU. UE5 streams pak/IoStore (.ucas/.utoc) data during play, so this adds CPU work and stutter. Advice only; Floppa Boost doesn't uncompress (would take a long time and needs free space).
+- **USB game drive:** Get-PhysicalDisk BusType USB; external drives are slower and can spin down/sleep. Advice: Steam "Move install folder".

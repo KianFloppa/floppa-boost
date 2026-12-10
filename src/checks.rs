@@ -152,6 +152,8 @@ pub struct Slow {
     pub pcie: Option<(String, u32, u32)>,
     /// dual-CCD X3D only: (V-Cache optimizer service state, Xbox Game Bar installed)
     pub x3d: Option<(String, bool)>,
+    /// drive letter -> bus type (NVMe, SATA, USB, ...)
+    pub bus: Vec<(char, String)>,
     /// drive letters that hold a page file
     pub pagefile_drives: Vec<char>,
     /// running apps known to cost FPS: (process, advice)
@@ -167,7 +169,7 @@ pub fn slow_checks(letters: &[char]) -> Slow {
     );
     for l in letters {
         script.push_str(&format!(
-            "try {{ $p = Get-Partition -DriveLetter {l} -ErrorAction Stop; $d = Get-PhysicalDisk | Where-Object {{ $_.DeviceId -eq [string]$p.DiskNumber }}; 'media{l}=' + $d.MediaType }} catch {{}}\n"
+            "try {{ $p = Get-Partition -DriveLetter {l} -ErrorAction Stop; $d = Get-PhysicalDisk | Where-Object {{ $_.DeviceId -eq [string]$p.DiskNumber }}; 'media{l}=' + $d.MediaType; 'bus{l}=' + $d.BusType }} catch {{}}\n"
         ));
     }
     let x3d = crate::tweaks::dual_ccd_x3d();
@@ -192,6 +194,11 @@ pub fn slow_checks(letters: &[char]) -> Slow {
                 if p.len() == 4 && p[0] > 0 {
                     let gen = match p[1] { 26 => 4, 34 => 5, _ => 0 };
                     s.ram = Some((p[0], gen, p[2], p[3]));
+                }
+            } else if let Some(rest) = line.strip_prefix("bus") {
+                let mut it = rest.splitn(2, '=');
+                if let (Some(l), Some(b)) = (it.next().and_then(|x| x.chars().next()), it.next()) {
+                    s.bus.push((l.to_ascii_uppercase(), b.trim().to_string()));
                 }
             } else if let Some(v) = line.strip_prefix("pf=") {
                 if let Some(c) = v.trim().chars().next() {
@@ -567,6 +574,28 @@ fn is_integrated(n: &str) -> bool {
 fn is_discrete(n: &str) -> bool {
     let l = n.to_lowercase();
     l.contains("geforce") || l.contains("nvidia rtx") || l.contains("radeon rx") || l.contains("arc(tm) a") || l.contains("arc(tm) b")
+}
+
+/// How many of THE FINALS' big files are NTFS-compressed ("Compress this drive" / folder compression).
+/// Compressed game files have to be unpacked by the CPU while the game streams the map. Read-only.
+pub fn game_files_compressed(game: &std::path::Path) -> (usize, usize) {
+    use std::os::windows::fs::MetadataExt;
+    const COMPRESSED: u32 = 0x800;
+    let mut files: Vec<std::path::PathBuf> = vec![game.join("Discovery.exe"), game.join("Discovery").join("Binaries").join("Win64").join("Discovery-d.exe")];
+    if let Ok(rd) = std::fs::read_dir(game.join("Discovery").join("Content").join("Paks")) {
+        files.extend(rd.flatten().map(|e| e.path()).filter(|p| p.extension().map_or(false, |x| x == "pak" || x == "ucas" || x == "utoc")).take(40));
+    }
+    let mut checked = 0;
+    let mut comp = 0;
+    for f in files {
+        if let Ok(m) = std::fs::symlink_metadata(&f) {
+            checked += 1;
+            if m.file_attributes() & COMPRESSED != 0 {
+                comp += 1;
+            }
+        }
+    }
+    (comp, checked)
 }
 
 pub fn heavy_apps() -> Vec<(String, u64)> {

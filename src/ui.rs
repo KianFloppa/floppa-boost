@@ -41,6 +41,7 @@ pub struct App {
     slow_busy: bool,
     refresh_rate: Option<checks::Refresh>,
     monitor_igpu: Option<(String, String)>,
+    game_compressed: (usize, usize),
     drivers: Vec<checks::Driver>,
     disks: Vec<checks::Disk>,
     pagefile_on: bool,
@@ -111,6 +112,7 @@ impl App {
             slow_busy: false,
             refresh_rate: None,
             monitor_igpu: None,
+            game_compressed: (0, 0),
             drivers: vec![],
             disks: vec![],
             pagefile_on: true,
@@ -178,6 +180,7 @@ impl App {
     fn system_checks(&mut self, ctx: &egui::Context) {
         self.refresh_rate = checks::refresh_rate();
         self.monitor_igpu = checks::monitor_on_igpu();
+        self.game_compressed = self.finals.as_ref().map(|f| checks::game_files_compressed(f)).unwrap_or((0, 0));
         self.drivers = checks::gpu_drivers();
         self.pagefile_on = checks::pagefile_on();
         let mut letters = vec!['C'];
@@ -620,6 +623,16 @@ impl App {
                 None => "Game not found: paste its folder in THE FINALS tab".into(),
             };
             check_row(ui, Some(self.finals.is_some()), false, &found, "");
+            let (comp, checked) = self.game_compressed;
+            if comp > 0 {
+                check_row(ui, Some(false), false, &format!("{comp} of {checked} THE FINALS game files are compressed"), "the CPU has to unpack them while the map streams in, which causes stutters: right-click the game folder > Properties > Advanced, untick \"Compress contents to save disk space\", apply to all subfolders");
+            }
+            let game_drive = self.finals.as_ref().and_then(|p| p.to_string_lossy().chars().next()).map(|c| c.to_ascii_uppercase());
+            if let (Some(gd), Some(sl)) = (game_drive, &self.slow_result) {
+                if sl.bus.iter().any(|(l, b)| *l == gd && b.eq_ignore_ascii_case("USB")) {
+                    check_row(ui, Some(false), false, &format!("THE FINALS is on an external USB drive ({gd}:)"), "USB drives are slower and can sleep: move the game to an internal SSD (Steam > Properties > Installed Files > Move install folder)");
+                }
+            }
             let on_startup = self.startup.iter().filter(|a| a.enabled).count();
             ui.horizontal(|ui| {
                 ui.label(RichText::new("   ").monospace());

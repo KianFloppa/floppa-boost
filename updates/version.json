@@ -1,6 +1,6 @@
 {
-  "version": "0.21.0",
-  "sha256": "850211d8e8095bc791d24ab2176ca6f68acfb89c881d6f7200204ffa2020073f",
+  "version": "0.22.0",
+  "sha256": "10f80deed29bc0a2ff817a4e0707078cf3976847d14d43c1c423f6af329b9eef",
   "file": "FloppaBoost.exe",
-  "notes": "TCP auto-tuning back to normal, system-wide RSS, page file on HDD check"
+  "notes": "Checks: compressed THE FINALS files, game on USB drive"
 }

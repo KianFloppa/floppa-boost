@@ -116,6 +116,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.22.0** (2026-12-10): New checks: THE FINALS game files NTFS-compressed (FILE_ATTRIBUTE_COMPRESSED on the exe and up to 40 .pak/.ucas/.utoc files), game on an external USB drive (`Get-PhysicalDisk` BusType).
 - **0.21.0** (2026-12-10): New: TCP auto-tuning back to normal (`Get-NetTCPSetting -SettingName Internet` / `netsh int tcp set global autotuninglevel=`, old level backed up). RSS also turns on the system-wide switch (`Set-NetOffloadGlobalSetting -ReceiveSideScaling Enabled`) if it was off. New check: page file on an HDD while an SSD exists (`Win32_PageFileUsage`).
 - **0.20.0** (2026-12-10): New checks: on dual-chiplet X3D CPUs (7900X3D, 7950X3D, 9900X3D, 9950X3D) the AMD 3D V-Cache Performance Optimizer service (`amd3dvcacheSvc`) must run and Xbox Game Bar must be installed; known FPS-costing apps (Wallpaper Engine, Lively Wallpaper, Overwolf) with the setting to change.
 - **0.19.0** (2026-12-10): New hardware checks (read-only, nothing is changed): main monitor driven by the CPU's built-in graphics on a desktop with a graphics card (`EnumDisplayDevicesW` primary device), CPU `% Performance Limit` below 90 % (WMI `Win32_PerfFormattedData_Counters_ProcessorInformation`), NVIDIA PCIe link width below the card's maximum (`nvidia-smi --query-gpu=pcie.link.width.current,pcie.link.width.max`).

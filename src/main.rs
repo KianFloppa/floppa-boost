@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "TCP auto-tuning back to normal, RSS now also checks the system-wide switch, new check: page file on a hard disk.";
+pub const WHATS_NEW: &str = "new checks: compressed THE FINALS game files and the game on an external USB drive.";
 
 fn main() -> eframe::Result<()> {
     unsafe {
