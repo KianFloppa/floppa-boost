@@ -366,6 +366,32 @@ pub fn refresh_rate() -> Option<Refresh> {
     }
 }
 
+/// Switches the main monitor to `hz` at the current resolution and colour depth.
+/// `persist` false: for this Windows session only (a restart or sign-out brings the saved rate back),
+/// used for the "does the picture look right?" trial. `persist` true: saved like in Windows Settings.
+pub fn set_refresh_rate(hz: u32, persist: bool) -> Result<(), String> {
+    use windows_sys::Win32::Graphics::Gdi::*;
+    unsafe {
+        let mut m: DEVMODEW = std::mem::zeroed();
+        m.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+        if EnumDisplaySettingsW(std::ptr::null(), ENUM_CURRENT_SETTINGS, &mut m) == 0 {
+            return Err("could not read the current display mode".into());
+        }
+        m.dmDisplayFrequency = hz;
+        m.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL | DM_DISPLAYFREQUENCY;
+        // ask Windows first whether the monitor and graphics card accept this mode
+        let test = ChangeDisplaySettingsExW(std::ptr::null(), &m, std::ptr::null_mut(), CDS_TEST, std::ptr::null());
+        if test != DISP_CHANGE_SUCCESSFUL {
+            return Err(format!("Windows does not accept {hz} Hz for this monitor (code {test})"));
+        }
+        let r = ChangeDisplaySettingsExW(std::ptr::null(), &m, std::ptr::null_mut(), if persist { CDS_UPDATEREGISTRY } else { 0 }, std::ptr::null());
+        if r != DISP_CHANGE_SUCCESSFUL {
+            return Err(format!("could not switch to {hz} Hz (code {r})"));
+        }
+        Ok(())
+    }
+}
+
 // ---------------- GPU driver ----------------
 
 pub struct Driver {

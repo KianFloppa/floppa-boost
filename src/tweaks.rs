@@ -245,15 +245,18 @@ pub fn all() -> Vec<Tweak> {
             ]),
         },
         Tweak {
-            id: "audio_ducking_off",
-            name: "Game sound stays at full volume during voice calls",
-            desc: "When Windows detects a voice call it turns every other sound down by 80 % by default (Sound > Communications), so footsteps and gunfire get quiet whenever a call app counts as a call. This sets it to \"Do nothing\". Not an FPS setting. Optional; may need a sign-out to take effect.",
+            id: "launcher_helpers_low",
+            name: "Game launcher helpers yield to the game",
+            desc: "The Steam and Epic launchers keep web-helper processes running while you play (store pages, friends list, overlay browser). Windows now starts those helpers with below-normal CPU priority, so they only get CPU time the game doesn't need. The launchers work as before; the overlay browser can open a little slower when the CPU is fully busy. Takes effect the next time the launcher starts. Optional.",
             category: Category::Gaming,
             impact: Impact::Low,
             restart: false,
             recommended: false,
             detect: None,
-            kind: Kind::Reg(vec![RegSet { root: Root::HKCU, path: r"Software\Microsoft\Multimedia\Audio", name: "UserDuckingPreference", on: d(3), default_off: Val::Missing, when_missing: Val::Missing }]),
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\steamwebhelper.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\EpicWebHelper.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+            ]),
         },
         Tweak {
             id: "finals_compat_clean",
@@ -1083,6 +1086,17 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Google\Chrome", name: "BackgroundModeEnabled", on: d(0), default_off: Val::Missing, when_missing: Val::Missing }]),
         },
         Tweak {
+            id: "brave_background_off",
+            name: "Brave doesn't keep running after you close it",
+            desc: "Same as the Chrome boost, for Brave: the browser no longer stays in the background after its last window is closed. Set with Brave's official policy; Brave's menu then shows \"Managed by your organisation\". Optional.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\BraveSoftware\Brave", name: "BackgroundModeEnabled", on: d(0), default_off: Val::Missing, when_missing: Val::Missing }]),
+        },
+        Tweak {
             id: "wer_off",
             name: "Windows crash reports off",
             desc: "When any program crashes or hangs, Windows Error Reporting writes a memory dump and uploads it. For a big program that is seconds of full disk and CPU load, right when you want the PC back. This switches the reports off. THE FINALS has its own crash reporter and is not affected. Optional.",
@@ -1406,8 +1420,15 @@ impl Backup {
     fn restore_retired(&mut self) {
         let shader: Vec<String> = self.reg.keys().filter(|k| k.starts_with("shader_cache_keep|")).cloned().collect();
         let indexer: Vec<String> = self.reg.keys().filter(|k| k.starts_with("indexer_respects_gaming|")).cloned().collect();
-        if shader.is_empty() && indexer.is_empty() {
+        let ducking: Vec<String> = self.reg.keys().filter(|k| k.starts_with("audio_ducking_off|")).cloned().collect();
+        if shader.is_empty() && indexer.is_empty() && ducking.is_empty() {
             return;
+        }
+        for k in &ducking {
+            // 0.54.0 only: removed at the user's request (not a performance setting); put the old value back
+            if let Some(old) = self.reg.remove(k) {
+                let _ = reg::write(Root::HKCU, r"Software\Microsoft\Multimedia\Audio", "UserDuckingPreference", &old);
+            }
         }
         for k in &shader {
             if let Some(old) = self.reg.remove(k) {
@@ -1423,6 +1444,9 @@ impl Backup {
         self.save();
         if !shader.is_empty() {
             log_change("Removed tweak \"Keep the DirectX shader cache during automatic cleanup\": original setting restored");
+        }
+        if !ducking.is_empty() {
+            log_change("Removed tweak \"Game sound stays at full volume during voice calls\": original setting restored");
         }
         if !indexer.is_empty() {
             log_change("Removed tweak \"Search indexing pauses while you game\": Windows does not let apps change this setting");
@@ -2182,11 +2206,8 @@ pub fn insider_pc() -> bool {
     matches!(reg::read(Root::HKLM, K, "BranchName"), Val::Str(ref b) if !b.trim().is_empty()) || reg::read(Root::HKLM, K, "IsBuildFlightingEnabled") == Val::Dword(1)
 }
 
-fn chrome_installed() -> bool {
-    ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"]
-        .iter()
-        .filter_map(|v| std::env::var_os(v))
-        .any(|base| std::path::Path::new(&base).join(r"Google\Chrome\Application\chrome.exe").exists())
+fn browser_installed(rel: &str) -> bool {
+    ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"].iter().filter_map(|v| std::env::var_os(v)).any(|base| std::path::Path::new(&base).join(rel).exists())
 }
 
 pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
@@ -2199,8 +2220,11 @@ pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
     if t.id == "power_mode_best" && active_plan().map_or(false, |p| p != BALANCED_PLAN) {
         return Some("Not needed: Windows only has the power mode slider on the Balanced plan. Your power plan (e.g. Ultimate Performance) already decides the CPU speed, and the CPU boost tweaks above cover the rest.");
     }
-    if t.id == "chrome_background_off" && !chrome_installed() {
+    if t.id == "chrome_background_off" && !browser_installed(r"Google\Chrome\Application\chrome.exe") {
         return Some("Not needed: Google Chrome isn't installed.");
+    }
+    if t.id == "brave_background_off" && !browser_installed(r"BraveSoftware\Brave-Browser\Application\brave.exe") {
+        return Some("Not needed: Brave isn't installed.");
     }
     if dual_ccd_x3d() && (t.id == "power_plan" || t.id == "core_parking_off") {
         return Some("Skipped on your AMD X3D CPU: it needs the Balanced plan and core parking to keep THE FINALS on the 3D V-Cache cores. Use \"Windows power mode: Best performance\" instead.");

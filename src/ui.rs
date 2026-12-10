@@ -40,6 +40,8 @@ pub struct App {
     slow_result: Option<checks::Slow>,
     slow_busy: bool,
     refresh_rate: Option<checks::Refresh>,
+    /// refresh-rate trial: (started, old Hz, new Hz); goes back to the old rate unless confirmed within 15 s
+    refresh_try: Option<(Instant, u32, u32)>,
     monitor_igpu: Option<(String, String)>,
     game_compressed: (usize, usize),
     /// shader cache reset: None = idle, Some(None) = running, Some(Some(result)) = finished
@@ -113,6 +115,7 @@ impl App {
             slow_result: None,
             slow_busy: false,
             refresh_rate: None,
+            refresh_try: None,
             monitor_igpu: None,
             game_compressed: (0, 0),
             shader_job: Arc::new(Mutex::new(None)),
@@ -439,15 +442,55 @@ impl App {
             if let Some((igpu, card)) = &self.monitor_igpu {
                 check_row(ui, Some(false), false, &format!("Your main monitor runs on the processor's graphics ({igpu}), not on your {card}"), "the monitor cable is probably plugged into the motherboard: plug it into the graphics card's ports instead, or the game renders through the slow route and loses a lot of FPS");
             }
-            match &self.refresh_rate {
-                Some(r) if r.current + 1 >= r.max => check_row(ui, Some(true), false, &format!("Main monitor runs at its highest refresh rate: {} Hz ({}x{})", r.current, r.width, r.height), ""),
-                Some(r) => {
-                    check_row(ui, Some(false), false, &format!("Main monitor runs at {} Hz, but it supports {} Hz at {}x{}", r.current, r.max, r.width, r.height), "Set it to the highest value in Windows Display settings (Advanced display)");
-                    if ui.small_button("Open display settings").clicked() {
-                        open("ms-settings:display-advanced");
+            let mut hz_set: Option<(u32, u32)> = None;
+            let mut hz_answer: Option<bool> = None;
+            if let Some((t, old, new)) = self.refresh_try {
+                let left = 15u64.saturating_sub(t.elapsed().as_secs());
+                check_row(ui, Some(false), true, &format!("Trying {new} Hz: does the picture look right?"), &format!("click Keep to save it, otherwise it goes back to {old} Hz in {left} s"));
+                ui.horizontal(|ui| {
+                    if ui.button(format!("Keep {new} Hz")).clicked() {
+                        hz_answer = Some(true);
                     }
+                    if ui.button(format!("Back to {old} Hz")).clicked() {
+                        hz_answer = Some(false);
+                    }
+                });
+            } else {
+                match &self.refresh_rate {
+                    Some(r) if r.current + 1 >= r.max => check_row(ui, Some(true), false, &format!("Main monitor runs at its highest refresh rate: {} Hz ({}x{})", r.current, r.width, r.height), ""),
+                    Some(r) => {
+                        check_row(ui, Some(false), false, &format!("Main monitor runs at {} Hz, but it supports {} Hz at {}x{}", r.current, r.max, r.width, r.height), "the monitor shows fewer frames per second than it can. Set it here (you get 15 seconds to confirm the picture), or in Windows Display settings");
+                        ui.horizontal(|ui| {
+                            if ui.small_button(format!("Set {} Hz now", r.max)).clicked() {
+                                hz_set = Some((r.current, r.max));
+                            }
+                            if ui.small_button("Open display settings").clicked() {
+                                open("ms-settings:display-advanced");
+                            }
+                        });
+                    }
+                    None => {}
                 }
-                None => {}
+            }
+            if let Some((old, new)) = hz_set {
+                match checks::set_refresh_rate(new, false) {
+                    Ok(()) => self.refresh_try = Some((Instant::now(), old, new)),
+                    Err(e) => self.say(e, false),
+                }
+            }
+            if let Some(keep) = hz_answer {
+                if let Some((_, old, new)) = self.refresh_try.take() {
+                    if keep {
+                        match checks::set_refresh_rate(new, true) {
+                            Ok(()) => self.say(format!("Saved: the monitor now runs at {new} Hz."), true),
+                            Err(e) => self.say(e, false),
+                        }
+                    } else {
+                        let _ = checks::set_refresh_rate(old, false);
+                        self.say(format!("Back to {old} Hz."), true);
+                    }
+                    self.refresh_rate = checks::refresh_rate();
+                }
             }
             for drv in &self.drivers {
                 let (ok, warn, txt) = match drv.date {
@@ -1332,6 +1375,17 @@ fn toggle(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
 impl eframe::App for App {
     fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = root.ctx().clone();
+        if let Some((t, old, _)) = self.refresh_try {
+            if t.elapsed() >= Duration::from_secs(15) {
+                // not confirmed (maybe the screen stayed black): go back on our own
+                self.refresh_try = None;
+                let _ = checks::set_refresh_rate(old, false);
+                self.refresh_rate = checks::refresh_rate();
+                self.say(format!("Not confirmed in time: back to {old} Hz."), false);
+            } else {
+                ctx.request_repaint_after(Duration::from_millis(250));
+            }
+        }
         if let Some(st) = self.state_rx.lock().unwrap().take() {
             self.state = st;
             self.checking = false;

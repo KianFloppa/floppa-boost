@@ -1,6 +1,6 @@
 {
-  "version": "0.54.0",
-  "sha256": "22a3cc0295e62367c615f4432716c07908f675cefe6975df827fb72a73f0cc32",
+  "version": "0.55.0",
+  "sha256": "58530b8923d82b7590906b83034f995d06f30e8037e92b833eca5b166dc86c16",
   "file": "FloppaBoost.exe",
-  "notes": "Background workers yield to the game, 3 more tasks off; optional: no audio ducking, Dynamic Lighting off, more trace sessions off"
+  "notes": "Monitor refresh-rate button, launcher helpers yield to the game, Brave background off; voice-call volume switch removed"
 }

@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: Windows' background workers (update installer, .NET optimizer, updaters) yield to the game, 3 more background tasks off. Optional: game sound stays loud during voice calls, Windows RGB lighting off, more trace sessions off.";
+pub const WHATS_NEW: &str = "new: button to put the monitor on its highest refresh rate (Overview, with 15 s confirm), optional: game launcher helpers yield to the game, Brave background mode off. Removed: the voice-call volume switch (not a performance setting).";
 
 fn main() -> eframe::Result<()> {
     unsafe {
