@@ -1165,11 +1165,11 @@ pub fn all() -> Vec<Tweak> {
         Tweak {
             id: "pca_off",
             name: "Program Compatibility Assistant off",
-            desc: "The Program Compatibility Assistant watches every program you start and checks afterwards whether it had known problems on this Windows version (the \"This program might not have installed correctly\" pop-up). This uses Windows' own policy \"Turn off Program Compatibility Assistant\". Optional: very old programs then don't get its automatic fixes.",
+            desc: "The Program Compatibility Assistant watches every program you start and checks afterwards whether it had known problems on this Windows version (the \"This program might not have installed correctly\" pop-up). This uses Windows' own policy \"Turn off Program Compatibility Assistant\". Very old programs then don't get its automatic fixes.",
             category: Category::Privacy,
             impact: Impact::Low,
             restart: false,
-            recommended: false,
+            recommended: true,
             detect: None,
             kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\Windows\AppCompat", name: "DisablePCA", on: d(1), default_off: Val::Missing, when_missing: Val::Missing }]),
         },
