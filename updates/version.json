@@ -1,6 +1,6 @@
 {
-  "version": "0.9.0",
-  "sha256": "21a0e9255cdee5436b3260527d093f7745af406920ee610aef8297bf9b9be5c7",
+  "version": "0.10.0",
+  "sha256": "7c2101fa2d3ffb64654e7b62613f4817a907a7e4ef75693e3fcc068c68a4cb15",
   "file": "FloppaBoost.exe",
-  "notes": "Live progress for the Windows Update cleanup, update checks every 30 min, Check for updates button"
+  "notes": "CPU boosts: power mode Best performance, boost mode Aggressive, energy preference Performance, core parking off; CPU and battery checks; AMD X3D detection"
 }

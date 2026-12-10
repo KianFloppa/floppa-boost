@@ -348,3 +348,19 @@ pub fn ram_gb() -> f64 {
         m.ullTotalPhys as f64 / 1024f64.powi(3)
     }
 }
+
+/// Some(false) = laptop on battery, Some(true) = plugged in, None = desktop / unknown
+pub fn on_ac_power() -> Option<bool> {
+    use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    unsafe {
+        let mut st: SYSTEM_POWER_STATUS = std::mem::zeroed();
+        if GetSystemPowerStatus(&mut st) == 0 || st.BatteryFlag == 128 || st.BatteryFlag == 255 {
+            return None;
+        }
+        match st.ACLineStatus {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+}

@@ -12,7 +12,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "live progress for the Windows Update cleanup (runs last now), update checks every 30 minutes with a Check for updates button, restarts only when nothing is running.";
+pub const WHATS_NEW: &str = "new CPU boosts (boost mode Aggressive, energy preference Performance, core parking off, power mode Best performance), CPU and battery checks, AMD X3D detection.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

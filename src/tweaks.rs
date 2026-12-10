@@ -57,7 +57,10 @@ pub enum Kind {
     GpuPrefFinals,
     PowerPlan,
     /// one setting of the active power plan (plugged in): subgroup, setting, wanted index
-    PowerSetting { sub: &'static str, setting: &'static str, on: u32 },
+    /// settings of the active power plan (plugged in): subgroup, settings, wanted index, Windows default
+    PowerSetting { sub: &'static str, settings: &'static [&'static str], on: u32, default_off: u32 },
+    /// Windows 11 power mode slider (Settings > Power): "Best performance"
+    PowerModeBest,
     /// Sticky / Filter / Toggle Keys keyboard shortcuts (Shift 5x, hold right Shift, hold Num Lock)
     AccessKeys,
     /// hiberfil.sys (powercfg /h off|on)
@@ -185,6 +188,50 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::PowerPlan,
         },
         Tweak {
+            id: "power_mode_best",
+            name: "Windows power mode: Best performance",
+            desc: "The power mode slider in Settings > System > Power. On the Balanced plan it makes the CPU boost faster and stay boosted. Counts as done if your power plan already runs the CPU at full speed. This is the recommended way for AMD X3D CPUs with two chiplets.",
+            category: Category::Power,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::PowerModeBest,
+        },
+        Tweak {
+            id: "cpu_boost_aggressive",
+            name: "CPU boost mode: Aggressive",
+            desc: "Hidden Windows setting (Processor performance boost mode). Windows asks the CPU for its maximum boost clock instead of a moderate one, as soon as the game needs it. Doesn't overclock anything: the CPU stays inside its own limits. Plugged-in setting of your active plan only.",
+            category: Category::Power,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::PowerSetting { sub: "54533251-82be-4824-96c1-47b60b740d00", settings: &["be337238-0d82-4146-a960-4f3749d470c7"], on: 2, default_off: 1 },
+        },
+        Tweak {
+            id: "cpu_epp_performance",
+            name: "CPU energy preference: Performance",
+            desc: "Hidden Windows setting (energy performance preference, used by Intel Speed Shift and AMD CPPC). 0 tells the CPU to favor speed over saving energy, so it raises its clock faster when a fight starts. Set for both core types on Intel CPUs with P- and E-cores. Plugged-in setting only.",
+            category: Category::Power,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::PowerSetting { sub: "54533251-82be-4824-96c1-47b60b740d00", settings: &["36687f9e-e3a5-4dbf-b1dc-15eb381c6863", "36687f9e-e3a5-4dbf-b1dc-15eb381c6864"], on: 0, default_off: 50 },
+        },
+        Tweak {
+            id: "core_parking_off",
+            name: "CPU core parking off",
+            desc: "Windows keeps all CPU cores awake instead of parking idle ones, so a sudden load (explosions, building collapses) never waits for a core to wake up. Plugged-in setting only. Skipped automatically on AMD X3D CPUs with two chiplets, which need core parking to keep games on the cache cores.",
+            category: Category::Power,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::PowerSetting { sub: "54533251-82be-4824-96c1-47b60b740d00", settings: &["0cc5b647-c1df-4637-891a-dec35c318583"], on: 100, default_off: 10 },
+        },
+        Tweak {
             id: "power_throttling_off",
             name: "Power throttling off",
             desc: "Stops Windows from slowing down background apps on efficiency cores (Discord, voice chat, recording). Mostly matters on laptops and Intel 12th gen or newer. Restart recommended.",
@@ -204,7 +251,7 @@ pub fn all() -> Vec<Tweak> {
             restart: false,
             recommended: true,
             detect: None,
-            kind: Kind::PowerSetting { sub: "2a737441-1930-4402-8d77-b2bebba308a3", setting: "48e6b7a6-50f5-4782-a5d4-53bb8f07e226", on: 0 },
+            kind: Kind::PowerSetting { sub: "2a737441-1930-4402-8d77-b2bebba308a3", settings: &["48e6b7a6-50f5-4782-a5d4-53bb8f07e226"], on: 0, default_off: 1 },
         },
         Tweak {
             id: "pcie_aspm_off",
@@ -215,7 +262,7 @@ pub fn all() -> Vec<Tweak> {
             restart: false,
             recommended: true,
             detect: None,
-            kind: Kind::PowerSetting { sub: "501a4d13-42af-4429-9fd1-a8218c268e20", setting: "ee12f906-d277-404b-b6da-e5fa1a576df5", on: 0 },
+            kind: Kind::PowerSetting { sub: "501a4d13-42af-4429-9fd1-a8218c268e20", settings: &["ee12f906-d277-404b-b6da-e5fa1a576df5"], on: 0, default_off: 1 },
         },
         Tweak {
             id: "mouse_accel_off",
@@ -341,6 +388,8 @@ pub struct Backup {
     pub power_prev: Option<String>,
     /// GUID of the plan Floppa Boost created
     pub power_ours: Option<String>,
+    /// power mode overlay GUID before Floppa Boost set "Best performance"
+    pub power_mode_prev: Option<String>,
     /// tweak id -> (power plan GUID, original plugged-in index)
     pub power_settings: BTreeMap<String, (String, u32)>,
     /// original Sticky / Filter / Toggle Keys flags
@@ -378,6 +427,8 @@ impl Backup {
             || (id == "finals_gpu" && (self.gpu.is_some() || !self.gpu_multi.is_empty()))
             || (id == "power_plan" && self.power_prev.is_some())
             || self.power_settings.contains_key(id)
+            || self.power_settings.keys().any(|k| k.starts_with(&format!("{id}|")))
+            || (id == "power_mode_best" && self.power_mode_prev.is_some())
             || (id == "access_shortcuts_off" && self.access.is_some())
             || (id == "hibernate_off" && self.hibernate_was_on.is_some())
             || (id == "defender_exclusion" && !self.defender_added.is_empty())
@@ -705,6 +756,69 @@ fn set_animations(client: bool, window: bool) -> Result<(), String> {
     }
 }
 
+// ---------------- Windows power mode (overlay) ----------------
+
+use windows_sys::core::GUID;
+const BEST_PERF: GUID = GUID::from_u128(0xded574b5_45a0_4f42_8737_46345c09c238);
+const BALANCED_MODE: GUID = GUID::from_u128(0);
+
+fn powrprof(name: &[u8]) -> Option<unsafe extern "system" fn(*mut GUID) -> u32> {
+    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+    unsafe {
+        let n: Vec<u16> = "powrprof.dll\0".encode_utf16().collect();
+        let lib = LoadLibraryW(n.as_ptr());
+        if lib.is_null() {
+            return None;
+        }
+        GetProcAddress(lib, name.as_ptr()).map(|f| std::mem::transmute(f))
+    }
+}
+
+fn power_mode() -> Option<GUID> {
+    let f = powrprof(b"PowerGetEffectiveOverlayScheme\0")?;
+    let mut g = BALANCED_MODE;
+    if unsafe { f(&mut g) } == 0 { Some(g) } else { None }
+}
+
+fn set_power_mode(g: &GUID) -> Result<(), String> {
+    let f = powrprof(b"PowerSetActiveOverlayScheme\0").ok_or("this Windows version has no power mode setting")?;
+    let mut g = *g;
+    if unsafe { f(&mut g) } == 0 { Ok(()) } else { Err("Windows only allows the power mode on the Balanced power plan".into()) }
+}
+
+fn guid_str(g: &GUID) -> String {
+    format!("{:08x}-{:04x}-{:04x}-{:02x}{:02x}-{}", g.data1, g.data2, g.data3, g.data4[0], g.data4[1], g.data4[2..].iter().map(|b| format!("{b:02x}")).collect::<String>())
+}
+
+fn parse_guid(s: &str) -> Option<GUID> {
+    let h: String = s.chars().filter(|c| c.is_ascii_hexdigit()).collect();
+    u128::from_str_radix(&h, 16).ok().map(GUID::from_u128)
+}
+
+// ---------------- CPU ----------------
+
+pub fn cpu_name() -> String {
+    match reg::read(Root::HKLM, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString") {
+        Val::Str(s) => s.trim().to_string(),
+        _ => String::new(),
+    }
+}
+
+/// AMD Ryzen X3D with two chiplets (only one has the 3D V-Cache): AMD's driver parks the other
+/// chiplet during games, so forcing all cores awake / Ultimate Performance can make games slower.
+pub fn dual_ccd_x3d() -> bool {
+    let n = cpu_name().to_uppercase().replace(' ', "");
+    ["7900X3D", "7950X3D", "9900X3D", "9950X3D"].iter().any(|m| n.contains(m))
+}
+
+/// Why a tweak should not be used on this PC (None = fine)
+pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
+    if dual_ccd_x3d() && (t.id == "power_plan" || t.id == "core_parking_off") {
+        return Some("Skipped on your AMD X3D CPU: it needs the Balanced plan and core parking to keep THE FINALS on the 3D V-Cache cores. Use \"Windows power mode: Best performance\" instead.");
+    }
+    None
+}
+
 fn hibernate_on() -> Option<bool> {
     match reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled") {
         Val::Dword(v) => Some(v != 0),
@@ -763,7 +877,12 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
             }
             None => false,
         },
-        Kind::PowerSetting { sub, setting, on } => power_setting_ac(sub, setting) == Some(*on),
+        Kind::PowerSetting { sub, settings, on, .. } => {
+            // settings that don't exist on this CPU (e.g. E-core preference without E-cores) are ignored
+            let vals: Vec<u32> = settings.iter().filter_map(|st| power_setting_ac(sub, st)).collect();
+            !vals.is_empty() && vals.iter().all(|v| v == on)
+        }
+        Kind::PowerModeBest => power_mode().map_or(false, |g| guid_str(&g) == guid_str(&BEST_PERF)) || min_cpu_state_ac() == Some(100),
         Kind::AccessKeys => access_flags().map_or(false, |f| f.iter().all(|x| x & HOTKEYACTIVE == 0)),
         Kind::HibernateOff => hibernate_on() == Some(false),
         Kind::DefenderExclusion => match finals {
@@ -839,6 +958,9 @@ pub enum Status {
 /// already active is never switched on again (= no restart for nothing), and a setting that only
 /// waits for a restart shows as "waiting for restart".
 pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
+    if not_available_reason(t).is_some() && !b.has(t.id) {
+        return Status::Unsupported;
+    }
     if t.id == "hags" {
         let reg_on = reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode") == Val::Dword(2);
         return match crate::checks::hags_runtime() {
@@ -928,7 +1050,7 @@ pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), 
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff => apply_extra(t, b)?,
         Kind::DefenderExclusion => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             let have = defender_exclusions();
@@ -966,15 +1088,30 @@ pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), 
 
 fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
     match &t.kind {
-        Kind::PowerSetting { sub, setting, on } => {
+        Kind::PowerSetting { sub, settings, on, .. } => {
             let plan = active_plan().ok_or("could not read the active power plan")?;
-            if !b.power_settings.contains_key(t.id) {
-                let old = power_setting_ac(sub, setting).ok_or("this power setting doesn't exist on this PC")?;
-                b.power_settings.insert(t.id.to_string(), (plan, old));
+            let mut any = false;
+            for st in settings.iter() {
+                let Some(old) = power_setting_ac(sub, st) else { continue };
+                any = true;
+                let key = format!("{}|{st}", t.id);
+                if !b.power_settings.contains_key(&key) && !b.power_settings.contains_key(t.id) {
+                    b.power_settings.insert(key, (plan.clone(), old));
+                    b.save();
+                }
+                powercfg(&["/setacvalueindex", "SCHEME_CURRENT", sub, st, &on.to_string()])?;
+            }
+            if !any {
+                return Err("this power setting doesn't exist on this PC".into());
+            }
+            powercfg(&["/setactive", "SCHEME_CURRENT"])?;
+        }
+        Kind::PowerModeBest => {
+            if b.power_mode_prev.is_none() {
+                b.power_mode_prev = Some(guid_str(&power_mode().unwrap_or(BALANCED_MODE)));
                 b.save();
             }
-            powercfg(&["/setacvalueindex", "SCHEME_CURRENT", sub, setting, &on.to_string()])?;
-            powercfg(&["/setactive", "SCHEME_CURRENT"])?;
+            set_power_mode(&BEST_PERF)?;
         }
         Kind::AccessKeys => {
             if b.access.is_none() {
@@ -1004,12 +1141,23 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
 
 fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
     match &t.kind {
-        Kind::PowerSetting { sub, setting, .. } => {
-            // back to the old value on the plan it was changed on (Windows default: 1 = on)
-            let (plan, old) = b.power_settings.remove(t.id).unwrap_or_else(|| ("SCHEME_CURRENT".into(), 1));
-            let plan = if plan_exists(&plan) { plan } else { "SCHEME_CURRENT".into() };
-            powercfg(&["/setacvalueindex", &plan, sub, setting, &old.to_string()])?;
+        Kind::PowerSetting { sub, settings, default_off, .. } => {
+            // back to the old value on the plan it was changed on (Windows default if no backup)
+            for (i, st) in settings.iter().enumerate() {
+                let key = format!("{}|{st}", t.id);
+                let saved = b.power_settings.remove(&key).or_else(|| if i == 0 { b.power_settings.remove(t.id) } else { None });
+                if saved.is_none() && power_setting_ac(sub, st).is_none() {
+                    continue;
+                }
+                let (plan, old) = saved.unwrap_or_else(|| ("SCHEME_CURRENT".into(), *default_off));
+                let plan = if plan_exists(&plan) { plan } else { "SCHEME_CURRENT".into() };
+                powercfg(&["/setacvalueindex", &plan, sub, st, &old.to_string()])?;
+            }
             powercfg(&["/setactive", "SCHEME_CURRENT"])?;
+        }
+        Kind::PowerModeBest => {
+            let prev = b.power_mode_prev.take().and_then(|g| parse_guid(&g)).unwrap_or(BALANCED_MODE);
+            set_power_mode(&prev)?;
         }
         Kind::AccessKeys => {
             // Windows default: all three shortcuts on
@@ -1063,7 +1211,7 @@ pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(),
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff => revert_extra(t, b)?,
         Kind::DefenderExclusion => {
             for p in std::mem::take(&mut b.defender_added) {
                 ps(&format!("Remove-MpPreference -ExclusionPath '{}'", p.replace('\'', "''")))?;

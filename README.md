@@ -41,6 +41,10 @@ It also shows a progress bar, your Windows version, THE FINALS readiness (Memory
 | THE FINALS on the high-performance GPU | Medium | |
 | Optimizations for windowed games (DX11 games only) | Small | |
 | Ultimate Performance power plan | High | |
+| Windows power mode: Best performance | Medium | |
+| CPU boost mode: Aggressive | Medium | |
+| CPU energy preference: Performance | Medium | |
+| CPU core parking off (skipped on dual-chiplet X3D) | Small | |
 | Power throttling off | Small | Recommended |
 | USB selective suspend off (plugged in) | Small | |
 | PCI Express power saving off (plugged in) | Small | |
@@ -93,6 +97,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.10.0** (2026-12-10): CPU boosts: power mode Best performance, processor boost mode Aggressive, energy performance preference 0 (P- and E-cores), core parking off. AMD dual-chiplet X3D detection skips Ultimate Performance and core parking there. CPU name/threads and on-battery checks. "Optimize the rest" re-checks after a power plan switch.
 - **0.9.0** (2026-12-10): The Windows Update cleanup (DISM) shows live progress and elapsed time and runs last. Update checks every 30 minutes, plus a Check for updates button. Automatic restart only when no job is running. "Updated to" notice after an update.
 - **0.8.0** (2026-12-10): Fixed: power settings that Windows hides (e.g. USB selective suspend) couldn't be read or changed; they now use `powercfg /qh`. New: Defender exclusion for THE FINALS and Easy Anti-Cheat (Embark recommends it; only exclusions Floppa Boost added are ever removed). New optional desktop tweaks: animations off, transparency off.
 - **0.7.0** (2026-12-10): Self-update from floppaboost.pages.dev (hash-checked, automatic restart). Download page. `release.sh` added.

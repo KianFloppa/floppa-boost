@@ -192,7 +192,7 @@ impl App {
             Origin::ByBoost => "Optimized by Floppa Boost (your old value is backed up)".into(),
             Origin::CanOptimize => "Can be optimized".into(),
             Origin::WaitingRestart => "Switched on, becomes active after your next restart (no need to switch it on again)".into(),
-            Origin::NotSupported => "Not available on this PC (your graphics card or driver doesn't support it)".into(),
+            Origin::NotSupported => tweaks::not_available_reason(&self.tweaks[i]).unwrap_or("Not available on this PC (your graphics card or driver doesn't support it)").into(),
         }
     }
 
@@ -201,6 +201,10 @@ impl App {
         let todo: Vec<usize> = (0..self.tweaks.len()).filter(|&i| self.tweaks[i].recommended && self.state[i] == Status::Off).collect();
         let mut fails = 0;
         for i in todo {
+            // a power plan switch earlier in this loop may already have covered it
+            if self.state[i] != Status::Off {
+                continue;
+            }
             self.set(i, true);
             if !self.on(i) {
                 fails += 1;
@@ -339,6 +343,18 @@ impl App {
                 };
                 let tip = if ok == Some(true) { "" } else { "Update it from NVIDIA / AMD / Intel: new drivers often fix THE FINALS stutters and crashes" };
                 check_row(ui, ok, warn, &txt, tip);
+            }
+            let cpu = tweaks::cpu_name();
+            if !cpu.is_empty() {
+                let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(0);
+                if tweaks::dual_ccd_x3d() {
+                    check_row(ui, Some(false), true, &format!("{cpu} ({threads} threads)"), "dual-chiplet X3D: keep the Balanced plan, Game Mode on and AMD's chipset driver installed (it moves games to the cache cores). Floppa Boost skips the tweaks that would get in the way");
+                } else {
+                    check_row(ui, Some(true), false, &format!("{cpu} ({threads} threads)"), "");
+                }
+            }
+            if let Some(false) = checks::on_ac_power() {
+                check_row(ui, Some(false), false, "Laptop is running on battery", "plug it in: on battery Windows and the CPU limit performance a lot, and the plugged-in tweaks don't apply");
             }
             let ram = checks::ram_gb();
             let (rok, rwarn, rtip) = if ram >= 15.0 {
