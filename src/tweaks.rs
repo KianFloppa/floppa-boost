@@ -80,6 +80,8 @@ pub enum Kind {
     ServiceOff(&'static str),
     /// scheduled tasks disabled: (task path, task name)
     TasksOff(&'static [(&'static str, &'static str)]),
+    /// Microsoft Defender scheduled scans: low CPU priority + lower average CPU limit
+    DefenderLight,
 }
 
 pub struct Tweak {
@@ -175,6 +177,28 @@ pub fn all() -> Vec<Tweak> {
             recommended: true,
             detect: None,
             kind: Kind::DefenderExclusion,
+        },
+        Tweak {
+            id: "defender_light",
+            name: "Defender scans use less CPU",
+            desc: "Microsoft Defender's scheduled scans run at low CPU priority and aim for 30 % CPU instead of the default 50 % (Microsoft's documented settings). If a scan starts while you play, it takes much less from the game. Real-time protection is unchanged. Only works if Windows Defender is your antivirus.",
+            category: Category::Gaming,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::DefenderLight,
+        },
+        Tweak {
+            id: "cpu_scheduling_programs",
+            name: "Processor scheduling: Programs",
+            desc: "Windows gives the app in the foreground (your game) longer and boosted CPU time slices. This is the Windows default for desktop PCs; some tools switch it to \"Background services\", which is meant for servers. Fixes it only if it was changed.",
+            category: Category::Power,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: true,
+            detect: Some(scheduling_programs),
+            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\PriorityControl", name: "Win32PrioritySeparation", on: d(0x26), default_off: d(2), when_missing: d(2) }]),
         },
         Tweak {
             id: "windowed_opt",
@@ -656,6 +680,8 @@ pub struct Backup {
     pub services: BTreeMap<String, u32>,
     /// scheduled tasks Floppa Boost disabled: "path|name"
     pub tasks: Vec<String>,
+    /// Defender before: (low CPU priority, average CPU load factor)
+    pub defender_scan: Option<(bool, u32)>,
 }
 
 fn data_dir() -> PathBuf {
@@ -694,6 +720,7 @@ impl Backup {
             || (id == "trim_on" && self.trim_old.is_some())
             || (id == "diagtrack_off" && self.services.contains_key("DiagTrack"))
             || (id == "telemetry_tasks_off" && !self.tasks.is_empty())
+            || (id == "defender_light" && self.defender_scan.is_some())
     }
 }
 
@@ -1131,6 +1158,22 @@ fn fsutil_trim(v: u32) -> Result<(), String> {
 
 // ---------------- services and scheduled tasks ----------------
 
+/// (EnableLowCpuPriority, ScanAvgCPULoadFactor) or None if Defender isn't running
+fn defender_scan() -> Option<(bool, u32)> {
+    let out = ps("$p = Get-MpPreference -ErrorAction Stop; [string]$p.EnableLowCpuPriority + '|' + [string]$p.ScanAvgCPULoadFactor").ok()?;
+    let line = out.lines().find(|l| l.contains('|'))?;
+    let (a, b) = line.trim().split_once('|')?;
+    Some((a.eq_ignore_ascii_case("true"), b.trim().parse().ok()?))
+}
+
+/// foreground boost present (low 2 bits != 0) = "Programs"; 0x18 style values = "Background services"
+fn scheduling_programs() -> bool {
+    match reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation") {
+        Val::Dword(v) => v & 0x3 != 0,
+        _ => true, // missing = Windows default (Programs)
+    }
+}
+
 fn service_start(name: &str) -> Option<u32> {
     match reg::read(Root::HKLM, &format!(r"SYSTEM\CurrentControlSet\Services\{name}"), "Start") {
         Val::Dword(v) => Some(v),
@@ -1245,6 +1288,7 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::EeeOff => eee_props().iter().all(|p| p.value == p.off),
         Kind::TrimOn => trim_disabled() == Some(0),
         Kind::ServiceOff(name) => service_start(name) == Some(4),
+        Kind::DefenderLight => defender_scan().map_or(false, |(low, load)| low && load <= 30),
         Kind::TasksOff(list) => {
             let st = task_states(list);
             !st.is_empty() && st.iter().all(|(_, enabled)| !enabled)
@@ -1323,6 +1367,7 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
         Kind::PowerSetting { sub, settings, .. } if settings.iter().all(|st| power_setting_ac(sub, st).is_none()) => return Status::Unsupported,
         Kind::TrimOn if trim_disabled().is_none() => return Status::Unsupported,
         Kind::ServiceOff(name) if service_start(name).is_none() => return Status::Unsupported,
+        Kind::DefenderLight if defender_scan().is_none() && b.defender_scan.is_none() => return Status::Unsupported,
         Kind::TasksOff(list) if task_states(list).is_empty() && b.tasks.is_empty() => return Status::Unsupported,
         _ => {}
     }
@@ -1415,7 +1460,7 @@ pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), 
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight => apply_extra(t, b)?,
         Kind::DefenderExclusion => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             let have = defender_exclusions();
@@ -1513,6 +1558,14 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
                 ))?;
             }
         }
+        Kind::DefenderLight => {
+            let cur = defender_scan().ok_or("Windows Defender isn't active (another antivirus?)")?;
+            if b.defender_scan.is_none() {
+                b.defender_scan = Some(cur);
+                b.save();
+            }
+            ps("Set-MpPreference -EnableLowCpuPriority $true -ScanAvgCPULoadFactor 30")?;
+        }
         Kind::ServiceOff(name) => {
             let cur = service_start(name).ok_or("this service doesn't exist on your Windows")?;
             if !b.services.contains_key(*name) {
@@ -1596,6 +1649,10 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
                 ps(&format!("Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'", a.replace('\'', "''"), k.replace('\'', "''"), v.replace('\'', "''")))?;
             }
         }
+        Kind::DefenderLight => {
+            let (low, load) = b.defender_scan.take().unwrap_or((false, 50));
+            ps(&format!("Set-MpPreference -EnableLowCpuPriority ${} -ScanAvgCPULoadFactor {}", if low { "true" } else { "false" }, load.clamp(5, 100)))?;
+        }
         Kind::ServiceOff(name) => {
             // Windows default for DiagTrack: automatic
             let old = b.services.remove(*name).unwrap_or(2);
@@ -1670,7 +1727,7 @@ pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(),
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight => revert_extra(t, b)?,
         Kind::DefenderExclusion => {
             for p in std::mem::take(&mut b.defender_added) {
                 ps(&format!("Remove-MpPreference -ExclusionPath '{}'", p.replace('\'', "''")))?;

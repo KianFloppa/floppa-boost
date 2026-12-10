@@ -134,6 +134,8 @@ pub fn disk_space(letter: char) -> Option<(f64, f64)> {
 
 #[derive(Clone, Default)]
 pub struct Slow {
+    /// RAM sticks: (count, DDR generation 4/5/0, configured MT/s, rated MT/s)
+    pub ram: Option<(u32, u32, u32, u32)>,
     /// biggest background apps right now: (name, MB), Windows parts and the game excluded
     pub heavy: Vec<(String, u64)>,
     /// total CPU load while Floppa Boost is open (= roughly idle)
@@ -146,7 +148,8 @@ pub struct Slow {
 
 pub fn slow_checks(letters: &[char]) -> Slow {
     let mut script = String::from(
-        "try { $g = Get-CimInstance -Namespace root\\Microsoft\\Windows\\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction Stop; 'hvci=' + [int]($g.SecurityServicesRunning -contains 2) } catch {}\n",
+        "try { $m = @(Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop); 'ram=' + $m.Count + '|' + $m[0].SMBIOSMemoryType + '|' + $m[0].ConfiguredClockSpeed + '|' + $m[0].Speed } catch {}\n\
+         try { $g = Get-CimInstance -Namespace root\\Microsoft\\Windows\\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction Stop; 'hvci=' + [int]($g.SecurityServicesRunning -contains 2) } catch {}\n",
     );
     for l in letters {
         script.push_str(&format!(
@@ -160,7 +163,13 @@ pub fn slow_checks(letters: &[char]) -> Slow {
     if let Ok(o) = out {
         for line in o.stdout.lines() {
             let line = line.trim();
-            if let Some(v) = line.strip_prefix("hvci=") {
+            if let Some(v) = line.strip_prefix("ram=") {
+                let p: Vec<u32> = v.split('|').map(|x| x.trim().parse().unwrap_or(0)).collect();
+                if p.len() == 4 && p[0] > 0 {
+                    let gen = match p[1] { 26 => 4, 34 => 5, _ => 0 };
+                    s.ram = Some((p[0], gen, p[2], p[3]));
+                }
+            } else if let Some(v) = line.strip_prefix("hvci=") {
                 s.hvci_running = Some(v == "1");
             } else if let Some(rest) = line.strip_prefix("media") {
                 let mut it = rest.splitn(2, '=');

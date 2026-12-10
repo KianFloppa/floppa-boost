@@ -1,6 +1,6 @@
 {
-  "version": "0.14.1",
-  "sha256": "d5aee45060b6ad109f8bbb8b1126e8a20f109349a6aad04958276b56d2ff27ae",
+  "version": "0.15.0",
+  "sha256": "63ae6261bc5660a49408af5e40150182e1a2b61ce358596038fce11c366d65f1",
   "file": "FloppaBoost.exe",
-  "notes": "Fixed hanging checks (time limits for every Windows tool) and the power mode item on non-Balanced plans"
+  "notes": "Defender scans use less CPU, processor scheduling check, RAM single channel and XMP/EXPO checks"
 }

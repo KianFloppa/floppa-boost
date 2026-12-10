@@ -465,6 +465,18 @@ impl App {
             if mem >= 70 {
                 check_row(ui, Some(false), mem < 85, &format!("{mem} % of RAM in use before the game even starts"), "close browsers, launchers and Discord video before playing");
             }
+            if let Some((count, gen, speed, rated)) = self.slow_result.as_ref().and_then(|s| s.ram) {
+                let ddr = if gen > 0 { format!("DDR{gen}") } else { "RAM".into() };
+                if count == 1 {
+                    check_row(ui, Some(false), true, &format!("Only 1 RAM stick ({ddr}-{speed}): single channel"), "a second matching stick doubles memory bandwidth; tests show clearly higher 1% lows in CPU-heavy games like THE FINALS (laptops with soldered RAM may still be dual channel)");
+                } else {
+                    check_row(ui, Some(true), false, &format!("{count} RAM sticks ({ddr}-{speed}): dual channel"), "");
+                }
+                let jedec = (gen == 4 && speed <= 2400) || (gen == 5 && speed <= 4800);
+                if jedec {
+                    check_row(ui, Some(false), true, &format!("RAM runs at {ddr}-{speed}, the basic default speed (rated {rated})"), "the XMP / EXPO profile is probably off. Turning it on is a BIOS setting and your decision; Floppa Boost never changes the BIOS");
+                }
+            }
             let ram = checks::ram_gb();
             let (rok, rwarn, rtip) = if ram >= 15.0 {
                 (Some(true), false, "")

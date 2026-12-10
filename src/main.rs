@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "fixed: checks and Optimize could hang forever on some PCs (every Windows tool now has a time limit), and the power mode slider no longer shows as fixable on non-Balanced power plans.";
+pub const WHATS_NEW: &str = "Defender scans use less CPU, processor scheduling check, and RAM checks (single channel, XMP/EXPO profile probably off).";
 
 fn main() -> eframe::Result<()> {
     unsafe {

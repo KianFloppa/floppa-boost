@@ -41,6 +41,8 @@ It also shows a progress bar, your Windows version, THE FINALS readiness (Memory
 | THE FINALS on the high-performance GPU | Medium | |
 | Optimizations for windowed games (DX11 games only) | Small | |
 | Widgets off | Medium | |
+| Defender scans use less CPU (low priority, 30 % average) | Medium | |
+| Processor scheduling: Programs (Windows default, fixed only if changed) | Medium | |
 | Edge doesn't run in the background (Startup boost / background mode off) | Medium | |
 | Store apps can't run in the background (optional) | Small | |
 | Ultimate Performance power plan | High | |
@@ -114,6 +116,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.15.0** (2026-12-10): Defender scheduled scans at low CPU priority with a 30 % average CPU target. Processor scheduling check/fix (Win32PrioritySeparation). RAM checks: single channel and XMP/EXPO probably off (read only, never touches the BIOS).
 - **0.14.1** (2026-12-10): Fixed: checks and "Optimize the rest" could hang forever when a Windows tool never answered. Every tool now runs with a time limit (`src/run.rs`). Fixed: "Windows power mode: Best performance" showed as fixable on non-Balanced plans; Windows only has that slider on Balanced, so it now shows "not needed" there.
 - **0.14.0** (2026-12-10): Widgets off (policy AllowNewsAndInterests), Edge Startup boost and background mode off (Edge policies), optional Store-app background limit (LetAppsRunInBackground). New check lists the apps using the most RAM, grouped by name, without opening any process.
 - **0.13.0** (2026-12-10): New "Telemetry, ads and tracking" section with 9 tweaks checked against current Windows 11 24H2/25H2/26H2 documentation. The service and scheduled-task kinds back up the original start type and task state.
