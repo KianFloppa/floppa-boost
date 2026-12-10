@@ -2,6 +2,7 @@
 //! Floppa Boost - safe, reversible Windows 11 gaming tweaks, tuned for THE FINALS.
 
 mod adlx;
+mod apps;
 mod checks;
 mod clean;
 mod clip;

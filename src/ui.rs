@@ -33,6 +33,11 @@ pub struct App {
     bg_tasks: Vec<startup::BgTask>,
     bg_rx: Arc<Mutex<Option<(Vec<startup::BgService>, Vec<startup::BgTask>)>>>,
     bg_loading: bool,
+    /// Startup tab, preinstalled apps: None = not read yet
+    apps: Option<Vec<crate::apps::Installed>>,
+    app_confirm: Option<&'static str>,
+    app_busy: Option<&'static str>,
+    app_rx: Arc<Mutex<Option<(&'static str, Result<(), String>)>>>,
     /// what still needs a restart (kept across app starts)
     restart_state: tweaks::RestartState,
     /// switched on, but still not active after a real restart (tweak ids or "memory_integrity")
@@ -120,6 +125,10 @@ impl App {
             bg_tasks: Vec::new(),
             bg_rx: Arc::new(Mutex::new(None)),
             bg_loading: false,
+            apps: None,
+            app_confirm: None,
+            app_busy: None,
+            app_rx: Arc::new(Mutex::new(None)),
             restart_state: tweaks::RestartState::load(),
             stuck: Vec::new(),
             fast_startup: tweaks::fast_startup_on(),
@@ -941,7 +950,7 @@ impl App {
             ui.label(RichText::new("FLOPPA BOOST").strong().size(20.0).color(ACCENT));
             ui.label(RichText::new(format!("v{}", crate::VERSION)).weak());
             ui.add_space(12.0);
-            for (t, name) in [(Tab::Overview, "Overview"), (Tab::Boost, "Boost"), (Tab::Clean, "Clean up"), (Tab::Finals, "THE FINALS"), (Tab::Startup, "Startup apps")] {
+            for (t, name) in [(Tab::Overview, "Overview"), (Tab::Boost, "Boost"), (Tab::Clean, "Clean up"), (Tab::Finals, "THE FINALS"), (Tab::Startup, "Startup and apps")] {
                 if ui.selectable_label(self.tab == t, RichText::new(name).size(15.0)).clicked() {
                     self.tab = t;
                     if t == Tab::Startup {
@@ -1489,11 +1498,38 @@ impl App {
         if self.bg_services.is_none() {
             self.load_bg_services(&ctx);
         }
+        let mut msg = None;
+        let done = self.app_rx.lock().unwrap().take();
+        if let Some((name, r)) = done {
+            self.app_busy = None;
+            self.apps = None;
+            let title = crate::apps::KNOWN.iter().find(|k| k.name == name).map_or(name, |k| k.title);
+            msg = Some(match r {
+                Ok(()) => {
+                    if !self.backup.removed_apps.iter().any(|n| n == name) {
+                        self.backup.removed_apps.push(name.to_string());
+                        self.backup.save();
+                    }
+                    (format!("{title} removed. You can reinstall it from the Microsoft Store any time."), true)
+                }
+                Err(e) => (format!("{title}: {e}"), false),
+            });
+        }
+        if self.apps.is_none() {
+            self.apps = Some(crate::apps::installed());
+            // reinstalled from the Store since: no longer "removed by Floppa Boost"
+            let before = self.backup.removed_apps.len();
+            self.backup.removed_apps.retain(|n| !crate::apps::is_installed(n));
+            if self.backup.removed_apps.len() != before {
+                self.backup.save();
+            }
+        }
         let mut reload = false;
         ui.horizontal(|ui| {
             ui.label("Apps that start with Windows and run in the background while you play. Switching one off works exactly like Task Manager: nothing is deleted.");
             if ui.button("Refresh").clicked() {
                 self.startup = startup::list();
+                self.apps = None;
                 reload = true;
             }
         });
@@ -1502,10 +1538,10 @@ impl App {
         }
         ui.label(RichText::new("Keep drivers and audio tools (e.g. Realtek, NVIDIA, AMD, your mouse software) on.").weak());
         ui.add_space(6.0);
-        let mut msg = None;
         // (index in bg_services, switch on?)
         let mut svc_click: Option<(usize, bool)> = None;
         let mut task_click: Option<(usize, bool)> = None;
+        let mut app_click: Option<&'static str> = None;
         egui::ScrollArea::vertical().show(ui, |ui| {
             if self.startup.is_empty() {
                 ui.label("No startup apps found.");
@@ -1593,7 +1629,65 @@ impl App {
                     ui.label(RichText::new(a).small().weak().monospace());
                 });
             }
+            ui.add_space(14.0);
+            ui.label(RichText::new("Preinstalled Windows apps").strong().size(16.0));
+            ui.label("Apps Windows puts on every PC that a gaming PC rarely needs. Removing one takes it off Installed apps and the Start menu for your account. Each can be reinstalled from the Microsoft Store.");
+            ui.label(RichText::new("Not listed and never removed here: Xbox and Game Bar, Store, Photos, Paint, Notepad, Calculator, Snipping Tool, Media Player, Sticky Notes, Feedback Hub, Edge.").weak());
+            ui.add_space(6.0);
+            let busy = self.app_busy;
+            match &self.apps {
+                Some(list) if list.is_empty() => {
+                    ui.label("None of these apps are installed.");
+                }
+                Some(list) => {
+                    for a in list {
+                        let k = &crate::apps::KNOWN[a.idx];
+                        egui::Frame::group(ui.style()).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                if busy == Some(k.name) {
+                                    ui.add_enabled(false, egui::Button::new("Removing ..."));
+                                } else if self.app_confirm == Some(k.name) {
+                                    if ui.button(RichText::new("Click again to remove").color(AMBER)).clicked() {
+                                        app_click = Some(k.name);
+                                    }
+                                } else if ui.add_enabled(busy.is_none(), egui::Button::new("Remove")).clicked() {
+                                    self.app_confirm = Some(k.name);
+                                }
+                                ui.label(RichText::new(k.title).strong());
+                            });
+                            ui.label(RichText::new(k.about).small().color(BLUE));
+                        });
+                    }
+                }
+                None => {}
+            }
+            if !self.backup.removed_apps.is_empty() {
+                ui.add_space(6.0);
+                ui.label(RichText::new("Removed by Floppa Boost").strong());
+                for name in self.backup.removed_apps.clone() {
+                    let title = crate::apps::KNOWN.iter().find(|k| k.name == name).map_or(name.as_str(), |k| k.title);
+                    ui.horizontal(|ui| {
+                        if ui.button("Reinstall from Store").clicked() {
+                            open(&crate::apps::store_link(title));
+                        }
+                        ui.label(title);
+                    });
+                }
+                ui.label(RichText::new("After reinstalling, press Refresh.").small().weak());
+            }
         });
+        if let Some(name) = app_click {
+            self.app_confirm = None;
+            self.app_busy = Some(name);
+            let rx = self.app_rx.clone();
+            let c = ctx.clone();
+            std::thread::spawn(move || {
+                let r = crate::apps::remove(name);
+                *rx.lock().unwrap() = Some((name, r));
+                c.request_repaint();
+            });
+        }
         if let Some((i, on)) = task_click {
             if let Some(t) = self.bg_tasks.get_mut(i) {
                 match startup::set_task_enabled(&t.key, on) {

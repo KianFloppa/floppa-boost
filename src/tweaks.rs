@@ -112,6 +112,8 @@ pub enum Kind {
     DevicePowerOff,
     /// *ReceiveBuffers / *TransmitBuffers at the driver's maximum
     NicBuffersMax,
+    /// pen handwriting recognition (Language.Handwriting capabilities + Microsoft.Ink.Handwriting packages)
+    HandwritingOff,
 }
 
 pub struct Tweak {
@@ -1277,6 +1279,17 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::ServiceOff("TrkWks"),
         },
         Tweak {
+            id: "handwriting_off",
+            name: "Pen handwriting recognition removed (no pen)",
+            desc: "Windows installs pen handwriting recognition for every language you have. These are the \"Microsoft Ink Handwriting\" entries under Installed apps, which you can't uninstall there and which come back by themselves. This removes the Handwriting language feature that keeps reinstalling them, then the entries. Only matters if you write with a pen or touch screen. Typing, spell check and text recognition in pictures stay. Switching it back reinstalls it through Windows Update. Optional; takes a minute or two, and it isn't an FPS boost.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::HandwritingOff,
+        },
+        Tweak {
             id: "ads_off",
             name: "Ads, suggestions and auto-installed apps off",
             desc: "Stops Windows from silently installing promoted apps and games, and removes suggestions in Start, Settings, the lock screen (fun facts), tips notifications, the welcome experience after updates, Microsoft account nags on Start and ads in File Explorer.",
@@ -1497,6 +1510,8 @@ pub struct Backup {
     pub access: Option<[u32; 3]>,
     /// hibernation was on before Floppa Boost switched it off
     pub hibernate_was_on: Option<bool>,
+    /// handwriting language features Floppa Boost removed (Some = removed by Floppa Boost)
+    pub handwriting_caps: Option<Vec<String>>,
     /// Defender exclusions Floppa Boost added (only these are removed again)
     pub defender_added: Vec<String>,
     /// animations were on before (client area, window)
@@ -1545,6 +1560,8 @@ pub struct Backup {
     pub bg_services: std::collections::HashMap<String, String>,
     /// program scheduled tasks switched off in the Startup tab ("task path|task name")
     pub bg_tasks: Vec<String>,
+    /// preinstalled apps Floppa Boost removed (package names, see apps.rs)
+    pub removed_apps: Vec<String>,
     /// adapters, devices or tasks that Windows or a driver refused to change: "tweak id|item".
     /// They are left out of the boost's status, so it doesn't stay "can be optimized" forever.
     pub refused: Vec<String>,
@@ -1659,6 +1676,7 @@ impl Backup {
             || (id == "power_mode_best" && self.power_mode_prev.is_some())
             || (id == "access_shortcuts_off" && self.access.is_some())
             || (id == "hibernate_off" && self.hibernate_was_on.is_some())
+            || (id == "handwriting_off" && self.handwriting_caps.is_some())
             || (id == "defender_exclusion" && !self.defender_added.is_empty())
             || (id == "animations_off" && self.animations.is_some())
             || (id == "net_powersave_off" && !self.net_powersave.is_empty())
@@ -2416,6 +2434,44 @@ fn browser_installed(rel: &str) -> bool {
     ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"].iter().filter_map(|v| std::env::var_os(v)).any(|base| std::path::Path::new(&base).join(rel).exists())
 }
 
+// ---------------- pen handwriting recognition ----------------
+
+const HW_CBS: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages";
+const HW_APPX: &str = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
+
+/// Registry-only check (fast): an installed Handwriting language feature (CBS CurrentState 112)
+/// or a Microsoft.Ink.Handwriting package registered for this user.
+fn handwriting_installed() -> bool {
+    let feature = reg::subkeys(Root::HKLM, HW_CBS).iter().any(|k| {
+        k.to_ascii_lowercase().starts_with("microsoft-windows-languagefeatures-handwriting-")
+            && reg::read(Root::HKLM, &format!(r"{HW_CBS}\{k}"), "CurrentState") == Val::Dword(112)
+    });
+    feature || reg::subkeys(Root::HKCU, HW_APPX).iter().any(|k| k.starts_with("Microsoft.Ink.Handwriting"))
+}
+
+/// Names of the installed Language.Handwriting capabilities (e.g. Language.Handwriting~~~de-DE~0.0.1.0)
+fn handwriting_caps() -> Result<Vec<String>, String> {
+    let o = crate::run::ps("Get-WindowsCapability -Online | Where-Object { $_.Name -like 'Language.Handwriting~~~*' -and $_.State -eq 'Installed' } | ForEach-Object { $_.Name }", 300)?;
+    if !o.ok {
+        return Err("Windows couldn't list its language features (DISM busy? try again in a minute)".into());
+    }
+    Ok(o.stdout.lines().map(|l| l.trim().to_string()).filter(|l| l.starts_with("Language.Handwriting~~~")).collect())
+}
+
+fn remove_handwriting() -> Result<(), String> {
+    // the language feature first (it is what reinstalls the packages), then the packages, Main last
+    let script = "$ErrorActionPreference='SilentlyContinue'; \
+        Get-WindowsCapability -Online | Where-Object { $_.Name -like 'Language.Handwriting~~~*' -and $_.State -eq 'Installed' } | ForEach-Object { Remove-WindowsCapability -Online -Name $_.Name | Out-Null }; \
+        $p = Get-AppxPackage -Name 'Microsoft.Ink.Handwriting*'; \
+        $p | Where-Object { $_.Name -notlike '*.Main.*' } | Remove-AppxPackage; \
+        $p | Where-Object { $_.Name -like '*.Main.*' } | Remove-AppxPackage";
+    let _ = crate::run::ps(script, 900)?;
+    if handwriting_installed() {
+        return Err("Windows kept some handwriting parts (try again after a restart)".into());
+    }
+    Ok(())
+}
+
 pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
     if (t.id == "telemetry_level" || t.id == "diagtrack_off" || t.id == "telemetry_traces_off") && insider_pc() {
         return Some("Skipped: this PC gets Windows Insider preview builds, and Microsoft only delivers those while optional diagnostic data is on. If you switched this on earlier and new Insider builds stopped arriving, switch it back off.");
@@ -2850,6 +2906,7 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::ChecksumOn => checksum_props().iter().all(|p| p.value == p.off),
         Kind::IntModOff => intmod_props().iter().all(|p| p.value == p.off),
         Kind::NicBuffersMax => nic_buffer_props().iter().all(|p| p.value == p.off),
+        Kind::HandwritingOff => !handwriting_installed(),
         Kind::DevicePowerOff => {
             let d = device_power_states();
             !d.is_empty() && d.iter().all(|(_, on)| !on)
@@ -3230,7 +3287,7 @@ fn apply_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<()
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff => apply_extra(t, b)?,
         Kind::CompatClean => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             for (root, name, old, cleaned) in compat_entries(f) {
@@ -3496,6 +3553,13 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             }
             set_animations(false, false)?;
         }
+        Kind::HandwritingOff => {
+            if b.handwriting_caps.is_none() {
+                b.handwriting_caps = Some(handwriting_caps()?);
+                b.save();
+            }
+            remove_handwriting()?;
+        }
         Kind::HibernateOff => {
             if b.hibernate_was_on.is_none() {
                 b.hibernate_was_on = Some(hibernate_on().unwrap_or(true));
@@ -3674,6 +3738,16 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             let (a, w) = b.animations.take().unwrap_or((true, true));
             set_animations(a, w)?;
         }
+        Kind::HandwritingOff => {
+            let caps = b.handwriting_caps.take().unwrap_or_default();
+            for c in &caps {
+                let o = crate::run::ps(&format!("Add-WindowsCapability -Online -Name '{}' | Out-Null", c.replace('\'', "''")), 900)?;
+                if !o.ok {
+                    b.handwriting_caps = Some(caps.clone());
+                    return Err(format!("Windows Update couldn't reinstall {c} (are you online?)"));
+                }
+            }
+        }
         Kind::HibernateOff => {
             if b.hibernate_was_on.take().unwrap_or(true) {
                 powercfg(&["/hibernate", "on"])?;
@@ -3754,7 +3828,7 @@ fn revert_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff => revert_extra(t, b)?,
         Kind::DefenderProcess => {
             restore_list(&mut b.defender_proc_added, |_| false, |p| ps(&format!("Remove-MpPreference -ExclusionProcess '{}'", p.replace('\'', "''"))).map(|_| ()))?;
         }
