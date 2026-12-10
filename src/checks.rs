@@ -156,6 +156,8 @@ pub struct Slow {
     pub bus: Vec<(char, String)>,
     /// drive letters that hold a page file
     pub pagefile_drives: Vec<char>,
+    /// AMD CPUs only: installed AMD Chipset Software version ("" = not installed)
+    pub amd_chipset: Option<String>,
     /// running apps known to cost FPS: (process, advice)
     pub fps_apps: Vec<(String, &'static str)>,
 }
@@ -171,6 +173,10 @@ pub fn slow_checks(letters: &[char]) -> Slow {
         script.push_str(&format!(
             "try {{ $p = Get-Partition -DriveLetter {l} -ErrorAction Stop; $d = Get-PhysicalDisk | Where-Object {{ $_.DeviceId -eq [string]$p.DiskNumber }}; 'media{l}=' + $d.MediaType; 'bus{l}=' + $d.BusType }} catch {{}}\n"
         ));
+    }
+    let amd = crate::tweaks::cpu_name().to_uppercase().contains("AMD");
+    if amd {
+        script.push_str("$v = Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'AMD Chipset Software*' } | Select-Object -First 1; 'amdchip=' + $v.DisplayVersion\n");
     }
     let x3d = crate::tweaks::dual_ccd_x3d();
     if x3d {
@@ -204,6 +210,8 @@ pub fn slow_checks(letters: &[char]) -> Slow {
                 if let Some(c) = v.trim().chars().next() {
                     s.pagefile_drives.push(c.to_ascii_uppercase());
                 }
+            } else if let Some(v) = line.strip_prefix("amdchip=") {
+                s.amd_chipset = Some(v.trim().to_string());
             } else if let Some(v) = line.strip_prefix("x3dsvc=") {
                 x3d_svc = Some(v.trim().to_string());
             } else if let Some(v) = line.strip_prefix("gamebar=") {
@@ -228,6 +236,19 @@ pub fn slow_checks(letters: &[char]) -> Slow {
         s.x3d = Some((x3d_svc.unwrap_or_else(|| "Unknown".into()), gamebar.unwrap_or(true)));
     }
     s
+}
+
+/// "7.01.08.129" style versions compared number by number
+pub fn version_at_least(v: &str, min: &str) -> bool {
+    let p = |x: &str| x.split('.').map(|n| n.trim().parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+    let (a, b) = (p(v), p(min));
+    for i in 0..a.len().max(b.len()) {
+        let (x, y) = (a.get(i).copied().unwrap_or(0), b.get(i).copied().unwrap_or(0));
+        if x != y {
+            return x > y;
+        }
+    }
+    true
 }
 
 /// Running apps that are known to cost FPS in games, with what to do about them.

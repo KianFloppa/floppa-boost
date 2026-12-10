@@ -496,6 +496,17 @@ pub fn all() -> Vec<Tweak> {
             ]),
         },
         Tweak {
+            id: "sysmain_off",
+            name: "SysMain (Superfetch) off",
+            desc: "SysMain preloads apps you often use into RAM and reorganises files in the background, which can cause disk and CPU activity at random moments. With an SSD and plenty of RAM (16 GB or more) it brings almost nothing, so turning it off just removes that background work. On an HDD-only PC leave it on. Switching it back restores the original start type. Optional.",
+            category: Category::Storage,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::ServiceOff("SysMain"),
+        },
+        Tweak {
             id: "search_indexing_off",
             name: "Search indexing off (Windows Search service)",
             desc: "Stops the service that keeps reading your files to build the search index, which can cause disk and CPU spikes in the background, for example after a game update. Start menu app search still works; searching inside files and Outlook gets slower. Switching it back on restores the original start type. Optional.",

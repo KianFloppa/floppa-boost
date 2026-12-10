@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: remove old compatibility settings (disabled fullscreen optimizations, Windows 7/8 mode) from THE FINALS.";
+pub const WHATS_NEW: &str = "optional SysMain (Superfetch) off, and a new check for the AMD chipset driver version on Ryzen PCs.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

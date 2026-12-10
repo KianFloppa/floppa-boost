@@ -508,6 +508,16 @@ impl App {
                 }
             }
             if let Some(sl) = &self.slow_result {
+                if let Some(v) = &sl.amd_chipset {
+                    const MIN: &str = "7.01.08.129";
+                    if v.is_empty() {
+                        check_row(ui, Some(false), false, "AMD chipset driver not found", "install the newest \"AMD Chipset Software\" for your socket (AM5: Ryzen 7000/9000) from amd.com and restart: it brings AMD's power management and game compatibility drivers");
+                    } else if !checks::version_at_least(v, MIN) {
+                        check_row(ui, Some(false), true, &format!("AMD chipset driver {v} is older than {MIN}"), "update \"AMD Chipset Software\" from amd.com: newer versions add the AMD Application Compatibility Database driver, which AMD says raises FPS in some games");
+                    } else {
+                        check_row(ui, Some(true), false, &format!("AMD chipset driver {v}"), "");
+                    }
+                }
                 if let Some((svc, gamebar)) = &sl.x3d {
                     if svc == "Running" {
                         check_row(ui, Some(true), false, "AMD 3D V-Cache optimizer is running (games use the V-Cache cores)", "");

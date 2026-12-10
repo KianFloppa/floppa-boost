@@ -1,6 +1,6 @@
 {
-  "version": "0.23.0",
-  "sha256": "438d849f6c2b2117e57286fb6f12b193ffdca03e4fbc798a0ea3eb8c5dc56877",
+  "version": "0.24.0",
+  "sha256": "03ca2599f9f138da6238b0e69023877089fe3bf29624bb62fb269185b77f8eb2",
   "file": "FloppaBoost.exe",
-  "notes": "Remove old compatibility settings from THE FINALS"
+  "notes": "Optional SysMain off, AMD chipset driver version check"
 }
