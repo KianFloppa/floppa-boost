@@ -335,3 +335,6 @@ Checked on the user's PC (Steam, default path `C:\Program Files (x86)\Steam\stea
 
 ## v0.49.0 (2026-12-10): cleanup review
 - Reviewed clean.rs: age filters, link/junction handling and the category list are as intended (no shader caches, Recycle Bin, Downloads, Windows.old or Prefetch). Bug: byte-offset string slicing in the DISM progress reader (see README). The same pattern was searched for in all source files; no other occurrence.
+
+## v0.50.0 (2026-12-10): minimal desktop (user request)
+- Solid black desktop and the remaining "Adjust for best performance" effects were requested by the user. A game in fullscreen / independent flip is not composited with the desktop, so no FPS effect is expected; the benefit is a wallpaper image less in graphics memory and no desktop redraw / accent recolour on picture changes. Implemented with the documented calls (SystemParametersInfo, SetSysColors), fully reversible.

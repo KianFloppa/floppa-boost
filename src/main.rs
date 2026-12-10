@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "fixed a possible crash of the Windows Update cleanup on German (and other non-English) Windows, and one failing check or boost can no longer leave the app stuck on checking or cleaning.";
+pub const WHATS_NEW: &str = "new (optional, Visual): solid black desktop background, and an absolute-minimum visual mode (no font smoothing, no fades, no pointer shadow, icons instead of thumbnails).";
 
 fn main() -> eframe::Result<()> {
     unsafe {

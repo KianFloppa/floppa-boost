@@ -104,6 +104,10 @@ pub enum Kind {
     IntModOff,
     /// desktop visual effects off (live, via SystemParametersInfo) + Explorer effect values
     VisualFx,
+    /// the remaining effects: menu / tooltip fade, cursor shadow, font smoothing, thumbnails
+    VisualMin,
+    /// no wallpaper, solid black desktop background
+    BlackDesktop,
 }
 
 pub struct Tweak {
@@ -1000,6 +1004,28 @@ pub fn all() -> Vec<Tweak> {
             ]),
         },
         Tweak {
+            id: "black_desktop",
+            name: "Desktop background: solid black",
+            desc: "Removes the wallpaper picture (also slideshows and Windows Spotlight) and sets a plain black desktop. Windows no longer keeps a wallpaper image in graphics memory and never redraws or recolours the desktop for a picture change. A fullscreen game doesn't draw the desktop, so this is about the leanest possible Windows, not about measurable FPS. Switching it back restores your picture and colour (a slideshow or Spotlight may need a sign-out to start again). Optional.",
+            category: Category::Visual,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::BlackDesktop,
+        },
+        Tweak {
+            id: "visual_min",
+            name: "Visual effects: absolute minimum (plain fonts, no thumbnails)",
+            desc: "Everything that \"Visual effects: performance mode\" still keeps for looks goes too: no font smoothing (text looks blocky), no menu and tooltip fades, no shadow under the mouse pointer, and Explorer shows icons instead of picture and video thumbnails. This is Windows' \"Adjust for best performance\" in full. Looks clearly worse; saves a little desktop and Explorer work, no measurable FPS in a fullscreen game. Optional.",
+            category: Category::Visual,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::VisualMin,
+        },
+        Tweak {
             id: "slideshow_paused",
             name: "Wallpaper slideshow paused (plugged in)",
             desc: "Only matters if your desktop background is a slideshow: every time the picture changes, Windows redraws the desktop and, with automatic accent colour, recolours the whole interface, which can show up as a short hitch in a running game. This pauses the slideshow through Windows' own power setting; the current picture stays. Optional.",
@@ -1107,6 +1133,10 @@ pub struct Backup {
     pub intmod: Vec<(String, String, String)>,
     /// visual effects before Floppa Boost: the VFX_SPI effects in order, then "show window contents while dragging"
     pub visual_fx: Option<Vec<bool>>,
+    /// before "absolute minimum": menu fade, tooltip fade, cursor shadow, font smoothing
+    pub visual_min: Option<Vec<bool>>,
+    /// desktop before "solid black": (wallpaper path, background colour "r g b", BackgroundType)
+    pub black_desktop: Option<(String, String, Option<u32>)>,
 }
 
 fn data_dir() -> PathBuf {
@@ -1176,6 +1206,8 @@ impl Backup {
             || (id == "checksum_on" && !self.checksum.is_empty())
             || (id == "intmod_off" && !self.intmod.is_empty())
             || (id == "visual_fx_performance" && self.visual_fx.is_some())
+            || (id == "visual_min" && self.visual_min.is_some())
+            || (id == "black_desktop" && self.black_desktop.is_some())
     }
 }
 
@@ -1659,6 +1691,89 @@ fn set_visual_fx(v: &[bool]) -> Result<(), String> {
         ok &= SystemParametersInfoW(SPI_SETDRAGFULLWINDOWS, drag as u32, std::ptr::null_mut(), f) != 0;
     }
     if ok { Ok(()) } else { Err("Windows refused one of the visual effect changes".into()) }
+}
+
+/// "Absolute minimum" effects: menu fade, tooltip fade, cursor shadow (SPI_GET codes, SET = +1), then font smoothing
+const VMIN_SPI: [u32; 3] = [0x1012, 0x1018, 0x101A];
+const SPI_GETFONTSMOOTHING: u32 = 0x004A;
+const SPI_SETFONTSMOOTHING: u32 = 0x004B;
+
+fn visual_min_state() -> Option<Vec<bool>> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::SystemParametersInfoW;
+    let mut v = Vec::with_capacity(4);
+    unsafe {
+        for code in VMIN_SPI.iter().chain([SPI_GETFONTSMOOTHING].iter()) {
+            let mut on: i32 = 0;
+            if SystemParametersInfoW(*code, 0, &mut on as *mut i32 as *mut _, 0) == 0 {
+                return None;
+            }
+            v.push(on != 0);
+        }
+    }
+    Some(v)
+}
+
+fn set_visual_min(v: &[bool]) -> Result<(), String> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPIF_SENDCHANGE, SPIF_UPDATEINIFILE};
+    let f = SPIF_UPDATEINIFILE | SPIF_SENDCHANGE;
+    let mut ok = true;
+    unsafe {
+        for (i, code) in VMIN_SPI.iter().enumerate() {
+            let on = v.get(i).copied().unwrap_or(true);
+            ok &= SystemParametersInfoW(code + 1, 0, on as usize as *mut _, f) != 0;
+        }
+        let smooth = v.get(VMIN_SPI.len()).copied().unwrap_or(true);
+        ok &= SystemParametersInfoW(SPI_SETFONTSMOOTHING, smooth as u32, std::ptr::null_mut(), f) != 0;
+    }
+    if ok { Ok(()) } else { Err("Windows refused one of the visual effect changes".into()) }
+}
+
+/// Explorer: show icons instead of picture/video thumbnails
+fn icons_only_reg() -> RegSet {
+    RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", name: "IconsOnly", on: d(1), default_off: d(0), when_missing: d(0) }
+}
+
+const DESKTOP_KEY: &str = r"Control Panel\Desktop";
+const COLORS_KEY: &str = r"Control Panel\Colors";
+const WALLPAPERS_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Wallpapers";
+
+/// (wallpaper path, background colour "r g b", BackgroundType: 0 picture, 1 solid colour, 2 slideshow, 3 Spotlight)
+fn desktop_state() -> Option<(String, String, Option<u32>)> {
+    let wall = match reg::read(Root::HKCU, DESKTOP_KEY, "WallPaper") {
+        Val::Str(s) => s,
+        Val::Missing => String::new(),
+        _ => return None,
+    };
+    let colour = match reg::read(Root::HKCU, COLORS_KEY, "Background") {
+        Val::Str(s) => s,
+        _ => "0 0 0".to_string(),
+    };
+    let kind = match reg::read(Root::HKCU, WALLPAPERS_KEY, "BackgroundType") {
+        Val::Dword(v) => Some(v),
+        _ => None,
+    };
+    Some((wall, colour, kind))
+}
+
+/// Sets the desktop background live: wallpaper file ("" = none) and solid colour "r g b".
+fn set_desktop(wall: &str, colour: &str, kind: Option<u32>) -> Result<(), String> {
+    use windows_sys::Win32::Graphics::Gdi::SetSysColors;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPIF_SENDCHANGE, SPIF_UPDATEINIFILE};
+    const SPI_SETDESKWALLPAPER: u32 = 0x0014;
+    const COLOR_DESKTOP: i32 = 1;
+    let rgb: Vec<u32> = colour.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+    let (r, g, bl) = if rgb.len() == 3 { (rgb[0].min(255), rgb[1].min(255), rgb[2].min(255)) } else { (0, 0, 0) };
+    reg::write(Root::HKCU, WALLPAPERS_KEY, "BackgroundType", &kind.map_or(Val::Missing, Val::Dword))?;
+    reg::write(Root::HKCU, COLORS_KEY, "Background", &Val::Str(format!("{r} {g} {bl}")))?;
+    let w: Vec<u16> = wall.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        let colref: u32 = r | (g << 8) | (bl << 16);
+        SetSysColors(1, &COLOR_DESKTOP, &colref);
+        if SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, w.as_ptr() as *mut _, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE) == 0 {
+            return Err("Windows refused the desktop background change".into());
+        }
+    }
+    Ok(())
 }
 
 /// Explorer-side effects (read by Explorer / DWM from the registry)
@@ -2150,6 +2265,8 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::WifiRoamLow => roam_props().iter().all(|p| p.value == p.off),
         Kind::ChecksumOn => checksum_props().iter().all(|p| p.value == p.off),
         Kind::IntModOff => intmod_props().iter().all(|p| p.value == p.off),
+        Kind::VisualMin => visual_min_state().map_or(false, |v| v.iter().all(|on| !on)) && effective(&icons_only_reg()) == d(1),
+        Kind::BlackDesktop => desktop_state().map_or(false, |(wall, colour, _)| wall.trim().is_empty() && colour.split_whitespace().collect::<Vec<_>>() == ["0", "0", "0"]),
         Kind::VisualFx => visual_fx_state().map_or(false, |v| v.iter().all(|on| !on)) && visual_fx_regs().iter().all(|r| effective(r) == r.on),
         Kind::QosFinals => qos_finals_on(),
         Kind::DefenderProcess => match finals {
@@ -2377,7 +2494,7 @@ fn apply_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<()
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop => apply_extra(t, b)?,
         Kind::CompatClean => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             for (root, name, old, cleaned) in compat_entries(f) {
@@ -2529,6 +2646,23 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
                 cmd.push_str(&format!("New-NetQosPolicy -Name 'Floppa Boost THE FINALS {label}' -AppPathNameMatchCondition '{exe}' -IPProtocolMatchCondition Both -NetworkProfile All -DSCPAction 46 -ErrorAction Stop | Out-Null; "));
             }
             ps(&cmd)?;
+        }
+        Kind::VisualMin => {
+            if b.visual_min.is_none() {
+                b.visual_min = Some(visual_min_state().ok_or("could not read the visual effect settings")?);
+            }
+            let r = icons_only_reg();
+            b.reg.entry(reg_key(t.id, &r)).or_insert_with(|| reg::read(r.root, r.path, r.name));
+            b.save();
+            set_visual_min(&[false; 4])?;
+            reg::write(r.root, r.path, r.name, &r.on)?;
+        }
+        Kind::BlackDesktop => {
+            if b.black_desktop.is_none() {
+                b.black_desktop = Some(desktop_state().ok_or("could not read the desktop background settings")?);
+                b.save();
+            }
+            set_desktop("", "0 0 0", Some(1))?;
         }
         Kind::VisualFx => {
             if b.visual_fx.is_none() {
@@ -2713,6 +2847,20 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             let old = b.qos_nla.take().unwrap_or(Val::Missing);
             reg::write(Root::HKLM, QOS_KEY, "Do not use NLA", &old)?;
         }
+        Kind::VisualMin => {
+            let r = icons_only_reg();
+            let k = reg_key(t.id, &r);
+            let old = b.reg.get(&k).cloned().unwrap_or(r.default_off.clone());
+            reg::write(r.root, r.path, r.name, &old)?;
+            b.reg.remove(&k);
+            let old = b.visual_min.take().unwrap_or_else(|| vec![true; 4]);
+            set_visual_min(&old)?;
+        }
+        Kind::BlackDesktop => {
+            if let Some((wall, colour, kind)) = b.black_desktop.take() {
+                set_desktop(&wall, &colour, kind)?;
+            }
+        }
         Kind::VisualFx => {
             // registry values first (also the ones version 0.42 to 0.45 saved), then the live effects
             let prefix = format!("{}|", t.id);
@@ -2878,7 +3026,7 @@ fn revert_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop => revert_extra(t, b)?,
         Kind::DefenderProcess => {
             restore_list(&mut b.defender_proc_added, |_| false, |p| ps(&format!("Remove-MpPreference -ExclusionProcess '{}'", p.replace('\'', "''"))).map(|_| ()))?;
         }

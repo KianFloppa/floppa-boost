@@ -1,6 +1,6 @@
 {
-  "version": "0.49.0",
-  "sha256": "616cb2b12f81d83b056f1e91c268efe918a5a8db2e880ac827bb78388fd47ad6",
+  "version": "0.50.0",
+  "sha256": "104190c4d41c65e90bb7b87c99c0a3955e0f4689d4daf98e304fdfdf0d553c6d",
   "file": "FloppaBoost.exe",
-  "notes": "Fix possible cleanup crash on non-English Windows; one failing item can no longer freeze the app"
+  "notes": "Optional: solid black desktop, absolute-minimum visual effects"
 }
