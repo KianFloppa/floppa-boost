@@ -1,6 +1,6 @@
 {
-  "version": "0.55.0",
-  "sha256": "58530b8923d82b7590906b83034f995d06f30e8037e92b833eca5b166dc86c16",
+  "version": "0.56.0",
+  "sha256": "0a111866ee62f480a607ea1425781f0c9fee93ac9abf7f8eee1c72447f39e2ba",
   "file": "FloppaBoost.exe",
-  "notes": "Monitor refresh-rate button, launcher helpers yield to the game, Brave background off; voice-call volume switch removed"
+  "notes": "5 AMD graphics driver boosts (Chill off, V-Sync not forced, frame cap off, Enhanced Sync off, Anti-Lag on), monitor refresh-rate button, launcher helpers"
 }

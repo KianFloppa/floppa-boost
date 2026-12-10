@@ -112,6 +112,9 @@ pub enum Kind {
     DevicePowerOff,
     /// *ReceiveBuffers / *TransmitBuffers at the driver's maximum
     NicBuffersMax,
+    /// AMD graphics driver setting through AMD's ADLX interface (helper process, see adlx.rs).
+    /// `want` is the value to set; V-Sync ("vsync") also counts mode 0 (always off) as optimized.
+    Adlx { name: &'static str, want: i32 },
 }
 
 pub struct Tweak {
@@ -257,6 +260,61 @@ pub fn all() -> Vec<Tweak> {
                 RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\steamwebhelper.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
                 RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\EpicWebHelper.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
             ]),
+        },
+        Tweak {
+            id: "amd_chill_off",
+            name: "AMD driver: Radeon Chill off",
+            desc: "Radeon Chill lowers your frame rate on purpose whenever little moves on screen, to save power and heat. For maximum FPS it has to be off. Set through AMD's own driver interface, the same as clicking it in AMD Software (Gaming > Graphics); a per-game profile in AMD Software can still override it.",
+            category: Category::Gaming,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::Adlx { name: "chill", want: 0 },
+        },
+        Tweak {
+            id: "amd_vsync_app",
+            name: "AMD driver: V-Sync not forced on",
+            desc: "If \"Wait for Vertical Refresh\" in AMD Software is set to always on (or on unless the game says no), the driver caps your FPS at the monitor's refresh rate and adds input lag, no matter what you set in the game. This puts it back to AMD's default: off, unless the game asks for it.",
+            category: Category::Gaming,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::Adlx { name: "vsync", want: 1 },
+        },
+        Tweak {
+            id: "amd_frtc_off",
+            name: "AMD driver: frame-rate cap off",
+            desc: "Frame Rate Target Control is an FPS limit inside the driver. This switches it off so the game runs uncapped. Optional: leave it alone if you set that cap on purpose, for example just below your refresh rate for FreeSync.",
+            category: Category::Gaming,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::Adlx { name: "frtc", want: 0 },
+        },
+        Tweak {
+            id: "amd_esync_off",
+            name: "AMD driver: Enhanced Sync off",
+            desc: "Enhanced Sync is AMD's alternative to V-Sync. It adds work for every frame and has a history of stutter and black-screen problems; with FreeSync or with V-Sync off it brings nothing. Optional.",
+            category: Category::Gaming,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::Adlx { name: "esync", want: 0 },
+        },
+        Tweak {
+            id: "amd_antilag_on",
+            name: "AMD driver: Anti-Lag on",
+            desc: "Anti-Lag stops the CPU from preparing frames too far ahead of the graphics card, which shortens the delay between your mouse and the picture when the graphics card is the limit. It lowers input lag, not FPS (it can cost a frame or two). It works inside the driver and does not touch game files. Optional.",
+            category: Category::Gaming,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::Adlx { name: "antilag", want: 1 },
         },
         Tweak {
             id: "finals_compat_clean",
@@ -1403,6 +1461,8 @@ pub struct Backup {
     pub device_power: Vec<String>,
     /// network buffer sizes before Floppa Boost: (adapter, keyword, old value)
     pub nic_buffers: Vec<(String, String, String)>,
+    /// AMD driver settings before Floppa Boost: tweak id -> old value
+    pub adlx: std::collections::HashMap<String, i32>,
 }
 
 fn data_dir() -> PathBuf {
@@ -1500,6 +1560,7 @@ impl Backup {
             || (id == "black_desktop" && self.black_desktop.is_some())
             || (id == "device_powersave_off" && !self.device_power.is_empty())
             || (id == "nic_buffers_max" && !self.nic_buffers.is_empty())
+            || self.adlx.contains_key(id)
     }
 }
 
@@ -1856,6 +1917,43 @@ fn set_access(want: [u32; 3]) -> Result<(), String> {
 /// question several times (supported? on?), and each PowerShell start costs a few hundred ms.
 /// Cleared before and after every change, so a status check never sees stale data.
 static QUERY_CACHE: std::sync::Mutex<Option<std::collections::HashMap<String, (std::time::Instant, Result<String, String>)>>> = std::sync::Mutex::new(None);
+
+// ---------------- AMD driver settings (ADLX helper process) ----------------
+
+/// name -> (supported, value) as reported by `FloppaBoost.exe --adlx get`; empty without an AMD driver
+fn adlx_state() -> std::collections::HashMap<String, (bool, i32)> {
+    // one helper at a time: parallel status checks share the cached answer
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _g = LOCK.lock();
+    let out = cached("adlx get", || {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let o = crate::run::run(&exe.to_string_lossy(), &["--adlx", "get"], 15)?;
+        if o.ok { Ok(o.stdout) } else { Err("AMD driver interface not available".into()) }
+    })
+    .unwrap_or_default();
+    out.lines()
+        .filter_map(|l| {
+            let (name, rest) = l.trim().split_once('=')?;
+            let (sup, v) = rest.split_once(',')?;
+            Some((name.to_string(), (sup == "1", v.parse().ok()?)))
+        })
+        .collect()
+}
+
+fn adlx_set(name: &str, value: i32) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let o = crate::run::run(&exe.to_string_lossy(), &["--adlx", "set", name, &value.to_string()], 15)?;
+    if o.ok && o.stdout.trim() == "ok" {
+        Ok(())
+    } else {
+        Err(o.stdout.lines().find_map(|l| l.trim().strip_prefix("error=").map(str::to_string)).unwrap_or_else(|| "the AMD driver interface did not answer".into()))
+    }
+}
+
+/// V-Sync modes: 0 always off, 1 off unless the game asks, 2 on unless the game says no, 3 always on
+fn adlx_is_on(name: &str, value: i32, want: i32) -> bool {
+    if name == "vsync" { value <= 1 } else { value == want }
+}
 
 fn cache_clear() {
     if let Ok(mut c) = QUERY_CACHE.lock() {
@@ -2606,6 +2704,7 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::ChecksumOn => checksum_props().iter().all(|p| p.value == p.off),
         Kind::IntModOff => intmod_props().iter().all(|p| p.value == p.off),
         Kind::NicBuffersMax => nic_buffer_props().iter().all(|p| p.value == p.off),
+        Kind::Adlx { name, want } => adlx_state().get(*name).map_or(false, |(sup, v)| *sup && adlx_is_on(name, *v, *want)),
         Kind::DevicePowerOff => {
             let d = device_power_states();
             !d.is_empty() && d.iter().all(|(_, on)| !on)
@@ -2733,6 +2832,7 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
         Kind::ChecksumOn if checksum_props().is_empty() && b.checksum.is_empty() => return Status::Unsupported,
         Kind::IntModOff if intmod_props().is_empty() && b.intmod.is_empty() => return Status::Unsupported,
         Kind::NicBuffersMax if nic_buffer_props().is_empty() && b.nic_buffers.is_empty() => return Status::Unsupported,
+        Kind::Adlx { name, .. } if !adlx_state().get(*name).map_or(false, |x| x.0) && !b.adlx.contains_key(t.id) => return Status::Unsupported,
         Kind::DevicePowerOff if device_power_states().is_empty() && b.device_power.is_empty() => return Status::Unsupported,
         Kind::PowerSetting { sub, settings, .. } if settings.iter().all(|st| power_setting_ac(sub, st).is_none()) => return Status::Unsupported,
         Kind::PowerMulti(list) if list.iter().all(|(sub, st, on)| multi_target(sub, st, *on).is_none()) => return Status::Unsupported,
@@ -2841,7 +2941,7 @@ fn apply_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<()
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::Adlx { .. } => apply_extra(t, b)?,
         Kind::CompatClean => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             for (root, name, old, cleaned) in compat_entries(f) {
@@ -3038,6 +3138,14 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             for r in visual_fx_regs() {
                 reg::write(r.root, r.path, r.name, &r.on)?;
             }
+        }
+        Kind::Adlx { name, want } => {
+            let cur = adlx_state().get(*name).copied().filter(|x| x.0).ok_or("the AMD graphics driver does not offer this setting on this PC")?.1;
+            if !b.adlx.contains_key(t.id) {
+                b.adlx.insert(t.id.to_string(), cur);
+                b.save();
+            }
+            adlx_set(name, *want)?;
         }
         Kind::NicBuffersMax => {
             for p in nic_buffer_props() {
@@ -3266,6 +3374,12 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             let old = b.visual_fx.take().unwrap_or_else(|| vec![true; VFX_SPI.len() + 1]);
             set_visual_fx(&old)?;
         }
+        Kind::Adlx { name, .. } => {
+            if let Some(old) = b.adlx.get(t.id).copied() {
+                adlx_set(name, old)?;
+                b.adlx.remove(t.id);
+            }
+        }
         Kind::NicBuffersMax => {
             restore_list(&mut b.nic_buffers, |(a, _, _)| adapter_gone(a), |(a, k, v)| set_adv(a, k, v))?;
         }
@@ -3414,7 +3528,7 @@ fn revert_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::Adlx { .. } => revert_extra(t, b)?,
         Kind::DefenderProcess => {
             restore_list(&mut b.defender_proc_added, |_| false, |p| ps(&format!("Remove-MpPreference -ExclusionProcess '{}'", p.replace('\'', "''"))).map(|_| ()))?;
         }
