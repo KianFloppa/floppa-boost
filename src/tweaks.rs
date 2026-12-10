@@ -518,6 +518,17 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::ServiceOff("SysMain"),
         },
         Tweak {
+            id: "shader_cache_keep",
+            name: "Keep the DirectX shader cache during automatic cleanup",
+            desc: "Windows' automatic maintenance cleanup (the same list as Disk Cleanup) can include the DirectX shader cache. When it is deleted, THE FINALS has to compile its shaders again and stutters for the first matches. This takes only the shader cache out of the automatic cleanup; you can still delete it by hand in Settings > Storage > Temporary files, and Floppa Boost's own cleanup never touches it.",
+            category: Category::Storage,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: SHADER_CACHE_HANDLER, name: "Autorun", on: d(0), default_off: d(1), when_missing: d(1) }]),
+        },
+        Tweak {
             id: "search_indexing_off",
             name: "Search indexing off (Windows Search service)",
             desc: "Stops the service that keeps reading your files to build the search index, which can cause disk and CPU spikes in the background, for example after a game update. Start menu app search still works; searching inside files and Outlook gets slower. Switching it back on restores the original start type. Optional.",
@@ -1301,7 +1312,12 @@ impl Settings {
     }
 }
 
+const SHADER_CACHE_HANDLER: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\D3D Shader Cache";
+
 pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
+    if t.id == "shader_cache_keep" && !reg::key_exists(Root::HKLM, SHADER_CACHE_HANDLER) {
+        return Some("Windows has no DirectX shader cache cleanup handler on this PC.");
+    }
     if matches!(t.kind, Kind::DefenderExclusion | Kind::DefenderLight) && LEAVE_DEFENDER.load(std::sync::atomic::Ordering::SeqCst) {
         return Some("Skipped: you chose to leave all Windows Defender settings untouched (Boost tab).");
     }

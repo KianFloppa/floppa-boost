@@ -235,3 +235,7 @@ Checked on the user's PC (Steam, default path `C:\Program Files (x86)\Steam\stea
 - **Location services:** Windows locates the PC mainly via nearby Wi-Fi networks, so location requests trigger Wi-Fi scans; scans briefly take the radio off-channel, a known cause of periodic ping spikes on Wi-Fi. Optional, only relevant on Wi-Fi. Same value the Settings > Privacy > Location switch writes (HKLM ConsentStore\location Value Allow/Deny).
 - **Wi-Fi check:** NdisPhysicalMedium 9 = Native 802.11; hint only.
 - **AMD Instant Replay:** AMD measured about 3-4 % FPS cost for ReLive recording (Guru3D, Crimson ReLive 2016 analysis). Not added as a toggle: the user records clips, and the Adrenalin registry layout for it isn't documented.
+
+## v0.28.0 (2026-12-10)
+- **Shader cache:** Microsoft (Q&A): the DirectX Shader Cache speeds up application load time and improves responsiveness, so keep it. Windows 11 treats it as temporary system data that Settings, Disk Cleanup and Storage Sense can remove; after deletion games recompile shaders and stutter until the cache is rebuilt. Disk Cleanup handlers live under `Explorer\VolumeCaches\<name>`; the `Autorun` DWORD decides whether a handler runs in automatic (unattended) cleanup such as the SilentCleanup maintenance task. Setting it to 0 for "D3D Shader Cache" keeps manual cleanup possible.
+- **Rejected:** Microsoft Store auto-updates off (the working registry location differs between Home and Pro, stops app security fixes; network impact already covered by the 25 % background cap), Print Spooler off (no FPS effect).

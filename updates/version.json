@@ -1,6 +1,6 @@
 {
-  "version": "0.27.0",
-  "sha256": "d739d02f057d11614f39f1f0219f662fceaa0570ac6b130926fa8b3daea7c3df",
+  "version": "0.28.0",
+  "sha256": "95ff67039982884322bc9e2e0950e1313e0cb9f3c7998418635d88a5fae41a41",
   "file": "FloppaBoost.exe",
-  "notes": "Optional Location services off, Wi-Fi hint"
+  "notes": "Keep DirectX shader cache during automatic cleanup"
 }

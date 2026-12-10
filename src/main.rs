@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "optional Location services off (fewer Wi-Fi scans), and a hint when you play over Wi-Fi.";
+pub const WHATS_NEW: &str = "Windows' automatic cleanup no longer deletes the DirectX shader cache, so THE FINALS doesn't have to rebuild shaders (and stutter) after maintenance.";
 
 fn main() -> eframe::Result<()> {
     unsafe {
