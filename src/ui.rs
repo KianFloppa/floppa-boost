@@ -484,6 +484,35 @@ impl App {
                     }
                 }
             }
+            let gpu = self.slow_result.as_ref().map(|s| s.gpu.clone()).unwrap_or_default();
+            if !gpu.is_empty() {
+                let total: u32 = gpu.iter().map(|g| g.1).sum();
+                check_row(ui, Some(false), total < 10, "Apps using your graphics card in the background", "these take GPU time from THE FINALS (video in a browser, animated wallpapers, streams); close them or pause the video before playing");
+                let mut closed = None;
+                for (n, u) in &gpu {
+                    ui.horizontal(|ui| {
+                        ui.add_space(40.0);
+                        ui.label(RichText::new(format!("{n}: {u} % GPU")).monospace());
+                        if ui.small_button("Close").clicked() {
+                            closed = Some((n.clone(), checks::close_app(n)));
+                        }
+                    });
+                }
+                if let Some((n, r)) = closed {
+                    match r {
+                        Ok(()) => {
+                            self.say(format!("{n} closed"), true);
+                            if let Some(sl) = self.slow_result.as_mut() {
+                                sl.gpu.retain(|g| g.0 != n);
+                                sl.heavy.retain(|h| h.0 != n);
+                            }
+                        }
+                        Err(e) => self.say(format!("{n}: {e}"), false),
+                    }
+                }
+            } else if self.slow_result.is_some() {
+                check_row(ui, Some(true), false, "No apps using the graphics card in the background", "");
+            }
             let mem = checks::memory_load();
             ui.horizontal(|ui| {
                 if mem >= 70 {

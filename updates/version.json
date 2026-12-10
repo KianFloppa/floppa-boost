@@ -1,6 +1,6 @@
 {
-  "version": "0.17.0",
-  "sha256": "a127b3bec34b7ffdc77f27ce9c9af0e9624866bfbf2ee9d8449cf02a0f3e9bd8",
+  "version": "0.18.0",
+  "sha256": "f70e612610dbcf40b5a3a8404ade1abbd6f7854b64953a2856ccc4de3d7c0ca8",
   "file": "FloppaBoost.exe",
-  "notes": "Less CPU reserved for background tasks (MMCSS); optional Windows Search indexing off"
+  "notes": "Overview shows apps using the graphics card in the background, with Close buttons"
 }

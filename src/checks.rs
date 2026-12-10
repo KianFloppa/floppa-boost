@@ -144,6 +144,8 @@ pub struct Slow {
     pub hvci_running: Option<bool>,
     /// drive letter -> "SSD" / "HDD"
     pub media: Vec<(char, String)>,
+    /// apps using the graphics card right now: (name, % of one GPU engine, summed)
+    pub gpu: Vec<(String, u32)>,
 }
 
 pub fn slow_checks(letters: &[char]) -> Slow {
@@ -160,6 +162,7 @@ pub fn slow_checks(letters: &[char]) -> Slow {
     let mut s = Slow::default();
     s.cpu_load = cpu_load();
     s.heavy = heavy_apps();
+    s.gpu = gpu_apps();
     if let Ok(o) = out {
         for line in o.stdout.lines() {
             let line = line.trim();
@@ -417,23 +420,57 @@ pub fn cpu_load() -> Option<f64> {
 
 /// Apps using the most RAM, grouped by name (Chrome with 20 processes = one entry).
 /// Reads the system's process list only; no process is opened or touched.
-pub fn heavy_apps() -> Vec<(String, u64)> {
-    let script = "Get-Process | Group-Object ProcessName | ForEach-Object { $_.Name + '|' + [int](($_.Group | Measure-Object WorkingSet64 -Sum).Sum / 1MB) }";
-    let out = crate::run::ps(script, 20);
-    let skip = [
+const SKIP_APPS: &[&str] = &[
         "system", "idle", "registry", "memory compression", "secure system", "svchost", "csrss", "dwm", "explorer", "lsass", "services",
         "wininit", "winlogon", "smss", "fontdrvhost", "sihost", "msmpeng", "nissrv", "searchhost", "startmenuexperiencehost", "shellexperiencehost",
         "runtimebroker", "textinputhost", "ctfmon", "audiodg", "floppaboost", "powershell", "conhost", "taskhostw", "dllhost", "wudfhost", "spoolsv",
         "securityhealthservice", "smartscreen", "lockapp", "applicationframehost", "systemsettings", "mpdefendercoreservice",
-    ];
+];
+
+fn skip_app(n: &str) -> bool {
+    let low = n.to_lowercase();
+    SKIP_APPS.contains(&low.as_str()) || low.starts_with("discovery") || low.starts_with("easyanticheat") || low.starts_with("elytra")
+}
+
+/// Apps using the graphics card right now (browser video, wallpaper apps, streams).
+/// Uses the GPU Engine performance data through WMI (class names are not translated, works on German Windows).
+/// Reads system data only; no process is opened or touched.
+pub fn gpu_apps() -> Vec<(String, u32)> {
+    let script = "$c='Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine'; $null = Get-CimInstance $c -ErrorAction Stop; Start-Sleep -Milliseconds 1000; \
+        Get-CimInstance $c -ErrorAction Stop | Where-Object { $_.UtilizationPercentage -gt 0 -and $_.Name -match 'pid_(\\d+)_' } | \
+        ForEach-Object { $null = $_.Name -match 'pid_(\\d+)_'; [pscustomobject]@{ P = [int]$matches[1]; U = [int]$_.UtilizationPercentage } } | Group-Object P | \
+        ForEach-Object { $p = Get-Process -Id ([int]$_.Name) -ErrorAction SilentlyContinue; if ($p) { $p.ProcessName + '|' + ($_.Group | Measure-Object U -Sum).Sum } }";
+    let out = match crate::run::ps(script, 20) {
+        Ok(o) => o.stdout,
+        Err(_) => return vec![],
+    };
+    let mut map: std::collections::BTreeMap<String, u32> = Default::default();
+    for l in out.lines() {
+        if let Some((n, u)) = l.trim().rsplit_once('|') {
+            if skip_app(n) {
+                continue;
+            }
+            if let Ok(u) = u.trim().parse::<u32>() {
+                *map.entry(n.to_string()).or_default() += u;
+            }
+        }
+    }
+    let mut v: Vec<(String, u32)> = map.into_iter().map(|(n, u)| (n, u.min(100))).filter(|(_, u)| *u >= 3).collect();
+    v.sort_by(|a, b| b.1.cmp(&a.1));
+    v.truncate(6);
+    v
+}
+
+pub fn heavy_apps() -> Vec<(String, u64)> {
+    let script = "Get-Process | Group-Object ProcessName | ForEach-Object { $_.Name + '|' + [int](($_.Group | Measure-Object WorkingSet64 -Sum).Sum / 1MB) }";
+    let out = crate::run::ps(script, 20);
     let mut v: Vec<(String, u64)> = match out {
         Ok(o) => o
             .stdout
             .lines()
             .filter_map(|l| {
                 let (n, mb) = l.trim().rsplit_once('|')?;
-                let low = n.to_lowercase();
-                if skip.contains(&low.as_str()) || low.starts_with("discovery") || low.starts_with("easyanticheat") || low.starts_with("elytra") {
+                if skip_app(n) {
                     return None;
                 }
                 Some((n.to_string(), mb.trim().parse().ok()?))

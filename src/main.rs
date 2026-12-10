@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "less CPU reserved for background tasks (MMCSS), optional: Windows Search indexing off.";
+pub const WHATS_NEW: &str = "the Overview now shows apps that use your graphics card in the background (browser video, animated wallpapers, streams), with Close buttons.";
 
 fn main() -> eframe::Result<()> {
     unsafe {
