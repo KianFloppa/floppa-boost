@@ -738,6 +738,21 @@ pub fn game_files_compressed(game: &std::path::Path) -> (usize, usize) {
     (comp, checked)
 }
 
+/// Removes NTFS compression from every file in the game folder (compact /u), like unticking
+/// "Compress contents" in the folder's properties. Refuses while the game runs. Takes minutes.
+pub fn decompress_game(game: &std::path::Path) -> Result<(), String> {
+    if finals_running() {
+        return Err("close THE FINALS first".into());
+    }
+    let dir = game.to_string_lossy().replace('\'', "''");
+    let o = crate::run::ps(&format!("Set-Location -LiteralPath '{dir}' -ErrorAction Stop; compact.exe /u /s /a /i /q *.* | Out-Null; if ($LASTEXITCODE -gt 1) {{ 'exit ' + $LASTEXITCODE }}"), 3600)?;
+    if o.ok && o.stdout.trim().is_empty() && o.stderr.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("compact.exe could not unpack every file ({})", o.stdout.trim()))
+    }
+}
+
 pub fn heavy_apps() -> Vec<(String, u64)> {
     let script = "Get-Process | Group-Object ProcessName | ForEach-Object { $_.Name + '|' + [int](($_.Group | Measure-Object WorkingSet64 -Sum).Sum / 1MB) }";
     let out = crate::run::ps(script, 20);

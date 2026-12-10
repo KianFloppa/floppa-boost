@@ -55,6 +55,10 @@ pub struct App {
     refresh_try: Option<(Instant, u32, u32)>,
     monitor_igpu: Option<(String, String)>,
     game_compressed: (usize, usize),
+    /// game folder decompression: None = idle, Some(None) = running, Some(Some(result)) = finished
+    decompress_job: Arc<Mutex<Option<Option<Result<(), String>>>>>,
+    /// "Maximum performance" confirmation open
+    max_confirm: bool,
     /// shader cache reset: None = idle, Some(None) = running, Some(Some(result)) = finished
     shader_job: Arc<Mutex<Option<Option<Result<(u64, u64), String>>>>>,
     drivers: Vec<checks::Driver>,
@@ -81,6 +85,31 @@ pub struct App {
     batch: Arc<Mutex<Batch>>,
     settings: tweaks::Settings,
 }
+
+/// "Maximum performance": optional boosts that lower background load or latency, with what each
+/// costs. Left out on purpose: VRR (no effect for THE FINALS), Auto HDR and the look-changing ones
+/// (black desktop, plain fonts, RGB), "keep the graphics driver", and boosts that only save disk space.
+const MAX_PRESET: &[(&str, &str)] = &[
+    ("finals_priority", "THE FINALS gets the CPU before background apps"),
+    ("defender_process", "Defender doesn't scan files that THE FINALS' own processes open"),
+    ("launcher_helpers_low", "Steam / Epic web helpers wait for the game (their overlay browser can open slower)"),
+    ("intmod_off", "lowest network latency, a little more CPU work per packet"),
+    ("nic_buffers_max", "a few MB of RAM; the connection drops for a second while it is applied"),
+    ("background_apps_off", "Store apps can't refresh or notify in the background"),
+    ("sysmain_off", "programs you use often start a little slower"),
+    ("search_indexing_off", "searching files in the Start menu gets slower"),
+    ("store_autoupdate_off", "update Store apps yourself in the Microsoft Store"),
+    ("maintenance_heavy_off", "no automatic RAM test in the background"),
+    ("trace_sessions_extra_off", "Windows' network troubleshooter has less history (needs a restart)"),
+    ("device_apps_auto_off", "maker apps for new mice / headsets have to be installed by hand"),
+    ("chrome_background_off", "Chrome shows \"Managed by your organisation\""),
+    ("brave_background_off", "Brave shows \"Managed by your organisation\""),
+    ("last_access_off", "files no longer record when they were last opened (needs a restart)"),
+    ("visual_fx_performance", "plainer desktop: no shadows, no fades"),
+    ("animations_off", "windows open and close instantly, no animation"),
+    ("transparency_off", "solid taskbar and Start menu"),
+    ("slideshow_paused", "a wallpaper slideshow stops changing"),
+];
 
 #[derive(Default)]
 struct Batch {
@@ -136,6 +165,8 @@ impl App {
             refresh_try: None,
             monitor_igpu: None,
             game_compressed: (0, 0),
+            decompress_job: Arc::new(Mutex::new(None)),
+            max_confirm: false,
             shader_job: Arc::new(Mutex::new(None)),
             drivers: vec![],
             disks: vec![],
@@ -358,6 +389,21 @@ impl App {
     /// so a power plan switch earlier in the run never causes a double change.
     fn optimize_rest(&mut self, ctx: &egui::Context) {
         let ids: Vec<usize> = (0..self.tweaks.len()).filter(|&i| self.tweaks[i].recommended && self.state[i] == Status::Off).collect();
+        self.run_batch(ctx, ids);
+    }
+
+    /// optional boosts in "Maximum performance" that are still off: (index, what you give up)
+    fn max_items(&self) -> Vec<(usize, &'static str)> {
+        MAX_PRESET
+            .iter()
+            .filter_map(|(id, cost)| {
+                let i = self.tweaks.iter().position(|t| t.id == *id)?;
+                (self.state[i] == Status::Off).then_some((i, *cost))
+            })
+            .collect()
+    }
+
+    fn run_batch(&mut self, ctx: &egui::Context, ids: Vec<usize>) {
         if ids.is_empty() {
             return;
         }
@@ -470,6 +516,14 @@ impl App {
                 if ui.add_enabled(recn > 0 && !self.busy_ui(), egui::Button::new(RichText::new(format!("Optimize the rest ({recn})")).strong()).fill(Color32::from_rgb(0, 110, 50))).clicked() {
                     self.optimize_rest(&ctx);
                 }
+                let maxn = self.max_items().len();
+                if ui
+                    .add_enabled(maxn > 0 && !self.busy_ui(), egui::Button::new(format!("Maximum performance (+{maxn} optional)")))
+                    .on_hover_text("Also switches on the optional boosts that lower background load or latency. Shows what each one costs first.")
+                    .clicked()
+                {
+                    self.max_confirm = true;
+                }
                 if ui.add_enabled(!self.busy_ui(), egui::Button::new("Scan again")).clicked() {
                     self.refresh_async(&ctx);
                     self.req = tweaks::requirements();
@@ -478,6 +532,27 @@ impl App {
                     self.say("Scan finished", true);
                 }
             });
+            if self.max_confirm {
+                let items = self.max_items();
+                egui::Frame::group(ui.style()).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(RichText::new("Maximum performance: these optional boosts get switched on").strong().color(AMBER));
+                    ui.label(RichText::new("Each one trades something small for less background work or lower latency. Every one can be switched back off on the Boost tab, with your old value restored.").small().weak());
+                    for (i, cost) in &items {
+                        ui.label(format!("{}  -  {cost}", self.tweaks[*i].name));
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.add_enabled(!items.is_empty() && !self.busy_ui(), egui::Button::new(RichText::new("Switch these on").strong()).fill(Color32::from_rgb(0, 110, 50))).clicked() {
+                            let ids: Vec<usize> = items.iter().map(|(i, _)| *i).collect();
+                            self.max_confirm = false;
+                            self.run_batch(&ctx, ids);
+                        }
+                        if ui.button("Cancel").clicked() {
+                            self.max_confirm = false;
+                        }
+                    });
+                });
+            }
             ui.label(RichText::new("\"Optimize the rest\" makes a Windows restore point first (once a day), then only switches on recommended boosts that are really off. Anything already active or waiting for a restart is left alone, so you never restart for nothing.").small().weak());
 
             ui.add_space(10.0);
@@ -829,8 +904,44 @@ impl App {
             };
             check_row(ui, Some(self.finals.is_some()), false, &found, "");
             let (comp, checked) = self.game_compressed;
-            if comp > 0 {
-                check_row(ui, Some(false), false, &format!("{comp} of {checked} THE FINALS game files are compressed"), "the CPU has to unpack them while the map streams in, which causes stutters: right-click the game folder > Properties > Advanced, untick \"Compress contents to save disk space\", apply to all subfolders");
+            let job = self.decompress_job.lock().map(|j| j.clone()).unwrap_or(None);
+            match job {
+                Some(None) => {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label("Unpacking THE FINALS' game files (can take several minutes, keep the game closed)...");
+                    });
+                }
+                Some(Some(r)) => {
+                    if let Ok(mut j) = self.decompress_job.lock() {
+                        *j = None;
+                    }
+                    match r {
+                        Ok(()) => self.say("THE FINALS' files are no longer compressed.", true),
+                        Err(e) => self.say(format!("Unpacking failed: {e}"), false),
+                    }
+                    self.game_compressed = self.finals.as_ref().map(|f| checks::game_files_compressed(f)).unwrap_or((0, 0));
+                }
+                None if comp > 0 => {
+                    check_row(ui, Some(false), false, &format!("{comp} of {checked} THE FINALS game files are compressed"), "the CPU has to unpack them while the map streams in, which causes stutters");
+                    if let Some(f) = self.finals.clone() {
+                        if ui.add_enabled(!self.busy_ui(), egui::Button::new("Unpack the game files (game closed)")).clicked() {
+                            let slot = self.decompress_job.clone();
+                            if let Ok(mut j) = slot.lock() {
+                                *j = Some(None);
+                            }
+                            let c = ctx.clone();
+                            std::thread::spawn(move || {
+                                let r = checks::decompress_game(&f);
+                                if let Ok(mut j) = slot.lock() {
+                                    *j = Some(Some(r));
+                                }
+                                c.request_repaint();
+                            });
+                        }
+                    }
+                }
+                None => {}
             }
             let game_drive = self.finals.as_ref().and_then(|p| p.to_string_lossy().chars().next()).map(|c| c.to_ascii_uppercase());
             if let (Some(gd), Some(sl)) = (game_drive, &self.slow_result) {
@@ -1714,7 +1825,8 @@ impl eframe::App for App {
             }
             let fails: Vec<&(String, String)> = results.iter().filter(|r| !r.1.is_empty() && r.0 != "Restore point").collect();
             if fails.is_empty() {
-                self.say("All recommended tweaks are on. Your old settings are backed up.", true);
+                let n_ok = results.iter().filter(|r| r.1.is_empty() && r.0 != "Restore point").count();
+                self.say(format!("Done: {n_ok} boosts switched on. Your old settings are backed up."), true);
             } else {
                 self.say(format!("{} could not be applied: {}", fails[0].0, fails[0].1), false);
             }

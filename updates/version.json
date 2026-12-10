@@ -1,6 +1,6 @@
 {
-  "version": "0.59.0",
-  "sha256": "67cb5b4ac98a151f06f1845f6dad5bcd59eb5b9188819793d006fed71ed0b829",
+  "version": "0.60.0",
+  "sha256": "2af9c940f217071cde4e722fd6ad47f70fd94d9ab46dd39e3a4614e2ec921674",
   "file": "FloppaBoost.exe",
-  "notes": "Restart message fixed and explained, Memory Integrity diagnosis, recommended vs optional counts, stuck boosts fixed, Store apps and program tasks in Startup apps"
+  "notes": "Maximum performance button for optional boosts, unpack compressed game files"
 }
