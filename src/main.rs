@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "the Overview now shows apps that use your graphics card in the background (browser video, animated wallpapers, streams), with Close buttons.";
+pub const WHATS_NEW: &str = "new hardware checks: monitor plugged into the motherboard instead of the graphics card, CPU held back by power or heat limits, NVIDIA card running with fewer PCIe lanes than it supports.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

@@ -116,6 +116,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.19.0** (2026-12-10): New hardware checks (read-only, nothing is changed): main monitor driven by the CPU's built-in graphics on a desktop with a graphics card (`EnumDisplayDevicesW` primary device), CPU `% Performance Limit` below 90 % (WMI `Win32_PerfFormattedData_Counters_ProcessorInformation`), NVIDIA PCIe link width below the card's maximum (`nvidia-smi --query-gpu=pcie.link.width.current,pcie.link.width.max`).
 - **0.18.0** (2026-12-10): New PC check: apps using the graphics card in the background (WMI `Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine`, summed per app, shown from 3 %), with Close buttons. Windows parts, the game and anti-cheat are never listed.
 - **0.17.0** (2026-12-10): New boosts: Less CPU reserved for background tasks (MMCSS `SystemResponsiveness` 20 -> 10; per-task MMCSS values untouched), Search indexing off (optional; `WSearch` service, restored as Automatic (Delayed Start)).
 - **0.16.0** (2026-12-10): New option on the Boost tab: "Leave all Windows Defender settings untouched" (saved in `%APPDATA%\FloppaBoost\settings.json`; skips both Defender tweaks, also in Optimize the rest; already-applied ones stay revertible). New boosts: Receive Side Scaling on (physical adapters, `Enable-NetAdapterRss`, backup of which adapters were off), Hard disks never sleep when plugged in (optional), NTFS last-access timestamps off (optional, `fsutil behavior set disablelastaccess 1`, restart, old value backed up).

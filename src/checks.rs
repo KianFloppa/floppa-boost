@@ -146,11 +146,16 @@ pub struct Slow {
     pub media: Vec<(char, String)>,
     /// apps using the graphics card right now: (name, % of one GPU engine, summed)
     pub gpu: Vec<(String, u32)>,
+    /// CPU "% Performance Limit": below 100 = held back by power or heat limits
+    pub cpu_limit: Option<u32>,
+    /// NVIDIA GPU PCIe lanes: (gpu name, current width, max width)
+    pub pcie: Option<(String, u32, u32)>,
 }
 
 pub fn slow_checks(letters: &[char]) -> Slow {
     let mut script = String::from(
         "try { $m = @(Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop); 'ram=' + $m.Count + '|' + $m[0].SMBIOSMemoryType + '|' + $m[0].ConfiguredClockSpeed + '|' + $m[0].Speed } catch {}\n\
+         try { $c = 'Win32_PerfFormattedData_Counters_ProcessorInformation'; $null = Get-CimInstance $c -ErrorAction Stop; Start-Sleep -Milliseconds 700; 'plimit=' + (Get-CimInstance $c -ErrorAction Stop | Where-Object { $_.Name -eq '_Total' }).PercentPerformanceLimit } catch {}\n\
          try { $g = Get-CimInstance -Namespace root\\Microsoft\\Windows\\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction Stop; 'hvci=' + [int]($g.SecurityServicesRunning -contains 2) } catch {}\n",
     );
     for l in letters {
@@ -163,6 +168,7 @@ pub fn slow_checks(letters: &[char]) -> Slow {
     s.cpu_load = cpu_load();
     s.heavy = heavy_apps();
     s.gpu = gpu_apps();
+    s.pcie = nvidia_pcie();
     if let Ok(o) = out {
         for line in o.stdout.lines() {
             let line = line.trim();
@@ -172,6 +178,9 @@ pub fn slow_checks(letters: &[char]) -> Slow {
                     let gen = match p[1] { 26 => 4, 34 => 5, _ => 0 };
                     s.ram = Some((p[0], gen, p[2], p[3]));
                 }
+            } else if let Some(v) = line.strip_prefix("plimit=") {
+                // 0 = no sample yet; above 100 = turbo headroom reported by some CPUs
+                s.cpu_limit = v.trim().parse::<u32>().ok().filter(|v| *v > 0);
             } else if let Some(v) = line.strip_prefix("hvci=") {
                 s.hvci_running = Some(v == "1");
             } else if let Some(rest) = line.strip_prefix("media") {
@@ -459,6 +468,59 @@ pub fn gpu_apps() -> Vec<(String, u32)> {
     v.sort_by(|a, b| b.1.cmp(&a.1));
     v.truncate(6);
     v
+}
+
+/// NVIDIA only: PCIe lanes the graphics card runs with vs what it supports (nvidia-smi ships with the driver).
+pub fn nvidia_pcie() -> Option<(String, u32, u32)> {
+    let o = crate::run::run("nvidia-smi", &["--query-gpu=name,pcie.link.width.current,pcie.link.width.max", "--format=csv,noheader,nounits"], 10).ok()?;
+    if !o.ok {
+        return None;
+    }
+    let line = o.stdout.lines().next()?.to_string();
+    let p: Vec<&str> = line.split(',').map(|x| x.trim()).collect();
+    if p.len() != 3 {
+        return None;
+    }
+    Some((p[0].to_string(), p[1].parse().ok()?, p[2].parse().ok()?))
+}
+
+/// Desktop PC whose main monitor is driven by the processor's built-in graphics while a graphics card is installed
+/// (monitor cable in the motherboard instead of the graphics card). Returns (adapter driving the monitor, graphics card).
+pub fn monitor_on_igpu() -> Option<(String, String)> {
+    use windows_sys::Win32::Graphics::Gdi::*;
+    if on_ac_power().is_some() {
+        return None; // laptops route the picture through the built-in graphics on purpose
+    }
+    let mut primary = None;
+    unsafe {
+        for i in 0..16 {
+            let mut d: DISPLAY_DEVICEW = std::mem::zeroed();
+            d.cb = std::mem::size_of::<DISPLAY_DEVICEW>() as u32;
+            if EnumDisplayDevicesW(std::ptr::null(), i, &mut d, 0) == 0 {
+                break;
+            }
+            if d.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE != 0 {
+                let n = d.DeviceString.iter().position(|c| *c == 0).unwrap_or(d.DeviceString.len());
+                primary = Some(String::from_utf16_lossy(&d.DeviceString[..n]));
+            }
+        }
+    }
+    let primary = primary?;
+    if !is_integrated(&primary) {
+        return None;
+    }
+    let card = gpu_drivers().into_iter().map(|d| d.gpu).find(|g| is_discrete(g))?;
+    Some((primary, card))
+}
+
+fn is_integrated(n: &str) -> bool {
+    let l = n.to_lowercase();
+    l.contains("uhd graphics") || l.contains("hd graphics") || l.contains("iris") || l == "intel(r) arc(tm) graphics" || (l.contains("radeon") && l.contains("graphics") && !l.contains(" rx") && !l.contains("pro "))
+}
+
+fn is_discrete(n: &str) -> bool {
+    let l = n.to_lowercase();
+    l.contains("geforce") || l.contains("nvidia rtx") || l.contains("radeon rx") || l.contains("arc(tm) a") || l.contains("arc(tm) b")
 }
 
 pub fn heavy_apps() -> Vec<(String, u64)> {

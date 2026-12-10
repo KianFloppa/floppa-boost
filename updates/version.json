@@ -1,6 +1,6 @@
 {
-  "version": "0.18.0",
-  "sha256": "f70e612610dbcf40b5a3a8404ade1abbd6f7854b64953a2856ccc4de3d7c0ca8",
+  "version": "0.19.0",
+  "sha256": "bebeba8a1bc9454135e6a0a0467a165a32a2b18524f2a8d7d028be07d8165757",
   "file": "FloppaBoost.exe",
-  "notes": "Overview shows apps using the graphics card in the background, with Close buttons"
+  "notes": "Hardware checks: monitor on motherboard graphics, CPU power/heat limit, NVIDIA PCIe lanes"
 }

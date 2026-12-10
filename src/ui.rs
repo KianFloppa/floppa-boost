@@ -40,6 +40,7 @@ pub struct App {
     slow_result: Option<checks::Slow>,
     slow_busy: bool,
     refresh_rate: Option<checks::Refresh>,
+    monitor_igpu: Option<(String, String)>,
     drivers: Vec<checks::Driver>,
     disks: Vec<checks::Disk>,
     pagefile_on: bool,
@@ -109,6 +110,7 @@ impl App {
             slow_result: None,
             slow_busy: false,
             refresh_rate: None,
+            monitor_igpu: None,
             drivers: vec![],
             disks: vec![],
             pagefile_on: true,
@@ -175,6 +177,7 @@ impl App {
     /// fast checks now, slow ones (PowerShell) in the background
     fn system_checks(&mut self, ctx: &egui::Context) {
         self.refresh_rate = checks::refresh_rate();
+        self.monitor_igpu = checks::monitor_on_igpu();
         self.drivers = checks::gpu_drivers();
         self.pagefile_on = checks::pagefile_on();
         let mut letters = vec!['C'];
@@ -414,6 +417,9 @@ impl App {
                     check_row(ui, Some(false), false, "THE FINALS is on a hard disk (HDD)", "Unreal Engine 5 streams the map while you play: move the game to an SSD for fewer stutters");
                 }
             }
+            if let Some((igpu, card)) = &self.monitor_igpu {
+                check_row(ui, Some(false), false, &format!("Your main monitor runs on the processor's graphics ({igpu}), not on your {card}"), "the monitor cable is probably plugged into the motherboard: plug it into the graphics card's ports instead, or the game renders through the slow route and loses a lot of FPS");
+            }
             match &self.refresh_rate {
                 Some(r) if r.current + 1 >= r.max => check_row(ui, Some(true), false, &format!("Main monitor runs at its highest refresh rate: {} Hz ({}x{})", r.current, r.width, r.height), ""),
                 Some(r) => {
@@ -481,6 +487,20 @@ impl App {
                             }
                         }
                         Err(e) => self.say(format!("{n}: {e}"), false),
+                    }
+                }
+            }
+            if let Some(sl) = &self.slow_result {
+                match sl.cpu_limit {
+                    Some(l) if l < 90 => check_row(ui, Some(false), l >= 75, &format!("CPU is held back to {l} % of its normal speed"), "Windows reports a power or heat limit: plug in the charger (laptop), check that the CPU cooler and fans work and are not full of dust, and use the Power boosts"),
+                    Some(_) => check_row(ui, Some(true), false, "CPU runs without power or heat limits", ""),
+                    None => {}
+                }
+                if let Some((name, cur, max)) = &sl.pcie {
+                    if cur < max {
+                        check_row(ui, Some(false), false, &format!("{name} runs with {cur} PCIe lanes, it supports {max}"), "the card usually sits in a lower slot or not fully seated: put it in the top long slot (PC off and unplugged) for full bandwidth");
+                    } else {
+                        check_row(ui, Some(true), false, &format!("{name} uses all {max} PCIe lanes"), "");
                     }
                 }
             }

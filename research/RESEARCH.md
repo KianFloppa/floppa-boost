@@ -196,3 +196,8 @@ Checked on the user's PC (Steam, default path `C:\Program Files (x86)\Steam\stea
 
 ## v0.18.0 (2026-12-10)
 - **Background GPU usage:** Task Manager's per-process GPU column comes from the "GPU Engine" performance counters (instances named pid_<id>_luid_..._engtype_<type>). Counter paths are translated on German Windows, so Floppa Boost reads the same data through the WMI class `Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine` (class names are not translated), sampled twice 1 s apart. Read-only; Close uses the existing graceful `taskkill /IM` without /F.
+
+## v0.19.0 (2026-12-10)
+- **Monitor on the motherboard:** on a desktop with a graphics card, a monitor cable in the motherboard's video port makes the built-in graphics drive the screen; frames then take the slow route or the game runs on the weak GPU. Detected via the primary display device (DISPLAY_DEVICE_PRIMARY_DEVICE) being an integrated adapter (Intel UHD/HD/Iris/Arc Graphics, AMD Radeon Graphics without RX) while a GeForce / Radeon RX / Arc A-B card is installed. Laptops are skipped (hybrid graphics route through the iGPU by design).
+- **CPU performance limit:** the "% Performance Limit" counter of Processor Information reports how far firmware power/thermal limits hold the CPU below its rated speed. Read via WMI (class names are not translated on German Windows), warning below 90 %. Advice only: cooling, charger, power boosts. Never BIOS changes.
+- **PCIe lanes (NVIDIA):** nvidia-smi query fields pcie.link.width.current / pcie.link.width.max. Width (not generation) is used, because the link generation drops at idle to save power. Advice: top x16 slot, card fully seated.
