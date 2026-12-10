@@ -242,7 +242,7 @@ impl App {
             }
             Origin::ByBoost => {
                 let id = self.tweaks[i].id;
-                if (id == "telemetry_level" || id == "diagtrack_off") && tweaks::insider_pc() {
+                if (id == "telemetry_level" || id == "diagtrack_off" || id == "telemetry_traces_off") && tweaks::insider_pc() {
                     "Optimized by Floppa Boost. This PC gets Windows Insider builds, which Microsoft only delivers with optional diagnostic data on: switch this off if you want new Insider builds".into()
                 } else {
                     "Optimized by Floppa Boost (your old value is backed up)".into()

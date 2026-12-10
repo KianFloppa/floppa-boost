@@ -110,6 +110,8 @@ pub enum Kind {
     BlackDesktop,
     /// "Allow the computer to turn off this device to save power" off for every device except network adapters
     DevicePowerOff,
+    /// *ReceiveBuffers / *TransmitBuffers at the driver's maximum
+    NicBuffersMax,
 }
 
 pub struct Tweak {
@@ -637,6 +639,17 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::RssOn,
         },
         Tweak {
+            id: "nic_buffers_max",
+            name: "Network receive / transmit buffers at maximum",
+            desc: "Network drivers often ship with small packet buffers to save memory. Microsoft's network tuning guide: a low receive buffer value results in dropped packets and decreased performance, increase it to the maximum; Intel says the same for its adapters. This sets both buffers to the largest value your driver allows, so a burst of packets (a download next to the game, a moment where the PC is busy) isn't dropped. Costs a few MB of RAM. Your connection drops for a second while it is applied. Optional.",
+            category: Category::Network,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::NicBuffersMax,
+        },
+        Tweak {
             id: "intmod_off",
             name: "Network interrupt moderation off (lowest network latency)",
             desc: "Interrupt moderation makes the network chip collect several packets before telling the CPU, which saves CPU time on busy servers but adds a small delay to every packet. A gaming PC receives only a few hundred game packets per second, so turning it off costs almost no CPU and delivers each packet to the game right away. Microsoft describes it as a trade-off between CPU savings and latency. Optional. Your connection drops for a second while it is applied.",
@@ -794,6 +807,17 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::ServiceOff("SysMain"),
         },
         Tweak {
+            id: "indexer_respects_gaming",
+            name: "Search indexing pauses while you game",
+            desc: "Windows Search has a built-in brake: with \"Respect power settings when indexing\" on, the indexer backs off in Game Mode and whenever CPU use is above 80 % or disk use above 70 %. It is Windows' default, but tweak tools and scripts switch it off, and Windows 11 24H2 removed the switch from Settings. This makes sure it is on. The gentler alternative to \"Search indexing off\": search keeps working. Takes effect after a restart.",
+            category: Category::Storage,
+            impact: Impact::Low,
+            restart: true,
+            recommended: true,
+            detect: None,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows Search\Gather\Windows\SystemIndex", name: "RespectPowerModes", on: d(1), default_off: d(1), when_missing: d(1) }]),
+        },
+        Tweak {
             id: "search_indexing_off",
             name: "Search indexing off (Windows Search service)",
             desc: "Stops the service that keeps reading your files to build the search index, which can cause disk and CPU spikes in the background, for example after a game update. Start menu app search still works; searching inside files and Outlook gets slower. Switching it back on restores the original start type. Optional.",
@@ -896,6 +920,20 @@ pub fn all() -> Vec<Tweak> {
             recommended: true,
             detect: None,
             kind: Kind::ServiceOff("DiagTrack"),
+        },
+        Tweak {
+            id: "telemetry_traces_off",
+            name: "Telemetry trace sessions off",
+            desc: "Windows starts two background event-trace sessions at every boot that record system activity for telemetry (\"Diagtrack-Listener\" and \"SQMLogger\"). Every recorded event costs a little CPU and memory, all the time. This stops them from starting. The diagnostic sessions Task Manager and troubleshooting rely on are left alone. Needs a restart.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: true,
+            recommended: true,
+            detect: None,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\WMI\Autologger\Diagtrack-Listener", name: "Start", on: d(0), default_off: d(1), when_missing: d(0) },
+                RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\WMI\Autologger\SQMLogger", name: "Start", on: d(0), default_off: d(1), when_missing: d(0) },
+            ]),
         },
         Tweak {
             id: "telemetry_tasks_off",
@@ -1185,6 +1223,8 @@ pub struct Backup {
     pub black_desktop: Option<(String, String, Option<u32>)>,
     /// devices (WMI instance names) where Floppa Boost switched device power saving off
     pub device_power: Vec<String>,
+    /// network buffer sizes before Floppa Boost: (adapter, keyword, old value)
+    pub nic_buffers: Vec<(String, String, String)>,
 }
 
 fn data_dir() -> PathBuf {
@@ -1257,6 +1297,7 @@ impl Backup {
             || (id == "visual_min" && self.visual_min.is_some())
             || (id == "black_desktop" && self.black_desktop.is_some())
             || (id == "device_powersave_off" && !self.device_power.is_empty())
+            || (id == "nic_buffers_max" && !self.nic_buffers.is_empty())
     }
 }
 
@@ -1964,7 +2005,7 @@ pub fn insider_pc() -> bool {
 }
 
 pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
-    if (t.id == "telemetry_level" || t.id == "diagtrack_off") && insider_pc() {
+    if (t.id == "telemetry_level" || t.id == "diagtrack_off" || t.id == "telemetry_traces_off") && insider_pc() {
         return Some("Skipped: this PC gets Windows Insider preview builds, and Microsoft only delivers those while optional diagnostic data is on. If you switched this on earlier and new Insider builds stopped arriving, switch it back off.");
     }
     if matches!(t.kind, Kind::DefenderExclusion | Kind::DefenderLight | Kind::DefenderProcess) && LEAVE_DEFENDER.load(std::sync::atomic::Ordering::SeqCst) {
@@ -2044,6 +2085,20 @@ fn device_power_states() -> Vec<(String, bool)> {
         .filter_map(|l| {
             let (n, v) = l.trim().rsplit_once('|')?;
             Some((n.to_string(), v.trim().eq_ignore_ascii_case("true")))
+        })
+        .collect()
+}
+
+/// Standardized *ReceiveBuffers / *TransmitBuffers keywords; target = the largest value the driver allows
+/// (numeric maximum, or the largest entry when the driver offers a fixed list).
+fn nic_buffer_props() -> Vec<EeeProp> {
+    let script = "Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | ForEach-Object { $a = $_.Name; Get-NetAdapterAdvancedProperty -Name $a -AllProperties -ErrorAction SilentlyContinue | Where-Object { $_.RegistryKeyword -eq '*ReceiveBuffers' -or $_.RegistryKeyword -eq '*TransmitBuffers' } | ForEach-Object { $t = $null; if ($_.NumericParameterMaxValue -match '^[0-9]+$') { $t = [int64]$_.NumericParameterMaxValue } else { $vals = @($_.ValidRegistryValues | Where-Object { $_ -match '^[0-9]+$' } | ForEach-Object { [int64]$_ }); if ($vals.Count) { $t = ($vals | Measure-Object -Maximum).Maximum } }; if ($t) { $a + '|' + $_.RegistryKeyword + '|' + ($_.RegistryValue -join ',') + '|' + $t } } }";
+    psq(script)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| {
+            let p: Vec<&str> = l.trim().split('|').collect();
+            (p.len() == 4).then(|| EeeProp { adapter: p[0].into(), keyword: p[1].into(), value: p[2].into(), off: p[3].into() })
         })
         .collect()
 }
@@ -2330,6 +2385,7 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::WifiRoamLow => roam_props().iter().all(|p| p.value == p.off),
         Kind::ChecksumOn => checksum_props().iter().all(|p| p.value == p.off),
         Kind::IntModOff => intmod_props().iter().all(|p| p.value == p.off),
+        Kind::NicBuffersMax => nic_buffer_props().iter().all(|p| p.value == p.off),
         Kind::DevicePowerOff => {
             let d = device_power_states();
             !d.is_empty() && d.iter().all(|(_, on)| !on)
@@ -2456,6 +2512,7 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
         Kind::WifiRoamLow if roam_props().is_empty() && b.wifi_roam.is_empty() => return Status::Unsupported,
         Kind::ChecksumOn if checksum_props().is_empty() && b.checksum.is_empty() => return Status::Unsupported,
         Kind::IntModOff if intmod_props().is_empty() && b.intmod.is_empty() => return Status::Unsupported,
+        Kind::NicBuffersMax if nic_buffer_props().is_empty() && b.nic_buffers.is_empty() => return Status::Unsupported,
         Kind::DevicePowerOff if device_power_states().is_empty() && b.device_power.is_empty() => return Status::Unsupported,
         Kind::PowerSetting { sub, settings, .. } if settings.iter().all(|st| power_setting_ac(sub, st).is_none()) => return Status::Unsupported,
         Kind::PowerMulti(list) if list.iter().all(|(sub, st, on)| multi_target(sub, st, *on).is_none()) => return Status::Unsupported,
@@ -2564,7 +2621,7 @@ fn apply_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<()
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax => apply_extra(t, b)?,
         Kind::CompatClean => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             for (root, name, old, cleaned) in compat_entries(f) {
@@ -2760,6 +2817,18 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             set_visual_fx(&[false; VFX_SPI.len() + 1])?;
             for r in visual_fx_regs() {
                 reg::write(r.root, r.path, r.name, &r.on)?;
+            }
+        }
+        Kind::NicBuffersMax => {
+            for p in nic_buffer_props() {
+                if p.value == p.off {
+                    continue;
+                }
+                if !b.nic_buffers.iter().any(|(a, k, _)| *a == p.adapter && *k == p.keyword) {
+                    b.nic_buffers.push((p.adapter.clone(), p.keyword.clone(), p.value.clone()));
+                    b.save();
+                }
+                set_adv(&p.adapter, &p.keyword, &p.off)?;
             }
         }
         Kind::IntModOff => {
@@ -2977,6 +3046,9 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             let old = b.visual_fx.take().unwrap_or_else(|| vec![true; VFX_SPI.len() + 1]);
             set_visual_fx(&old)?;
         }
+        Kind::NicBuffersMax => {
+            restore_list(&mut b.nic_buffers, |(a, _, _)| adapter_gone(a), |(a, k, v)| set_adv(a, k, v))?;
+        }
         Kind::IntModOff => {
             restore_list(&mut b.intmod, |(a, _, _)| adapter_gone(a), |(a, k, v)| set_adv(a, k, v))?;
         }
@@ -3070,6 +3142,7 @@ pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(),
         b.intmod = partial.intmod;
         b.checksum = partial.checksum;
         b.wifi_roam = partial.wifi_roam;
+        b.nic_buffers = partial.nic_buffers;
         b.rss = partial.rss;
         b.tasks = partial.tasks;
         b.defender_added = partial.defender_added;
@@ -3121,7 +3194,7 @@ fn revert_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax => revert_extra(t, b)?,
         Kind::DefenderProcess => {
             restore_list(&mut b.defender_proc_added, |_| false, |p| ps(&format!("Remove-MpPreference -ExclusionProcess '{}'", p.replace('\'', "''"))).map(|_| ()))?;
         }

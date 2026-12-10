@@ -1,6 +1,6 @@
 {
-  "version": "0.51.0",
-  "sha256": "c8ddac3ec3d49d82b3b9fdc3f2bec5daf125d7efd3afa8e655d18eebeba392ff",
+  "version": "0.52.0",
+  "sha256": "ff374ca07b9e7e6e251dc01b31f54c350a3ffc54b05e6ed3ab1e55f67df2397d",
   "file": "FloppaBoost.exe",
-  "notes": "Device power saving off, Fast Startup off; optional Store auto-update off and 8.3 names off"
+  "notes": "Search indexing pauses while gaming, telemetry trace sessions off, optional network buffers at maximum"
 }

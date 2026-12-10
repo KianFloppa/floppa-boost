@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: device power saving off for USB hubs, mouse, keyboard and controllers; Fast Startup off; optional: Store apps don't update by themselves, no 8.3 short file names.";
+pub const WHATS_NEW: &str = "new: search indexing pauses while you game, telemetry trace sessions off, optional: network buffers at maximum.";
 
 fn main() -> eframe::Result<()> {
     unsafe {
