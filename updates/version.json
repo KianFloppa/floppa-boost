@@ -1,6 +1,6 @@
 {
-  "version": "0.24.0",
-  "sha256": "03ca2599f9f138da6238b0e69023877089fe3bf29624bb62fb269185b77f8eb2",
+  "version": "0.25.0",
+  "sha256": "54c67cc68f51fbeead89dd92c45501e188d68637f51cd970739059eb46923003",
   "file": "FloppaBoost.exe",
-  "notes": "Optional SysMain off, AMD chipset driver version check"
+  "notes": "Background update downloads capped at 25 %"
 }

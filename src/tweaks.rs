@@ -427,6 +427,17 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::PowerSetting { sub: "19cbb8fa-5279-450e-9fac-8a3d5fedd0c1", settings: &["12bbebe6-58d6-4636-95bb-3217ef867c1a"], on: 0, default_off: 0 },
         },
         Tweak {
+            id: "update_bandwidth_limit",
+            name: "Limit background update downloads to 25 % of your internet",
+            desc: "Windows Update and Store app updates downloading in the background can fill your connection and cause ping spikes and lag mid-match. This caps automatic background downloads at 25 % of your available download speed (Microsoft's Delivery Optimization policy). Updates still install, just a bit slower. Downloads you start yourself are not limited. Windows Settings may show \"some settings are managed by your organization\" for this; that's normal for this policy.",
+            category: Category::Network,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: true,
+            detect: Some(update_bw_ok),
+            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", name: "DOPercentageMaxBackgroundBandwidth", on: d(25), default_off: Val::Missing, when_missing: d(0) }]),
+        },
+        Tweak {
             id: "delivery_opt_off",
             name: "No Windows Update uploads to other PCs",
             desc: "If set to \"devices on the internet\", Windows uploads updates to other people's PCs, which uses your upload bandwidth and can raise your ping. The Windows default (local network only) is already fine. This turns peer uploads off completely. Updates still download normally.",
@@ -1394,6 +1405,11 @@ fn defender_scan() -> Option<(bool, u32)> {
 }
 
 /// foreground boost present (low 2 bits != 0) = "Programs"; 0x18 style values = "Background services"
+/// background update bandwidth already capped (0 / missing = Windows adjusts dynamically, no cap)
+fn update_bw_ok() -> bool {
+    matches!(reg::read(Root::HKLM, r"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DOPercentageMaxBackgroundBandwidth"), Val::Dword(v) if (1..=50).contains(&v))
+}
+
 /// SystemResponsiveness: Windows treats 0 as 10, values are rounded up to multiples of 10
 fn responsiveness_ok() -> bool {
     matches!(reg::read(Root::HKLM, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", "SystemResponsiveness"), Val::Dword(v) if v <= 10)

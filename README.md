@@ -116,6 +116,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.25.0** (2026-12-10): New: limit background update downloads to 25 % (`HKLM\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization\DOPercentageMaxBackgroundBandwidth` = 25; default 0 = dynamic). Revert removes the policy value.
 - **0.24.0** (2026-12-10): New: SysMain (Superfetch) off (optional, `SysMain` service, original start type restored). New check on AMD CPUs: installed "AMD Chipset Software" version (Uninstall registry), warning below 7.01.08.129 (adds the AMD Application Compatibility Database driver).
 - **0.23.0** (2026-12-10): New: remove old compatibility flags from THE FINALS' exes (`AppCompatFlags\Layers` in HKCU and HKLM: DISABLEDXMAXIMIZEDWINDOWEDMODE, WIN*/VISTA*/NT4 compatibility modes, 256COLOR/16BITCOLOR/640X480, DISABLETHEMES). RUNASADMIN, HIGHDPIAWARE and other flags are kept; old values are backed up and restored on revert.
 - **0.22.0** (2026-12-10): New checks: THE FINALS game files NTFS-compressed (FILE_ATTRIBUTE_COMPRESSED on the exe and up to 40 .pak/.ucas/.utoc files), game on an external USB drive (`Get-PhysicalDisk` BusType).

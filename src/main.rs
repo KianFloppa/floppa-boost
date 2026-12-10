@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "optional SysMain (Superfetch) off, and a new check for the AMD chipset driver version on Ryzen PCs.";
+pub const WHATS_NEW: &str = "background Windows Update and Store downloads are capped at 25 % of your internet, so they can't cause ping spikes mid-match.";
 
 fn main() -> eframe::Result<()> {
     unsafe {
