@@ -50,6 +50,7 @@ pub struct App {
     clean_scanning: bool,
     clean_job: Arc<Mutex<CleanJob>>,
     clean_confirm: bool,
+    upd: Arc<Mutex<crate::update::State>>,
 }
 
 #[derive(Default)]
@@ -98,7 +99,9 @@ impl App {
             clean_scanning: false,
             clean_job: Arc::new(Mutex::new(CleanJob::default())),
             clean_confirm: false,
+            upd: Arc::new(Mutex::new(crate::update::State::Checking)),
         };
+        app.start_update(&cc.egui_ctx);
         app.refresh();
         let on: Vec<bool> = app.state.iter().map(|s| matches!(s, Status::On | Status::Pending)).collect();
         app.first = FirstScan::load_or_record(&app.tweaks, &on);
@@ -426,6 +429,31 @@ impl App {
                 }
             }
         });
+        {
+            use crate::update::State;
+            let st = self.upd.lock().unwrap().clone();
+            ui.horizontal(|ui| match st {
+                State::Downloading(v) => {
+                    ui.add(egui::Spinner::new());
+                    ui.colored_label(BLUE, format!("Updating to v{v}..."));
+                }
+                State::Ready(v) => {
+                    ui.colored_label(ACCENT, format!("v{v} installed, restarting..."));
+                }
+                State::Failed(e) => {
+                    ui.label(RichText::new(format!("Update check: {e}")).small().weak());
+                    if ui.small_button("Try again").clicked() {
+                        self.start_update(ui.ctx());
+                    }
+                }
+                State::UpToDate => {
+                    ui.label(RichText::new("Up to date").small().weak());
+                }
+                State::Checking => {
+                    ui.label(RichText::new("Checking for updates...").small().weak());
+                }
+            });
+        }
         if !self.admin {
             ui.colored_label(RED, "Not running as administrator: system-wide tweaks will fail. Right-click FloppaBoost.exe > Run as administrator.");
         }
@@ -609,6 +637,35 @@ impl App {
             ui.label(RichText::new("Good to know").strong().size(16.0).color(ACCENT));
             ui.label("Floppa Boost only changes Windows settings. It does not need to stay open while you play, so close it before starting the game.");
             ui.label("Embark's rules list \"custom overlays\" and overclocking software among third-party tools that can be flagged. Close those before playing THE FINALS.");
+        });
+    }
+
+    /// check, and if there is a newer version: download, verify, swap, restart. Fully automatic.
+    fn start_update(&mut self, ctx: &egui::Context) {
+        use crate::update::{self, State};
+        let st = self.upd.clone();
+        *st.lock().unwrap() = State::Checking;
+        let c = ctx.clone();
+        std::thread::spawn(move || {
+            let set = |s: State| {
+                *st.lock().unwrap() = s;
+                c.request_repaint();
+            };
+            match update::check() {
+                Ok(None) => set(State::UpToDate),
+                Ok(Some(info)) => {
+                    set(State::Downloading(info.version.clone()));
+                    match update::download_and_swap(&info) {
+                        Ok(()) => {
+                            set(State::Ready(info.version.clone()));
+                            std::thread::sleep(Duration::from_millis(1500));
+                            update::restart();
+                        }
+                        Err(e) => set(State::Failed(e)),
+                    }
+                }
+                Err(e) => set(State::Failed(format!("could not reach the update server ({e})"))),
+            }
         });
     }
 

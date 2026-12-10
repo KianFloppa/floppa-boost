@@ -2,6 +2,12 @@
 
 Safe, reversible Windows 11 gaming tweaks in one small Rust app (`FloppaBoost.exe`), tuned for **THE FINALS**. It works like WinToys, but only keeps the tweaks that matter for FPS and latency.
 
+## Download and updates
+
+**https://floppaboost.pages.dev** (Cloudflare Pages, served from this repo's `updates/` folder; the source code stays private).
+
+On every start the app checks `version.json` there. If a newer version exists, it downloads it, verifies its SHA-256, swaps the exe and restarts itself. A download that doesn't match the hash is never installed, and the previous version is deleted on the next start. To publish a release: bump `version` in `Cargo.toml`, run `./release.sh "what changed"`, then commit and push. Cloudflare deploys `updates/` automatically.
+
 ## Safety rules
 
 - **Every switch shows the real current state** and can be turned off again.
@@ -84,6 +90,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.7.0** (2026-12-10): Self-update from floppaboost.pages.dev (hash-checked, automatic restart). Download page. `release.sh` added.
 - **0.6.0** (2026-12-10): New **Clean up** tab (temp files, old Windows Update files through DISM, Delivery Optimization cache, error reports, old logs, thumbnail cache, optional crash dumps; sizes measured first, confirm before deleting). New optional Storage tweaks: Hibernation off (removes hiberfil.sys) and Storage Sense on.
 - **0.5.1** (2026-12-10): Removed the in-game settings guide from THE FINALS tab.
 - **0.5.0** (2026-12-10): New tweaks: Sticky/Filter/Toggle Keys pop-up off (applied live, your other accessibility settings stay), USB selective suspend off and PCI Express power saving off (plugged-in setting of the active power plan, old values backed up). All states are re-checked after a power plan change. Floppa Boost ships on its own (no other apps in the download).

@@ -1,0 +1,5 @@
+/version.json
+  Cache-Control: no-cache, no-store, must-revalidate
+/FloppaBoost.exe
+  Cache-Control: no-cache
+  Content-Type: application/vnd.microsoft.portable-executable
