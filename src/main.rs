@@ -14,7 +14,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: Bluetooth Swift Pair listening off, app inventory scanning off, Program Compatibility Assistant off, Microsoft Office telemetry tasks off.";
+pub const WHATS_NEW: &str = "new: Windows stops collecting extra diagnostic logs and full memory dumps in the background. More updaters (Windows Update scanners, Office, Adobe, Dropbox, Opera, Firefox) and launchers (EA app, Battle.net, Ubisoft Connect, GOG Galaxy) wait for the game.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

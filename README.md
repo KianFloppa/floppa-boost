@@ -120,7 +120,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
-- **Next release** (prepared 2026-12-10, waiting for approval): extra diagnostic logs and memory dumps not collected (new); more updaters and game launchers get below-normal priority. Details in research/RESEARCH.md.
+- **0.63.0** (2026-12-11): extra diagnostic logs and memory dumps not collected (new); more updaters and game launchers get below-normal priority. Details in research/RESEARCH.md.
 - **0.62.0** (2026-12-10): Bluetooth Swift Pair listening off, app inventory scanning off, Program Compatibility Assistant off, Microsoft Office telemetry tasks off (all recommended). Details in research/RESEARCH.md.
 - **Website** (2026-12-10): floppaboost.pages.dev redesigned: download, a live preview of the app's switches, an obvious "expect a virus warning and an admin prompt" section with the exact clicks and the file's SHA-256 (read from version.json), what it changes, what it never touches, Patreon (patreon.com/kianfloppa), not-affiliated note. Fonts Chakra Petch and Atkinson Hyperlegible are self-hosted in `updates/fonts` (SIL OFL, licence files included), no third-party requests. `release.sh` keeps the version and the boost count on the page up to date.
 - **0.61.0** (2026-12-10): **Removed** the "Maximum performance" button from 0.60.0 at the user's request (no presets). Boosts that it switched on stay on and can be switched off one by one on the Boost tab.
