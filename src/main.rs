@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new option to leave all Windows Defender settings untouched, Receive Side Scaling on, optional: hard disks never sleep and NTFS last-access timestamps off.";
+pub const WHATS_NEW: &str = "less CPU reserved for background tasks (MMCSS), optional: Windows Search indexing off.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

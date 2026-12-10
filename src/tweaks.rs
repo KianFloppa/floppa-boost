@@ -271,6 +271,17 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::PowerSetting { sub: "54533251-82be-4824-96c1-47b60b740d00", settings: &["0cc5b647-c1df-4637-891a-dec35c318583"], on: 100, default_off: 10 },
         },
         Tweak {
+            id: "system_responsiveness",
+            name: "Less CPU reserved for background tasks (MMCSS)",
+            desc: "Windows' multimedia scheduler keeps 20 % of CPU time free for low-priority tasks whenever a multimedia or game thread asks for priority. This lowers it to 10 %, the lowest value Windows accepts (0 is treated as 10 anyway). Only the system-wide value is changed; the per-task audio settings stay at their defaults so music and MIDI apps keep working. Restart recommended.",
+            category: Category::Gaming,
+            impact: Impact::Low,
+            restart: true,
+            recommended: true,
+            detect: Some(responsiveness_ok),
+            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", name: "SystemResponsiveness", on: d(10), default_off: d(20), when_missing: d(20) }]),
+        },
+        Tweak {
             id: "power_throttling_off",
             name: "Power throttling off",
             desc: "Stops Windows from slowing down background apps on efficiency cores (Discord, voice chat, recording). Mostly matters on laptops and Intel 12th gen or newer. Restart recommended.",
@@ -457,6 +468,17 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::Reg(vec![
                 RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy", name: "LetAppsRunInBackground", on: d(2), default_off: Val::Missing, when_missing: Val::Missing },
             ]),
+        },
+        Tweak {
+            id: "search_indexing_off",
+            name: "Search indexing off (Windows Search service)",
+            desc: "Stops the service that keeps reading your files to build the search index, which can cause disk and CPU spikes in the background, for example after a game update. Start menu app search still works; searching inside files and Outlook gets slower. Switching it back on restores the original start type. Optional.",
+            category: Category::Storage,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::ServiceOff("WSearch"),
         },
         Tweak {
             id: "hdd_never_sleep",
@@ -1288,6 +1310,11 @@ fn defender_scan() -> Option<(bool, u32)> {
 }
 
 /// foreground boost present (low 2 bits != 0) = "Programs"; 0x18 style values = "Background services"
+/// SystemResponsiveness: Windows treats 0 as 10, values are rounded up to multiples of 10
+fn responsiveness_ok() -> bool {
+    matches!(reg::read(Root::HKLM, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", "SystemResponsiveness"), Val::Dword(v) if v <= 10)
+}
+
 fn scheduling_programs() -> bool {
     match reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation") {
         Val::Dword(v) => v & 0x3 != 0,
@@ -1809,6 +1836,7 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             // Windows default for DiagTrack: automatic
             let old = b.services.remove(*name).unwrap_or(2);
             let mode = match old {
+                2 if *name == "WSearch" => "delayed-auto",
                 2 => "auto",
                 3 => "demand",
                 4 => "disabled",
