@@ -1363,13 +1363,56 @@ fn find_guid(text: &str) -> Option<String> {
 /// /qh (query hidden) instead of /query: Windows hides some settings (e.g. USB selective suspend)
 /// and /query can't read them.
 fn power_setting_ac(sub: &str, setting: &str) -> Option<u32> {
-    let out = powercfg(&["/qh", "SCHEME_CURRENT", sub, setting]).ok()?;
+    // fast path: ask Windows directly (no powercfg process)
+    if let Some(v) = power_read_ac_api(sub, setting) {
+        return Some(v);
+    }
+    // setting missing on this PC, or the API said no: let powercfg decide (cached)
+    let out = cached(&format!("powercfg|{sub}|{setting}"), || powercfg(&["/qh", "SCHEME_CURRENT", sub, setting])).ok()?;
     let hex: Vec<u32> = out
         .split_whitespace()
         .filter_map(|w| w.strip_prefix("0x").and_then(|h| u32::from_str_radix(h, 16).ok()))
         .collect();
     // last two hex values are the AC and DC index
     if hex.len() >= 2 { Some(hex[hex.len() - 2]) } else { None }
+}
+
+fn powrprof_raw(name: &[u8]) -> Option<unsafe extern "system" fn() -> isize> {
+    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+    static LIB: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    let lib = *LIB.get_or_init(|| unsafe {
+        let n: Vec<u16> = "powrprof.dll\0".encode_utf16().collect();
+        LoadLibraryW(n.as_ptr()) as usize
+    });
+    if lib == 0 {
+        return None;
+    }
+    unsafe { GetProcAddress(lib as _, name.as_ptr()) }
+}
+
+/// GUID of the active power plan from PowerGetActiveScheme
+fn active_plan_api() -> Option<GUID> {
+    type F = unsafe extern "system" fn(*mut core::ffi::c_void, *mut *mut GUID) -> u32;
+    let f: F = unsafe { std::mem::transmute(powrprof_raw(b"PowerGetActiveScheme\0")?) };
+    let mut p: *mut GUID = std::ptr::null_mut();
+    unsafe {
+        if f(std::ptr::null_mut(), &mut p) != 0 || p.is_null() {
+            return None;
+        }
+        let g = *p;
+        windows_sys::Win32::Foundation::LocalFree(p as _);
+        Some(g)
+    }
+}
+
+/// plugged-in value of a power setting on the active plan from PowerReadACValueIndex
+fn power_read_ac_api(sub: &str, setting: &str) -> Option<u32> {
+    type F = unsafe extern "system" fn(*mut core::ffi::c_void, *const GUID, *const GUID, *const GUID, *mut u32) -> u32;
+    let f: F = unsafe { std::mem::transmute(powrprof_raw(b"PowerReadACValueIndex\0")?) };
+    let scheme = active_plan_api()?;
+    let (sg, st) = (parse_guid(sub)?, parse_guid(setting)?);
+    let mut v = 0u32;
+    if unsafe { f(std::ptr::null_mut(), &scheme, &sg, &st, &mut v) } == 0 { Some(v) } else { None }
 }
 
 // ---------------- accessibility shortcuts ----------------
@@ -1427,6 +1470,37 @@ fn set_access(want: [u32; 3]) -> Result<(), String> {
     }
 }
 
+/// Short-lived cache for read-only queries (PowerShell / powercfg): one status refresh asks the same
+/// question several times (supported? on?), and each PowerShell start costs a few hundred ms.
+/// Cleared before and after every change, so a status check never sees stale data.
+static QUERY_CACHE: std::sync::Mutex<Option<std::collections::HashMap<String, (std::time::Instant, Result<String, String>)>>> = std::sync::Mutex::new(None);
+
+fn cache_clear() {
+    if let Ok(mut c) = QUERY_CACHE.lock() {
+        *c = None;
+    }
+}
+
+fn cached(key: &str, f: impl FnOnce() -> Result<String, String>) -> Result<String, String> {
+    if let Ok(c) = QUERY_CACHE.lock() {
+        if let Some((t, v)) = c.as_ref().and_then(|m| m.get(key)) {
+            if t.elapsed() < std::time::Duration::from_secs(5) {
+                return v.clone();
+            }
+        }
+    }
+    let v = f();
+    if let Ok(mut c) = QUERY_CACHE.lock() {
+        c.get_or_insert_with(Default::default).insert(key.to_string(), (std::time::Instant::now(), v.clone()));
+    }
+    v
+}
+
+/// read-only PowerShell query, cached for a few seconds
+fn psq(cmd: &str) -> Result<String, String> {
+    cached(cmd, || ps(cmd))
+}
+
 fn ps(cmd: &str) -> Result<String, String> {
     let o = crate::run::ps(cmd, 25)?;
     if o.ok && o.stderr.is_empty() {
@@ -1450,7 +1524,7 @@ fn defender_targets(finals: &std::path::Path) -> Vec<String> {
 
 /// current Defender path exclusions (registry first, PowerShell if the registry is hidden from admins)
 fn defender_proc_exclusions() -> Vec<String> {
-    ps("(Get-MpPreference).ExclusionProcess -join \"`n\"")
+    psq("(Get-MpPreference).ExclusionProcess -join \"`n\"")
         .map(|o| o.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with("N/A")).collect())
         .unwrap_or_default()
 }
@@ -1460,7 +1534,7 @@ fn defender_exclusions() -> Vec<String> {
     if !v.is_empty() {
         return v;
     }
-    ps("(Get-MpPreference).ExclusionPath -join \"`n\"")
+    psq("(Get-MpPreference).ExclusionPath -join \"`n\"")
         .map(|o| o.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with("N/A")).collect())
         .unwrap_or_default()
 }
@@ -1628,7 +1702,7 @@ pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
 
 /// physical adapters that are connected: (name, "allow turn off" enabled)
 fn net_powersave() -> Vec<(String, bool)> {
-    let out = ps("Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | Get-NetAdapterPowerManagement | ForEach-Object { $_.Name + '|' + $_.AllowComputerToTurnOffDevice }").unwrap_or_default();
+    let out = psq("Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | Get-NetAdapterPowerManagement | ForEach-Object { $_.Name + '|' + $_.AllowComputerToTurnOffDevice }").unwrap_or_default();
     out.lines()
         .filter_map(|l| {
             let mut it = l.trim().rsplitn(2, '|');
@@ -1651,7 +1725,7 @@ pub struct EeeProp {
 fn eee_props() -> Vec<EeeProp> {
     // ValidRegistryValues + ValidDisplayValues tell which raw value is shown as "Disabled"/"Off"
     let script = "Get-NetAdapter -Physical | Where-Object { $_.MediaType -eq '802.3' } | ForEach-Object { $a = $_.Name; Get-NetAdapterAdvancedProperty -Name $a -AllProperties -ErrorAction SilentlyContinue | Where-Object { $_.RegistryKeyword -match '^\\*?EEE$|AdvancedEEE|GreenEthernet|EnableGreenEthernet|^\\*?EnableEEE$|^PowerSavingMode$|^GigaLite$|^SipsEnabled$|^AutoPowerSaveModeEnabled$' -or $_.DisplayName -match 'Energy.?Efficient|Green Ethernet|Power Saving Mode|Gigabit Lite|System Idle Power Saver' } | ForEach-Object { $off = ''; for ($i = 0; $i -lt $_.ValidDisplayValues.Count; $i++) { if ($_.ValidDisplayValues[$i] -match '^(Disabled?|Off|Aus|Deaktiviert)$') { $off = $_.ValidRegistryValues[$i] } }; if ($off -ne '') { $a + '|' + $_.RegistryKeyword + '|' + ($_.RegistryValue -join ',') + '|' + $off } } }";
-    ps(script)
+    psq(script)
         .unwrap_or_default()
         .lines()
         .filter_map(|l| {
@@ -1673,14 +1747,14 @@ fn qos_finals_on() -> bool {
     if !nla {
         return false;
     }
-    let out = ps("@(Get-NetQosPolicy -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'Floppa Boost THE FINALS*' -and $_.DSCPAction -eq 46 }).Count").unwrap_or_default();
+    let out = psq("@(Get-NetQosPolicy -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'Floppa Boost THE FINALS*' -and $_.DSCPAction -eq 46 }).Count").unwrap_or_default();
     out.trim().parse::<u32>().unwrap_or(0) >= 3
 }
 
 /// Standardized *InterruptModeration keyword (0 Disabled, 1 Enabled): target = the value the driver lists as Disabled.
 fn intmod_props() -> Vec<EeeProp> {
     let script = "Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | ForEach-Object { $a = $_.Name; Get-NetAdapterAdvancedProperty -Name $a -AllProperties -ErrorAction SilentlyContinue | Where-Object { $_.RegistryKeyword -eq '*InterruptModeration' } | ForEach-Object { $off = ''; for ($i = 0; $i -lt $_.ValidRegistryValues.Count; $i++) { if ($_.ValidRegistryValues[$i] -eq '0') { $off = '0' } }; if ($off -ne '') { $a + '|' + $_.RegistryKeyword + '|' + ($_.RegistryValue -join ',') + '|' + $off } } }";
-    ps(script)
+    psq(script)
         .unwrap_or_default()
         .lines()
         .filter_map(|l| {
@@ -1693,7 +1767,7 @@ fn intmod_props() -> Vec<EeeProp> {
 /// Standardized NDIS checksum offload keywords; target = "3" (Rx & Tx Enabled, Microsoft's default) or the highest value the driver offers.
 fn checksum_props() -> Vec<EeeProp> {
     let script = "Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | ForEach-Object { $a = $_.Name; Get-NetAdapterAdvancedProperty -Name $a -AllProperties -ErrorAction SilentlyContinue | Where-Object { $_.RegistryKeyword -match '^\\*(IP|TCP|UDP|TCPUDP)ChecksumOffloadIPv[46]$' } | ForEach-Object { $vals = @($_.ValidRegistryValues | Where-Object { $_ -match '^[0-9]+$' } | ForEach-Object { [int]$_ }); if ($vals.Count) { $t = if ($vals -contains 3) { 3 } else { ($vals | Measure-Object -Maximum).Maximum }; $a + '|' + $_.RegistryKeyword + '|' + ($_.RegistryValue -join ',') + '|' + $t } } }";
-    ps(script)
+    psq(script)
         .unwrap_or_default()
         .lines()
         .filter_map(|l| {
@@ -1707,7 +1781,7 @@ fn checksum_props() -> Vec<EeeProp> {
 /// or "Disabled" if the driver has no "Lowest". Read from the driver's own value list, so it works in any language.
 fn roam_props() -> Vec<EeeProp> {
     let script = "Get-NetAdapter -Physical | Where-Object { $_.NdisPhysicalMedium -eq 9 } | ForEach-Object { $a = $_.Name; Get-NetAdapterAdvancedProperty -Name $a -AllProperties -ErrorAction SilentlyContinue | Where-Object { $_.RegistryKeyword -match 'Roam' -or $_.DisplayName -match 'Roam' } | ForEach-Object { $low = ''; $dis = ''; for ($i = 0; $i -lt $_.ValidDisplayValues.Count; $i++) { $d = $_.ValidDisplayValues[$i]; if ($d -match '^(1\\.\\s*)?(Lowest|Niedrigst[e]?)$') { $low = $_.ValidRegistryValues[$i] }; if ($d -match '^(Disabled?|Off|Aus|Deaktiviert)$') { $dis = $_.ValidRegistryValues[$i] } }; $off = if ($low -ne '') { $low } else { $dis }; if ($off -ne '') { $a + '|' + $_.RegistryKeyword + '|' + ($_.RegistryValue -join ',') + '|' + $off } } }";
-    ps(script)
+    psq(script)
         .unwrap_or_default()
         .lines()
         .filter_map(|l| {
@@ -1721,7 +1795,7 @@ fn roam_props() -> Vec<EeeProp> {
 
 /// physical connected adapters that support RSS: (name, enabled)
 fn rss_states() -> Vec<(String, bool)> {
-    let out = ps("try { '*global*|' + ((Get-NetOffloadGlobalSetting -ErrorAction Stop).ReceiveSideScaling -eq 'Enabled') } catch {}; Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | ForEach-Object { $r = Get-NetAdapterRss -Name $_.Name -ErrorAction SilentlyContinue; if ($r) { $_.Name + '|' + $r.Enabled } }").unwrap_or_default();
+    let out = psq("try { '*global*|' + ((Get-NetOffloadGlobalSetting -ErrorAction Stop).ReceiveSideScaling -eq 'Enabled') } catch {}; Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | ForEach-Object { $r = Get-NetAdapterRss -Name $_.Name -ErrorAction SilentlyContinue; if ($r) { $_.Name + '|' + $r.Enabled } }").unwrap_or_default();
     out.lines()
         .filter_map(|l| {
             let (n, v) = l.trim().rsplit_once('|')?;
@@ -1740,7 +1814,7 @@ fn last_access() -> Option<u32> {
 
 /// TCP auto-tuning level of the Internet profile, lowercase (normal = Windows default)
 fn tcp_autotune() -> Option<String> {
-    let o = ps("(Get-NetTCPSetting -SettingName Internet -ErrorAction Stop).AutoTuningLevelLocal").ok()?;
+    let o = psq("(Get-NetTCPSetting -SettingName Internet -ErrorAction Stop).AutoTuningLevelLocal").ok()?;
     let v = o.trim().to_lowercase();
     ["disabled", "highlyrestricted", "restricted", "normal", "experimental"].contains(&v.as_str()).then_some(v)
 }
@@ -1771,7 +1845,7 @@ fn fsutil_trim(v: u32) -> Result<(), String> {
 
 /// (EnableLowCpuPriority, ScanAvgCPULoadFactor) or None if Defender isn't running
 fn defender_scan() -> Option<(bool, u32)> {
-    let out = ps("$p = Get-MpPreference -ErrorAction Stop; [string]$p.EnableLowCpuPriority + '|' + [string]$p.ScanAvgCPULoadFactor").ok()?;
+    let out = psq("$p = Get-MpPreference -ErrorAction Stop; [string]$p.EnableLowCpuPriority + '|' + [string]$p.ScanAvgCPULoadFactor").ok()?;
     let line = out.lines().find(|l| l.contains('|'))?;
     let (a, b) = line.trim().split_once('|')?;
     Some((a.eq_ignore_ascii_case("true"), b.trim().parse().ok()?))
@@ -1819,7 +1893,7 @@ fn task_states(list: &[(&str, &str)]) -> Vec<(String, bool)> {
             name
         ));
     }
-    ps(&script)
+    psq(&script)
         .unwrap_or_default()
         .lines()
         .filter_map(|l| {
@@ -1839,6 +1913,9 @@ fn hibernate_on() -> Option<bool> {
 }
 
 fn active_plan() -> Option<String> {
+    if let Some(g) = active_plan_api() {
+        return Some(guid_str(&g));
+    }
     powercfg(&["/getactivescheme"]).ok().and_then(|t| find_guid(&t))
 }
 
@@ -1998,6 +2075,28 @@ pub enum Status {
 /// Real state. For GPU scheduling the graphics kernel is asked directly, so a setting that is
 /// already active is never switched on again (= no restart for nothing), and a setting that only
 /// waits for a restart shows as "waiting for restart".
+/// Status of every tweak, checked on several threads at once (the slow part is waiting for
+/// PowerShell queries, which run fine side by side).
+pub fn status_all(tweaks: &[Tweak], b: &Backup, finals: &Option<PathBuf>) -> Vec<Status> {
+    let n = tweaks.len();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let out: std::sync::Mutex<Vec<Option<Status>>> = std::sync::Mutex::new((0..n).map(|_| None).collect());
+    let workers = std::thread::available_parallelism().map(|p| p.get()).unwrap_or(4).clamp(2, 8);
+    std::thread::scope(|sc| {
+        for _ in 0..workers {
+            sc.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                if i >= n {
+                    break;
+                }
+                let st = status(&tweaks[i], b, finals);
+                out.lock().unwrap()[i] = Some(st);
+            });
+        }
+    });
+    out.into_inner().unwrap().into_iter().map(|s| s.unwrap_or(Status::Unsupported)).collect()
+}
+
 pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
     if not_available_reason(t).is_some() && !b.has(t.id) {
         return Status::Unsupported;
@@ -2079,6 +2178,13 @@ pub fn windows_info() -> WindowsInfo {
 }
 
 pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), String> {
+    cache_clear();
+    let r = apply_inner(t, b, finals);
+    cache_clear();
+    r
+}
+
+fn apply_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), String> {
     match &t.kind {
         Kind::Reg(sets) => {
             for r in sets {
@@ -2512,6 +2618,13 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
 }
 
 pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), String> {
+    cache_clear();
+    let r = revert_inner(t, b, finals);
+    cache_clear();
+    r
+}
+
+fn revert_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), String> {
     match &t.kind {
         Kind::Reg(sets) => {
             for r in sets {

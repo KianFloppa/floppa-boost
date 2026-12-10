@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new (optional): network interrupt moderation off for the lowest network latency.";
+pub const WHATS_NEW: &str = "the app itself got faster: status checks run in parallel, power settings are read straight from Windows instead of starting powercfg, and repeated PowerShell questions are answered once.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

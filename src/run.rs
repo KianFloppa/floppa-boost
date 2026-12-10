@@ -4,7 +4,6 @@
 use std::io::Read;
 use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
 
 pub struct Out {
     pub stdout: String,
@@ -34,19 +33,17 @@ pub fn run(program: &str, args: &[&str], secs: u64) -> Result<Out, String> {
         let _ = se.read_to_end(&mut b);
         b
     });
-    let deadline = Instant::now() + Duration::from_secs(secs);
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(st)) => break st,
-            Ok(None) if Instant::now() >= deadline => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(format!("{program} took longer than {secs} s and was stopped"));
-            }
-            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
-            Err(e) => return Err(e.to_string()),
-        }
+    // wait on the process handle itself: returns the moment the tool exits (no polling delay)
+    let waited = unsafe {
+        use std::os::windows::io::AsRawHandle;
+        windows_sys::Win32::System::Threading::WaitForSingleObject(child.as_raw_handle() as _, (secs.min(4_000_000) * 1000) as u32)
     };
+    if waited != 0 {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(format!("{program} took longer than {secs} s and was stopped"));
+    }
+    let status = child.wait().map_err(|e| e.to_string())?;
     let stdout = String::from_utf8_lossy(&t1.join().unwrap_or_default()).to_string();
     let stderr = String::from_utf8_lossy(&t2.join().unwrap_or_default()).trim().to_string();
     Ok(Out { stdout, stderr, ok: status.success() })

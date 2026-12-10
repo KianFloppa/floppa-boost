@@ -116,6 +116,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.44.0** (2026-12-10): App performance, no new boosts. Status of all boosts is checked on up to 8 threads (`status_all`). Power settings are read with `PowerReadACValueIndex` / `PowerGetActiveScheme` (powrprof) instead of one `powercfg /qh` process per setting; powercfg stays as fallback when the API returns an error. Read-only PowerShell / powercfg queries are cached for 5 s and the cache is cleared before and after every change. External tools are awaited with `WaitForSingleObject` on the process handle instead of polling every 50 ms.
 - **0.43.0** (2026-12-10): New (optional): network interrupt moderation off (standardized `*InterruptModeration` keyword = 0 on connected physical adapters; old values backed up).
 - **0.42.0** (2026-12-10): New (optional): visual effects performance mode (VisualFXSetting 3, DragFullWindows 0, UserPreferencesMask 90 12 03 80 10 00 00 00 as in WinUtil, TaskbarAnimations / ListviewAlphaSelect / ListviewShadow / EnableAeroPeek 0; FontSmoothing and thumbnails untouched; sign out to apply).
 - **0.41.0** (2026-12-10): New: Fault Tolerant Heap off (`HKLM\SOFTWARE\Microsoft\FTH\Enabled` = 0, restart). "Remove old compatibility settings from THE FINALS" now also removes the FaultTolerantHeap layer from the game's exes (AppCompatFlags\Layers, HKCU and HKLM).

@@ -146,7 +146,7 @@ impl App {
 
     /// checks every setting right now (short wait), used right after a change
     fn refresh(&mut self) {
-        self.state = self.tweaks.iter().map(|t| tweaks::status(t, &self.backup, &self.finals)).collect();
+        self.state = tweaks::status_all(&self.tweaks, &self.backup, &self.finals);
         self.scanned_at = Instant::now();
     }
 
@@ -161,7 +161,7 @@ impl App {
         let f = self.finals.clone();
         let c = ctx.clone();
         std::thread::spawn(move || {
-            let st: Vec<Status> = tweaks::all().iter().map(|t| tweaks::status(t, &b, &f)).collect();
+            let st: Vec<Status> = tweaks::status_all(&tweaks::all(), &b, &f);
             *slot.lock().unwrap() = Some(st);
             c.request_repaint();
         });

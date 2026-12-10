@@ -1,6 +1,6 @@
 {
-  "version": "0.43.0",
-  "sha256": "6a8700660ed269fa8a83a29d59018f0f3ea547d47ee2d4ef8be913831970727c",
+  "version": "0.44.0",
+  "sha256": "096436267d5ab062f9ffb9c1c17080fa91844543c60c7a3c3fa39dcfe7dfe8d9",
   "file": "FloppaBoost.exe",
-  "notes": "Optional: network interrupt moderation off"
+  "notes": "App speed: parallel status checks, direct power setting reads, cached queries"
 }
