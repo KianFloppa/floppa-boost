@@ -123,3 +123,8 @@ pub fn values(root: Root, path: &str) -> Vec<(String, Val)> {
     }
     out
 }
+
+/// true if the key exists
+pub fn key_exists(root: Root, path: &str) -> bool {
+    open(root, path, false).is_some()
+}

@@ -445,6 +445,19 @@ impl App {
             if let Some(false) = checks::on_ac_power() {
                 check_row(ui, Some(false), false, "Laptop is running on battery", "plug it in: on battery Windows and the CPU limit performance a lot, and the plugged-in tweaks don't apply");
             }
+            if checks::restart_pending() {
+                check_row(ui, Some(false), true, "Windows is waiting for a restart (updates)", "until you restart, update services keep working in the background and cost performance");
+            }
+            match self.slow_result.as_ref().and_then(|s| s.cpu_load) {
+                Some(l) if l >= 25.0 => check_row(ui, Some(false), l < 50.0, &format!("CPU busy at idle: {l:.0} %"), "something runs in the background: check Task Manager (sort by CPU) and the Startup apps tab before playing"),
+                Some(l) => check_row(ui, Some(true), false, &format!("CPU at idle: {l:.0} % used"), ""),
+                None if self.slow_busy => check_row(ui, None, false, "Measuring CPU load...", ""),
+                None => {}
+            }
+            let mem = checks::memory_load();
+            if mem >= 70 {
+                check_row(ui, Some(false), mem < 85, &format!("{mem} % of RAM in use before the game even starts"), "close browsers, launchers and Discord video before playing");
+            }
             let ram = checks::ram_gb();
             let (rok, rwarn, rtip) = if ram >= 15.0 {
                 (Some(true), false, "")

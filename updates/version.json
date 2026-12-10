@@ -1,6 +1,6 @@
 {
-  "version": "0.11.0",
-  "sha256": "bcdc4d88716f6ec79e32faf47d654f63284291c223b3151e23322af7cd535038",
+  "version": "0.12.0",
+  "sha256": "80521c7f0c51219d7d69e6d539a0e53422e44bd25cea1774c5f1c704cf76cb4c",
   "file": "FloppaBoost.exe",
-  "notes": "No freezing while checking or optimizing, automatic restore point before Optimize the rest, Recent changes list"
+  "notes": "Network boosts (adapter sleep off, Energy-Efficient Ethernet off, Wi-Fi power saving off), SSD TRIM, checks for pending restart, CPU load and RAM use"
 }

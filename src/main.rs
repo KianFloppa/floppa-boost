@@ -12,7 +12,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "no more freezing while checking or optimizing, a restore point is made automatically before Optimize the rest, and a Recent changes list on the Overview.";
+pub const WHATS_NEW: &str = "network boosts (adapter sleep off, Energy-Efficient Ethernet off, Wi-Fi power saving off), SSD TRIM check, plus checks for pending restarts, CPU load at idle and RAM in use.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

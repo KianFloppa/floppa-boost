@@ -135,6 +135,8 @@ pub fn disk_space(letter: char) -> Option<(f64, f64)> {
 
 #[derive(Clone, Default)]
 pub struct Slow {
+    /// total CPU load while Floppa Boost is open (= roughly idle)
+    pub cpu_load: Option<f64>,
     /// Memory Integrity actually running (None = could not ask Windows)
     pub hvci_running: Option<bool>,
     /// drive letter -> "SSD" / "HDD"
@@ -155,6 +157,7 @@ pub fn slow_checks(letters: &[char]) -> Slow {
         .creation_flags(0x0800_0000)
         .output();
     let mut s = Slow::default();
+    s.cpu_load = cpu_load();
     if let Ok(o) = out {
         for line in String::from_utf8_lossy(&o.stdout).lines() {
             let line = line.trim();
@@ -362,5 +365,44 @@ pub fn on_ac_power() -> Option<bool> {
             1 => Some(true),
             _ => None,
         }
+    }
+}
+
+/// Windows is waiting for a restart (updates installed but not finished)
+pub fn restart_pending() -> bool {
+    reg::key_exists(Root::HKLM, r"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired")
+        || reg::key_exists(Root::HKLM, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending")
+}
+
+/// % of RAM in use right now
+pub fn memory_load() -> u32 {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    unsafe {
+        let mut m: MEMORYSTATUSEX = std::mem::zeroed();
+        m.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+        if GlobalMemoryStatusEx(&mut m) == 0 { 0 } else { m.dwMemoryLoad }
+    }
+}
+
+/// total CPU load in % over ~1.5 s (run in the background)
+pub fn cpu_load() -> Option<f64> {
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::System::Threading::GetSystemTimes;
+    fn v(f: &FILETIME) -> u64 {
+        ((f.dwHighDateTime as u64) << 32) | f.dwLowDateTime as u64
+    }
+    unsafe {
+        let (mut i1, mut k1, mut u1) = (std::mem::zeroed(), std::mem::zeroed(), std::mem::zeroed());
+        if GetSystemTimes(&mut i1, &mut k1, &mut u1) == 0 {
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        let (mut i2, mut k2, mut u2) = (std::mem::zeroed(), std::mem::zeroed(), std::mem::zeroed());
+        if GetSystemTimes(&mut i2, &mut k2, &mut u2) == 0 {
+            return None;
+        }
+        let idle = v(&i2) - v(&i1);
+        let total = (v(&k2) - v(&k1)) + (v(&u2) - v(&u1)); // kernel time includes idle
+        if total == 0 { None } else { Some((1.0 - idle as f64 / total as f64) * 100.0) }
     }
 }

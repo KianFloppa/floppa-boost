@@ -55,6 +55,10 @@ It also shows a progress bar, your Windows version, THE FINALS readiness (Memory
 | Windows animations off (optional) | Small | |
 | Transparency effects off (optional) | Small | |
 | No Windows Update uploads to other PCs | Medium | |
+| Network adapter never switched off to save power | Medium | |
+| Energy-Efficient Ethernet / Green Ethernet off (wired) | Small | |
+| Wi-Fi power saving off (plugged in) | Small | |
+| SSD TRIM on | Medium | |
 | THE FINALS: above-normal CPU priority (optional) | Small | |
 | THE FINALS + Easy Anti-Cheat excluded from Defender scans (Embark's recommendation) | Medium | |
 
@@ -97,6 +101,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.12.0** (2026-12-10): Network boosts: adapter sleep off (`Set-NetAdapterPowerManagement`), EEE / Green Ethernet off on wired adapters (`Set-NetAdapterAdvancedProperty`, only values the driver labels Disabled/Off), Wi-Fi power saving off. SSD TRIM on. New checks: pending Windows restart, CPU load at idle, RAM in use. Power settings that don't exist on a PC show as "not available".
 - **0.11.0** (2026-12-10): Status checks and "Optimize the rest" run in the background (no freezing), with progress shown and controls locked meanwhile. "Optimize the rest" creates a Windows restore point first, once a day. Every change is logged to `%APPDATA%\FloppaBoost\history.log`, and the Overview shows the latest changes.
 - **0.10.0** (2026-12-10): CPU boosts: power mode Best performance, processor boost mode Aggressive, energy performance preference 0 (P- and E-cores), core parking off. AMD dual-chiplet X3D detection skips Ultimate Performance and core parking there. CPU name/threads and on-battery checks. "Optimize the rest" re-checks after a power plan switch.
 - **0.9.0** (2026-12-10): The Windows Update cleanup (DISM) shows live progress and elapsed time and runs last. Update checks every 30 minutes, plus a Check for updates button. Automatic restart only when no job is running. "Updated to" notice after an update.

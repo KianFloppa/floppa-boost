@@ -69,6 +69,12 @@ pub enum Kind {
     DefenderExclusion,
     /// window / menu animations (SPI_SETCLIENTAREAANIMATION + SPI_SETANIMATION)
     AnimationsOff,
+    /// "Allow the computer to turn off this device" on physical network adapters
+    NetPowerSaveOff,
+    /// Energy-Efficient Ethernet / Green Ethernet on wired adapters
+    EeeOff,
+    /// SSD TRIM (fsutil DisableDeleteNotify)
+    TrimOn,
 }
 
 pub struct Tweak {
@@ -307,6 +313,39 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::AccessKeys,
         },
         Tweak {
+            id: "net_powersave_off",
+            name: "Network adapter never switched off to save power",
+            desc: "Turns off \"Allow the computer to turn off this device to save power\" on your Ethernet and Wi-Fi adapters, so Windows never puts them to sleep (a sleeping adapter can cause short disconnects or lag spikes). Your connection may drop for a second while it is applied.",
+            category: Category::Network,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::NetPowerSaveOff,
+        },
+        Tweak {
+            id: "eee_off",
+            name: "Energy-Efficient Ethernet off",
+            desc: "Wired network only. EEE lets the network chip nap between packets; Intel's own guide says waking up can add a little latency. Also covers \"Green Ethernet\" settings of the driver. Your connection drops for a second while it is applied.",
+            category: Category::Network,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::EeeOff,
+        },
+        Tweak {
+            id: "wifi_max_perf",
+            name: "Wi-Fi power saving off (plugged in)",
+            desc: "Wi-Fi adapter power saving mode set to Maximum Performance in your active power plan, so the Wi-Fi chip doesn't doze between packets. Only matters if you play over Wi-Fi.",
+            category: Category::Network,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::PowerSetting { sub: "19cbb8fa-5279-450e-9fac-8a3d5fedd0c1", settings: &["12bbebe6-58d6-4636-95bb-3217ef867c1a"], on: 0, default_off: 0 },
+        },
+        Tweak {
             id: "delivery_opt_off",
             name: "No Windows Update uploads to other PCs",
             desc: "If set to \"devices on the internet\", Windows uploads updates to other people's PCs, which uses your upload bandwidth and can raise your ping. The Windows default (local network only) is already fine. This turns peer uploads off completely. Updates still download normally.",
@@ -323,6 +362,17 @@ pub fn all() -> Vec<Tweak> {
                 default_off: Val::Missing,
                 when_missing: d(1),
             }]),
+        },
+        Tweak {
+            id: "trim_on",
+            name: "SSD TRIM on",
+            desc: "TRIM tells your SSD which blocks are free, so it stays fast when writing (game updates, shader caches). Windows normally has it on; this makes sure it is.",
+            category: Category::Storage,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::TrimOn,
         },
         Tweak {
             id: "hibernate_off",
@@ -400,6 +450,12 @@ pub struct Backup {
     pub defender_added: Vec<String>,
     /// animations were on before (client area, window)
     pub animations: Option<(bool, bool)>,
+    /// adapters where Floppa Boost switched off "allow the computer to turn off this device"
+    pub net_powersave: Vec<String>,
+    /// (adapter, registry keyword, old value) for EEE / Green Ethernet
+    pub eee: Vec<(String, String, String)>,
+    /// old DisableDeleteNotify value
+    pub trim_old: Option<u32>,
 }
 
 fn data_dir() -> PathBuf {
@@ -433,6 +489,9 @@ impl Backup {
             || (id == "hibernate_off" && self.hibernate_was_on.is_some())
             || (id == "defender_exclusion" && !self.defender_added.is_empty())
             || (id == "animations_off" && self.animations.is_some())
+            || (id == "net_powersave_off" && !self.net_powersave.is_empty())
+            || (id == "eee_off" && !self.eee.is_empty())
+            || (id == "trim_on" && self.trim_old.is_some())
     }
 }
 
@@ -819,6 +878,70 @@ pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
     None
 }
 
+// ---------------- network adapters ----------------
+
+/// physical adapters that are connected: (name, "allow turn off" enabled)
+fn net_powersave() -> Vec<(String, bool)> {
+    let out = ps("Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | Get-NetAdapterPowerManagement | ForEach-Object { $_.Name + '|' + $_.AllowComputerToTurnOffDevice }").unwrap_or_default();
+    out.lines()
+        .filter_map(|l| {
+            let mut it = l.trim().rsplitn(2, '|');
+            let v = it.next()?;
+            let n = it.next()?;
+            // "Unsupported" adapters can't be changed: skip them
+            if v.eq_ignore_ascii_case("Unsupported") { None } else { Some((n.to_string(), v.eq_ignore_ascii_case("Enabled"))) }
+        })
+        .collect()
+}
+
+pub struct EeeProp {
+    adapter: String,
+    keyword: String,
+    value: String,
+    off: String,
+}
+
+/// EEE / Green Ethernet style properties on wired adapters, with the value that means "off"
+fn eee_props() -> Vec<EeeProp> {
+    // ValidRegistryValues + ValidDisplayValues tell which raw value is shown as "Disabled"/"Off"
+    let script = "Get-NetAdapter -Physical | Where-Object { $_.MediaType -eq '802.3' } | ForEach-Object { $a = $_.Name; Get-NetAdapterAdvancedProperty -Name $a -AllProperties -ErrorAction SilentlyContinue | Where-Object { $_.RegistryKeyword -match '^\\*?EEE$|AdvancedEEE|GreenEthernet|EnableGreenEthernet|^\\*?EnableEEE$' -or $_.DisplayName -match 'Energy.?Efficient|Green Ethernet' } | ForEach-Object { $off = ''; for ($i = 0; $i -lt $_.ValidDisplayValues.Count; $i++) { if ($_.ValidDisplayValues[$i] -match '^(Disabled?|Off|Aus|Deaktiviert)$') { $off = $_.ValidRegistryValues[$i] } }; if ($off -ne '') { $a + '|' + $_.RegistryKeyword + '|' + ($_.RegistryValue -join ',') + '|' + $off } } }";
+    ps(script)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| {
+            let p: Vec<&str> = l.trim().split('|').collect();
+            if p.len() == 4 {
+                Some(EeeProp { adapter: p[0].into(), keyword: p[1].into(), value: p[2].into(), off: p[3].into() })
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+// ---------------- TRIM ----------------
+
+fn trim_disabled() -> Option<u32> {
+    let out = std::process::Command::new("fsutil")
+        .args(["behavior", "query", "DisableDeleteNotify"])
+        .creation_flags(0x0800_0000)
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let line = text.lines().find(|l| l.contains("NTFS"))?;
+    let after = line.split('=').nth(1)?;
+    after.trim().chars().next()?.to_digit(10)
+}
+
+fn fsutil_trim(v: u32) -> Result<(), String> {
+    let out = std::process::Command::new("fsutil")
+        .args(["behavior", "set", "DisableDeleteNotify", &v.to_string()])
+        .creation_flags(0x0800_0000)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.success() { Ok(()) } else { Err("fsutil refused the TRIM change".into()) }
+}
+
 fn hibernate_on() -> Option<bool> {
     match reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled") {
         Val::Dword(v) => Some(v != 0),
@@ -893,6 +1016,9 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
             None => false,
         },
         Kind::AnimationsOff => animations() == Some((false, false)),
+        Kind::NetPowerSaveOff => net_powersave().iter().all(|(_, on)| !on),
+        Kind::EeeOff => eee_props().iter().all(|p| p.value == p.off),
+        Kind::TrimOn => trim_disabled() == Some(0),
         Kind::PowerPlan => {
             let ours = matches!((&b.power_ours, active_plan()), (Some(o), Some(a)) if *o == a);
             // High performance / Ultimate / any plan that keeps the CPU at 100 % counts as optimized
@@ -960,6 +1086,13 @@ pub enum Status {
 pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
     if not_available_reason(t).is_some() && !b.has(t.id) {
         return Status::Unsupported;
+    }
+    match &t.kind {
+        Kind::NetPowerSaveOff if net_powersave().is_empty() => return Status::Unsupported,
+        Kind::EeeOff if eee_props().is_empty() && b.eee.is_empty() => return Status::Unsupported,
+        Kind::PowerSetting { sub, settings, .. } if settings.iter().all(|st| power_setting_ac(sub, st).is_none()) => return Status::Unsupported,
+        Kind::TrimOn if trim_disabled().is_none() => return Status::Unsupported,
+        _ => {}
     }
     if t.id == "hags" {
         let reg_on = reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode") == Val::Dword(2);
@@ -1050,7 +1183,7 @@ pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), 
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn => apply_extra(t, b)?,
         Kind::DefenderExclusion => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             let have = defender_exclusions();
@@ -1120,6 +1253,41 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             }
             set_access([0, 0, 0])?;
         }
+        Kind::NetPowerSaveOff => {
+            for (name, on) in net_powersave() {
+                if on {
+                    ps(&format!("$p = Get-NetAdapterPowerManagement -Name '{}'; $p.AllowComputerToTurnOffDevice = 'Disabled'; $p | Set-NetAdapterPowerManagement", name.replace('\'', "''")))?;
+                    if !b.net_powersave.contains(&name) {
+                        b.net_powersave.push(name);
+                        b.save();
+                    }
+                }
+            }
+        }
+        Kind::EeeOff => {
+            for p in eee_props() {
+                if p.value == p.off {
+                    continue;
+                }
+                if !b.eee.iter().any(|(a, k, _)| *a == p.adapter && *k == p.keyword) {
+                    b.eee.push((p.adapter.clone(), p.keyword.clone(), p.value.clone()));
+                    b.save();
+                }
+                ps(&format!(
+                    "Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'",
+                    p.adapter.replace('\'', "''"),
+                    p.keyword.replace('\'', "''"),
+                    p.off
+                ))?;
+            }
+        }
+        Kind::TrimOn => {
+            if b.trim_old.is_none() {
+                b.trim_old = trim_disabled();
+                b.save();
+            }
+            fsutil_trim(0)?;
+        }
         Kind::AnimationsOff => {
             if b.animations.is_none() {
                 b.animations = Some(animations().unwrap_or((true, true)));
@@ -1163,6 +1331,23 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             // Windows default: all three shortcuts on
             let old = b.access.take().unwrap_or([HOTKEYACTIVE; 3]);
             set_access(old)?;
+        }
+        Kind::NetPowerSaveOff => {
+            for name in std::mem::take(&mut b.net_powersave) {
+                ps(&format!("$p = Get-NetAdapterPowerManagement -Name '{}'; $p.AllowComputerToTurnOffDevice = 'Enabled'; $p | Set-NetAdapterPowerManagement", name.replace('\'', "''")))?;
+            }
+        }
+        Kind::EeeOff => {
+            for (a, k, v) in std::mem::take(&mut b.eee) {
+                ps(&format!("Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'", a.replace('\'', "''"), k.replace('\'', "''"), v.replace('\'', "''")))?;
+            }
+        }
+        Kind::TrimOn => {
+            if let Some(old) = b.trim_old.take() {
+                if old != 0 {
+                    fsutil_trim(old)?;
+                }
+            }
         }
         Kind::AnimationsOff => {
             let (a, w) = b.animations.take().unwrap_or((true, true));
@@ -1211,7 +1396,7 @@ pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(),
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn => revert_extra(t, b)?,
         Kind::DefenderExclusion => {
             for p in std::mem::take(&mut b.defender_added) {
                 ps(&format!("Remove-MpPreference -ExclusionPath '{}'", p.replace('\'', "''")))?;
