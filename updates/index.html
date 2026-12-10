@@ -100,6 +100,9 @@
   .ticks b { display: block; }
   .ticks span { color: var(--muted); font-size: 16px; }
 
+  .ban-note { margin: 34px 0 0; padding: 18px 22px; border-left: 3px solid var(--heads-up); background: rgba(235, 180, 60, .06); color: #c9ced4; max-width: 820px; }
+  .ban-note b { color: var(--text); }
+
   /* patch notes */
   .notes { list-style: none; margin: 0; padding: 0; max-width: 820px; }
   .notes li { display: grid; grid-template-columns: 170px 1fr; gap: 24px; padding: 18px 0; border-top: 1px solid var(--line); }
@@ -207,7 +210,7 @@
   <section>
     <div class="wrap">
       <h2>What it changes</h2>
-      <p class="intro">Every switch says what it does, whether a restart is needed, and whether your PC already had it set before Floppa Boost touched anything. The recommended ones go on with one click; the optional ones you pick yourself.</p>
+      <p class="intro">Every switch says what it does and whether a restart is needed. The recommended ones go on with one click; the optional ones you pick yourself.</p>
       <div class="areas">
         <div class="area"><h3>Gaming and graphics</h3><p>Game Mode, GPU scheduling, windowed-game optimizations, THE FINALS on the fast GPU, Game Bar recording off, Defender scans kept out of the game's way.</p></div>
         <div class="area"><h3>Power and CPU</h3><p>Ultimate Performance plan, no core parking, no CPU frequency cap or throttling, USB, PCI Express and SSD power saving off.</p></div>
@@ -236,9 +239,12 @@
           <li><b>THE FINALS' anti-cheat requirements</b><span>Memory Integrity, Secure Boot and driver signing stay on.</span></li>
           <li><b>Your graphics driver and BIOS</b><span>No driver settings, no firmware changes.</span></li>
           <li><b>Your security</b><span>Windows Update, Defender's live protection and SmartScreen stay on.</span></li>
-          <li><b>The game itself</b><span>No in-game settings and nothing that hooks into the running game.</span></li>
+          <li><b>THE FINALS itself</b><span>No game files, no in-game settings, nothing that reads or hooks into the running game. For the game it only sets Windows options like its CPU priority and network priority.</span></li>
         </ul>
       </div>
+    </div>
+    <div class="wrap">
+      <p class="ban-note"><b>Is it bannable?</b> It shouldn't be: Floppa Boost only changes Windows settings, the same ones you could change yourself in Windows, and it leaves everything THE FINALS' anti-cheat requires switched on. Still, no tool outside Embark can promise that, so use it at your own risk. If you ever run into an anti-cheat problem, contact Embark's player support and tell them you use a Windows tweak app.</p>
     </div>
   </section>
 
