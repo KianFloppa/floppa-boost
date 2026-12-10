@@ -40,6 +40,9 @@ It also shows a progress bar, your Windows version, THE FINALS readiness (Memory
 | Game Bar recording off (Game DVR) | Medium | |
 | THE FINALS on the high-performance GPU | Medium | |
 | Optimizations for windowed games (DX11 games only) | Small | |
+| Widgets off | Medium | |
+| Edge doesn't run in the background (Startup boost / background mode off) | Medium | |
+| Store apps can't run in the background (optional) | Small | |
 | Ultimate Performance power plan | High | |
 | Windows power mode: Best performance | Medium | |
 | CPU boost mode: Aggressive | Medium | |
@@ -111,6 +114,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.14.0** (2026-12-10): Widgets off (policy AllowNewsAndInterests), Edge Startup boost and background mode off (Edge policies), optional Store-app background limit (LetAppsRunInBackground). New check lists the apps using the most RAM, grouped by name, without opening any process.
 - **0.13.0** (2026-12-10): New "Telemetry, ads and tracking" section with 9 tweaks checked against current Windows 11 24H2/25H2/26H2 documentation. The service and scheduled-task kinds back up the original start type and task state.
 - **0.12.0** (2026-12-10): Network boosts: adapter sleep off (`Set-NetAdapterPowerManagement`), EEE / Green Ethernet off on wired adapters (`Set-NetAdapterAdvancedProperty`, only values the driver labels Disabled/Off), Wi-Fi power saving off. SSD TRIM on. New checks: pending Windows restart, CPU load at idle, RAM in use. Power settings that don't exist on a PC show as "not available".
 - **0.11.0** (2026-12-10): Status checks and "Optimize the rest" run in the background (no freezing), with progress shown and controls locked meanwhile. "Optimize the rest" creates a Windows restore point first, once a day. Every change is logged to `%APPDATA%\FloppaBoost\history.log`, and the Overview shows the latest changes.

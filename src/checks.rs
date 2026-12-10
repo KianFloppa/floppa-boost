@@ -135,6 +135,8 @@ pub fn disk_space(letter: char) -> Option<(f64, f64)> {
 
 #[derive(Clone, Default)]
 pub struct Slow {
+    /// biggest background apps right now: (name, MB), Windows parts and the game excluded
+    pub heavy: Vec<(String, u64)>,
     /// total CPU load while Floppa Boost is open (= roughly idle)
     pub cpu_load: Option<f64>,
     /// Memory Integrity actually running (None = could not ask Windows)
@@ -158,6 +160,7 @@ pub fn slow_checks(letters: &[char]) -> Slow {
         .output();
     let mut s = Slow::default();
     s.cpu_load = cpu_load();
+    s.heavy = heavy_apps();
     if let Ok(o) = out {
         for line in String::from_utf8_lossy(&o.stdout).lines() {
             let line = line.trim();
@@ -405,4 +408,38 @@ pub fn cpu_load() -> Option<f64> {
         let total = (v(&k2) - v(&k1)) + (v(&u2) - v(&u1)); // kernel time includes idle
         if total == 0 { None } else { Some((1.0 - idle as f64 / total as f64) * 100.0) }
     }
+}
+
+/// Apps using the most RAM, grouped by name (Chrome with 20 processes = one entry).
+/// Reads the system's process list only; no process is opened or touched.
+pub fn heavy_apps() -> Vec<(String, u64)> {
+    let script = "Get-Process | Group-Object ProcessName | ForEach-Object { $_.Name + '|' + [int](($_.Group | Measure-Object WorkingSet64 -Sum).Sum / 1MB) }";
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .creation_flags(0x0800_0000)
+        .output();
+    let skip = [
+        "system", "idle", "registry", "memory compression", "secure system", "svchost", "csrss", "dwm", "explorer", "lsass", "services",
+        "wininit", "winlogon", "smss", "fontdrvhost", "sihost", "msmpeng", "nissrv", "searchhost", "startmenuexperiencehost", "shellexperiencehost",
+        "runtimebroker", "textinputhost", "ctfmon", "audiodg", "floppaboost", "powershell", "conhost", "taskhostw", "dllhost", "wudfhost", "spoolsv",
+        "securityhealthservice", "smartscreen", "lockapp", "applicationframehost", "systemsettings", "mpdefendercoreservice",
+    ];
+    let mut v: Vec<(String, u64)> = match out {
+        Ok(o) => String::from_utf8_lossy(&o.stdout)
+            .lines()
+            .filter_map(|l| {
+                let (n, mb) = l.trim().rsplit_once('|')?;
+                let low = n.to_lowercase();
+                if skip.contains(&low.as_str()) || low.starts_with("discovery") || low.starts_with("easyanticheat") || low.starts_with("elytra") {
+                    return None;
+                }
+                Some((n.to_string(), mb.trim().parse().ok()?))
+            })
+            .filter(|(_, mb)| *mb >= 300)
+            .collect(),
+        Err(_) => vec![],
+    };
+    v.sort_by(|a, b| b.1.cmp(&a.1));
+    v.truncate(6);
+    v
 }

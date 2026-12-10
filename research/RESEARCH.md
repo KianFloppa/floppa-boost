@@ -166,3 +166,9 @@ Checked on the user's PC (Steam, default path `C:\Program Files (x86)\Steam\stea
 - **Ads:** ContentDeliveryManager values (ElevenForum "Disable Ads in Windows 11", Winaero, PDQ updated 2026-03-31): SilentInstalledAppsEnabled (still effective in 24H2/25H2, 26H2 on the same base: tippsling 2026), SubscribedContent-310093/338387/338388/338389/338393/353694/353696, SystemPaneSuggestionsEnabled, SoftLandingEnabled, RotatingLockScreenOverlayEnabled; Start_IrisRecommendations, Start_AccountNotifications, ShowSyncProviderNotifications.
 - **Search:** `HKCU\Software\Policies\Microsoft\Windows\Explorer\DisableSearchBoxSuggestions` = 1 plus search highlights `IsDynamicSearchBoxEnabled` = 0 (optional).
 - **Not touched:** Windows Update, Defender and SmartScreen (security, and Embark requires an up-to-date OS), dmwappushservice, Windows Error Reporting itself (only its upload queue task), hosts-file telemetry blocking (breaks updates and Store), Edge.
+
+## v0.14.0: background RAM and CPU (2026-12-10)
+- **Widgets:** Policy CSP NewsAndInterests/AllowNewsAndInterests, registry `SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests` = 0 (Microsoft Learn; Windows 11 21H2 and later; CIS benchmark L1). Atera: Widgets.exe plus WebView2 children often use the low to mid hundreds of MB of RAM.
+- **Edge:** Microsoft Edge policies `StartupBoostEnabled` = 0 and `BackgroundModeEnabled` = 0 under `SOFTWARE\Policies\Microsoft\Edge` (Microsoft Learn DeployEdge; CIS Edge benchmark L1).
+- **Store apps:** `SOFTWARE\Policies\Microsoft\Windows\AppPrivacy\LetAppsRunInBackground` = 2 (Force Deny). Optional because those apps lose background notifications.
+- **RAM check:** `Get-Process` grouped by name (data from the system process list, no process handle opened). Windows parts, the game (Discovery*) and the anti-cheat are excluded. Shows apps with 300 MB or more, top 6.

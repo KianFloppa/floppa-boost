@@ -12,7 +12,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new Telemetry, ads and tracking section: lowest diagnostic data level, telemetry service and tasks off, ads and auto-installed apps off, advertising ID, typing data, activity history, Recall and Bing search.";
+pub const WHATS_NEW: &str = "Widgets off, Edge no longer running in the background, optional Store-apps background limit, and a check that shows which apps use your RAM before you play.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

@@ -454,6 +454,13 @@ impl App {
                 None if self.slow_busy => check_row(ui, None, false, "Measuring CPU load...", ""),
                 None => {}
             }
+            if let Some(sl) = &self.slow_result {
+                if !sl.heavy.is_empty() {
+                    let list = sl.heavy.iter().map(|(n, mb)| if *mb >= 1024 { format!("{n} {:.1} GB", *mb as f64 / 1024.0) } else { format!("{n} {mb} MB") }).collect::<Vec<_>>().join(", ");
+                    let big = sl.heavy.iter().map(|h| h.1).sum::<u64>() >= 2048;
+                    check_row(ui, Some(false), !big, &format!("Using RAM in the background: {list}"), "close what you don't need before playing (browsers and launchers are the usual suspects)");
+                }
+            }
             let mem = checks::memory_load();
             if mem >= 70 {
                 check_row(ui, Some(false), mem < 85, &format!("{mem} % of RAM in use before the game even starts"), "close browsers, launchers and Discord video before playing");
