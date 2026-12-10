@@ -116,6 +116,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.15.1** (2026-12-10): Fixed: "Windows power mode: Best performance" stayed "can be optimized" after applying. It now uses the Windows 11 power mode API (`PowerSetUserConfiguredACPowerMode`) and reads what Settings stores (`ActiveOverlayAcPowerScheme`), then verifies the result. New pre-game actions: Close buttons for RAM-heavy background apps (normal close, apps can save), and Free standby memory (`NtSetSystemInformation` MemoryPurgeStandbyList, like RAMMap's Empty Standby List).
 - **0.15.0** (2026-12-10): Defender scheduled scans at low CPU priority with a 30 % average CPU target. Processor scheduling check/fix (Win32PrioritySeparation). RAM checks: single channel and XMP/EXPO probably off (read only, never touches the BIOS).
 - **0.14.1** (2026-12-10): Fixed: checks and "Optimize the rest" could hang forever when a Windows tool never answered. Every tool now runs with a time limit (`src/run.rs`). Fixed: "Windows power mode: Best performance" showed as fixable on non-Balanced plans; Windows only has that slider on Balanced, so it now shows "not needed" there.
 - **0.14.0** (2026-12-10): Widgets off (policy AllowNewsAndInterests), Edge Startup boost and background mode off (Edge policies), optional Store-app background limit (LetAppsRunInBackground). New check lists the apps using the most RAM, grouped by name, without opening any process.

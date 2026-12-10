@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "Defender scans use less CPU, processor scheduling check, and RAM checks (single channel, XMP/EXPO profile probably off).";
+pub const WHATS_NEW: &str = "fixed the power mode item (now uses the Windows 11 power mode API and reads what Settings stores), Close buttons for RAM-heavy background apps, and Free standby memory.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

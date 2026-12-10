@@ -446,3 +446,61 @@ pub fn heavy_apps() -> Vec<(String, u64)> {
     v.truncate(6);
     v
 }
+
+/// Closes an app the normal way (like clicking X), so it can save. Never used on Windows parts or the game.
+pub fn close_app(name: &str) -> Result<(), String> {
+    let low = name.to_lowercase();
+    if low.starts_with("discovery") || low.starts_with("easyanticheat") || low.starts_with("elytra") {
+        return Err("the game and its anti-cheat are never touched".into());
+    }
+    let o = crate::run::run("taskkill", &["/IM", &format!("{name}.exe")], 15)?;
+    if o.ok {
+        Ok(())
+    } else {
+        Err(format!("{name} didn't close (it may need you to confirm in its own window, or run elevated)"))
+    }
+}
+
+/// Empties the standby list (cached files Windows keeps in RAM), like Microsoft RAMMap's "Empty Standby List".
+/// Windows refills it as needed; nothing is lost. Returns the RAM % before and after.
+pub fn free_standby() -> Result<(u32, u32), String> {
+    use windows_sys::Win32::Foundation::{CloseHandle, LUID};
+    use windows_sys::Win32::Security::{AdjustTokenPrivileges, LookupPrivilegeValueW, LUID_AND_ATTRIBUTES, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    let before = memory_load();
+    unsafe {
+        // SeProfileSingleProcessPrivilege is needed for memory list commands
+        let mut tok = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &mut tok) == 0 {
+            return Err("could not get admin rights for this".into());
+        }
+        let name: Vec<u16> = "SeProfileSingleProcessPrivilege\0".encode_utf16().collect();
+        let mut luid: LUID = std::mem::zeroed();
+        LookupPrivilegeValueW(std::ptr::null(), name.as_ptr(), &mut luid);
+        let tp = TOKEN_PRIVILEGES { PrivilegeCount: 1, Privileges: [LUID_AND_ATTRIBUTES { Luid: luid, Attributes: SE_PRIVILEGE_ENABLED }] };
+        AdjustTokenPrivileges(tok, 0, &tp, 0, std::ptr::null_mut(), std::ptr::null_mut());
+        CloseHandle(tok);
+        let f = ntset().ok_or("Windows function not found")?;
+        let mut cmd: u32 = 4; // MemoryPurgeStandbyList
+        let st = f(80, &mut cmd as *mut u32 as *mut c_void, 4); // SystemMemoryListInformation
+        if st < 0 {
+            return Err(format!("Windows refused (status {st:#x})"));
+        }
+    }
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    Ok((before, memory_load()))
+}
+
+type NtSsi = unsafe extern "system" fn(u32, *mut c_void, u32) -> i32;
+
+fn ntset() -> Option<NtSsi> {
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+    unsafe {
+        let n: Vec<u16> = "ntdll.dll\0".encode_utf16().collect();
+        let h = GetModuleHandleW(n.as_ptr());
+        if h.is_null() {
+            return None;
+        }
+        GetProcAddress(h, b"NtSetSystemInformation\0".as_ptr()).map(|f| std::mem::transmute(f))
+    }
+}

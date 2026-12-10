@@ -454,17 +454,50 @@ impl App {
                 None if self.slow_busy => check_row(ui, None, false, "Measuring CPU load...", ""),
                 None => {}
             }
-            if let Some(sl) = &self.slow_result {
-                if !sl.heavy.is_empty() {
-                    let list = sl.heavy.iter().map(|(n, mb)| if *mb >= 1024 { format!("{n} {:.1} GB", *mb as f64 / 1024.0) } else { format!("{n} {mb} MB") }).collect::<Vec<_>>().join(", ");
-                    let big = sl.heavy.iter().map(|h| h.1).sum::<u64>() >= 2048;
-                    check_row(ui, Some(false), !big, &format!("Using RAM in the background: {list}"), "close what you don't need before playing (browsers and launchers are the usual suspects)");
+            let heavy = self.slow_result.as_ref().map(|s| s.heavy.clone()).unwrap_or_default();
+            if !heavy.is_empty() {
+                let total: u64 = heavy.iter().map(|h| h.1).sum();
+                check_row(ui, Some(false), total < 2048, "Apps using RAM in the background", "close what you don't need before playing; Close works like clicking X, so apps can save first");
+                let mut closed = None;
+                for (n, mb) in &heavy {
+                    ui.horizontal(|ui| {
+                        ui.add_space(40.0);
+                        let size = if *mb >= 1024 { format!("{:.1} GB", *mb as f64 / 1024.0) } else { format!("{mb} MB") };
+                        ui.label(RichText::new(format!("{n}: {size}")).monospace());
+                        if ui.small_button("Close").clicked() {
+                            closed = Some((n.clone(), checks::close_app(n)));
+                        }
+                    });
+                }
+                if let Some((n, r)) = closed {
+                    match r {
+                        Ok(()) => {
+                            self.say(format!("{n} closed"), true);
+                            if let Some(sl) = self.slow_result.as_mut() {
+                                sl.heavy.retain(|h| h.0 != n);
+                            }
+                        }
+                        Err(e) => self.say(format!("{n}: {e}"), false),
+                    }
                 }
             }
             let mem = checks::memory_load();
-            if mem >= 70 {
-                check_row(ui, Some(false), mem < 85, &format!("{mem} % of RAM in use before the game even starts"), "close browsers, launchers and Discord video before playing");
-            }
+            ui.horizontal(|ui| {
+                if mem >= 70 {
+                    check_row(ui, Some(false), mem < 85, &format!("{mem} % of RAM in use before the game even starts"), "close browsers, launchers and Discord video before playing");
+                } else {
+                    check_row(ui, Some(true), false, &format!("{mem} % of RAM in use"), "");
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.add_space(40.0);
+                if ui.small_button("Free standby memory").on_hover_text("Empties Windows' file cache in RAM (like Microsoft RAMMap > Empty Standby List). Nothing is lost; Windows refills it as needed. Useful right before starting THE FINALS on PCs with 16 GB or less.").clicked() {
+                    match checks::free_standby() {
+                        Ok((b, a)) => self.say(format!("Standby memory freed: RAM in use {b} % -> {a} %"), true),
+                        Err(e) => self.say(format!("Free standby memory: {e}"), false),
+                    }
+                }
+            });
             if let Some((count, gen, speed, rated)) = self.slow_result.as_ref().and_then(|s| s.ram) {
                 let ddr = if gen > 0 { format!("DDR{gen}") } else { "RAM".into() };
                 if count == 1 {

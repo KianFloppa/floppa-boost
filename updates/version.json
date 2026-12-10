@@ -1,6 +1,6 @@
 {
-  "version": "0.15.0",
-  "sha256": "63ae6261bc5660a49408af5e40150182e1a2b61ce358596038fce11c366d65f1",
+  "version": "0.15.1",
+  "sha256": "323a96e9bf2f0ae80e826f9988b31035735ccce3f17ca9207d75b8284d304cba",
   "file": "FloppaBoost.exe",
-  "notes": "Defender scans use less CPU, processor scheduling check, RAM single channel and XMP/EXPO checks"
+  "notes": "Fixed the power mode item, Close buttons for RAM-heavy apps, Free standby memory"
 }

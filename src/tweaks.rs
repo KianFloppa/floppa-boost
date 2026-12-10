@@ -1053,16 +1053,46 @@ fn powrprof(name: &[u8]) -> Option<unsafe extern "system" fn(*mut GUID) -> u32> 
     }
 }
 
+/// Current power mode (plugged in). Reads what Settings itself stores (registry), then the
+/// Windows 11 power mode API, then the older overlay API.
 fn power_mode() -> Option<GUID> {
+    if let Val::Str(g) = reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes", "ActiveOverlayAcPowerScheme") {
+        if let Some(g) = parse_guid(&g) {
+            return Some(g);
+        }
+    }
+    if let Some(f) = powrprof(b"PowerGetUserConfiguredACPowerMode\0") {
+        let mut g = BALANCED_MODE;
+        if unsafe { f(&mut g) } == 0 {
+            return Some(g);
+        }
+    }
     let f = powrprof(b"PowerGetEffectiveOverlayScheme\0")?;
     let mut g = BALANCED_MODE;
     if unsafe { f(&mut g) } == 0 { Some(g) } else { None }
 }
 
+/// Sets the power mode with the Windows 11 API (plugged in), and the older overlay API so the
+/// change is live immediately on every build.
 fn set_power_mode(g: &GUID) -> Result<(), String> {
-    let f = powrprof(b"PowerSetActiveOverlayScheme\0").ok_or("this Windows version has no power mode setting")?;
-    let mut g = *g;
-    if unsafe { f(&mut g) } == 0 { Ok(()) } else { Err("Windows only allows the power mode on the Balanced power plan".into()) }
+    let mut ok = false;
+    if let Some(f) = powrprof(b"PowerSetUserConfiguredACPowerMode\0") {
+        let mut x = *g;
+        ok |= unsafe { f(&mut x) } == 0;
+    }
+    if let Some(f) = powrprof(b"PowerSetActiveOverlayScheme\0") {
+        let mut x = *g;
+        ok |= unsafe { f(&mut x) } == 0;
+    }
+    if !ok {
+        return Err("Windows only allows the power mode on the Balanced power plan".into());
+    }
+    // verify: some builds accept the call but keep the old mode
+    match power_mode() {
+        Some(now) if guid_str(&now) == guid_str(g) => Ok(()),
+        Some(now) => Err(format!("Windows accepted it but still reports power mode {}. Set it in Settings > System > Power instead.", guid_str(&now))),
+        None => Ok(()),
+    }
 }
 
 fn guid_str(g: &GUID) -> String {
