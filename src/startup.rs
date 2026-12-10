@@ -83,3 +83,31 @@ pub fn set_enabled(app: &mut StartupApp, on: bool) -> Result<(), String> {
     app.enabled = on;
     Ok(())
 }
+
+/// What a known startup app is, and whether it's safe to switch off: (keep_on, text)
+pub fn about(app: &StartupApp) -> Option<(bool, &'static str)> {
+    let k = format!("{} {}", app.name, app.command).to_lowercase();
+    let list: &[(&[&str], bool, &str)] = &[
+        (&["csp-verifier", "cspverifier"], false, "CSGOPREMIER.com anti-cheat (CS:GO community platform, signed). Only needed while you play there"),
+        (&["securityhealth"], true, "Windows Security icon: keep on"),
+        (&["rtkaud", "realtek"], true, "Realtek audio: keep on"),
+        (&["nvidia", "nvbackend", "nvcpl"], true, "NVIDIA driver tools: keep on"),
+        (&["radeon", "amd software", "amdrsserv"], true, "AMD driver tools: keep on"),
+        (&["lghub", "g hub", "razer", "synapse", "steelseries", "icue", "corsair", "wooting", "glorious"], true, "Mouse / keyboard software: keep on if you use its DPI or profiles"),
+        (&["discord"], false, "Discord: safe to switch off, open it when you need it"),
+        (&["steam"], false, "Steam: safe to switch off, it opens when you start a game"),
+        (&["epicgameslauncher", "epic games"], false, "Epic Games Launcher: safe to switch off"),
+        (&["spotify"], false, "Spotify: safe to switch off"),
+        (&["onedrive"], false, "OneDrive: syncs files in the background. Switch off if you don't use it"),
+        (&["msedge", "edge"], false, "Microsoft Edge pre-loading: safe to switch off"),
+        (&["teams"], false, "Microsoft Teams: safe to switch off"),
+        (&["obs"], false, "OBS: safe to switch off, open it when you record"),
+        (&["floppacrosshair"], false, "Floppa Crosshair: don't run it during THE FINALS"),
+    ];
+    for (keys, keep, text) in list {
+        if keys.iter().any(|x| k.contains(x)) {
+            return Some((*keep, text));
+        }
+    }
+    None
+}

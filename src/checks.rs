@@ -280,3 +280,71 @@ pub fn pagefile_on() -> bool {
         _ => true, // unknown: don't raise a false alarm
     }
 }
+
+// ---------------- code integrity (Memory Integrity, driver signing, kernel debugger) ----------------
+
+pub struct CodeIntegrity {
+    /// Memory Integrity (HVCI) is actually running right now
+    pub hvci: bool,
+    /// test signing mode = driver signature enforcement weakened
+    pub test_signing: bool,
+}
+
+type NtQsi = unsafe extern "system" fn(u32, *mut c_void, u32, *mut u32) -> i32;
+
+fn ntqsi() -> Option<NtQsi> {
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+    unsafe {
+        let n: Vec<u16> = "ntdll.dll\0".encode_utf16().collect();
+        let h = GetModuleHandleW(n.as_ptr());
+        if h.is_null() {
+            return None;
+        }
+        let f = GetProcAddress(h, b"NtQuerySystemInformation\0".as_ptr())?;
+        Some(std::mem::transmute(f))
+    }
+}
+
+/// SystemCodeIntegrityInformation (class 103): the same source Windows itself uses.
+pub fn code_integrity() -> Option<CodeIntegrity> {
+    let f = ntqsi()?;
+    #[repr(C)]
+    struct Ci {
+        len: u32,
+        options: u32,
+    }
+    let mut ci = Ci { len: 8, options: 0 };
+    let mut ret = 0u32;
+    let st = unsafe { f(103, &mut ci as *mut Ci as *mut c_void, 8, &mut ret) };
+    if st < 0 {
+        return None;
+    }
+    Some(CodeIntegrity {
+        hvci: ci.options & 0x400 != 0,        // CODEINTEGRITY_OPTION_HVCI_KMCI_ENABLED
+        test_signing: ci.options & 0x02 != 0, // CODEINTEGRITY_OPTION_TESTSIGN
+    })
+}
+
+/// SystemKernelDebuggerInformation (class 35)
+pub fn kernel_debugger_on() -> Option<bool> {
+    let f = ntqsi()?;
+    let mut info = [0u8; 2]; // KernelDebuggerEnabled, KernelDebuggerNotPresent
+    let mut ret = 0u32;
+    let st = unsafe { f(35, info.as_mut_ptr() as *mut c_void, 2, &mut ret) };
+    if st < 0 { None } else { Some(info[0] != 0) }
+}
+
+// ---------------- RAM ----------------
+
+/// installed RAM in GB as Windows sees it
+pub fn ram_gb() -> f64 {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    unsafe {
+        let mut m: MEMORYSTATUSEX = std::mem::zeroed();
+        m.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+        if GlobalMemoryStatusEx(&mut m) == 0 {
+            return 0.0;
+        }
+        m.ullTotalPhys as f64 / 1024f64.powi(3)
+    }
+}

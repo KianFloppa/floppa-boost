@@ -76,11 +76,13 @@ fn s(v: &str) -> Val {
 
 const DX_KEY: &str = r"Software\Microsoft\DirectX\UserGpuPreferences";
 const MOUSE: &str = r"Control Panel\Mouse";
-const IFEO_FINALS: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\Discovery.exe\PerfOptions";
+const IFEO_D: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\Discovery.exe\PerfOptions";
+const IFEO_DD: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\Discovery-d.exe\PerfOptions";
+const IFEO_DE: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\Discovery-e.exe\PerfOptions";
 
-/// above normal (6) or high (3) already set counts as "priority already raised"
+/// above normal (6) or high (3) already set on all game exe names counts as "priority already raised"
 fn priority_set() -> bool {
-    matches!(reg::read(Root::HKLM, IFEO_FINALS, "CpuPriorityClass"), Val::Dword(6) | Val::Dword(3))
+    [IFEO_D, IFEO_DD, IFEO_DE].iter().all(|k| matches!(reg::read(Root::HKLM, k, "CpuPriorityClass"), Val::Dword(6) | Val::Dword(3)))
 }
 
 pub fn all() -> Vec<Tweak> {
@@ -186,20 +188,18 @@ pub fn all() -> Vec<Tweak> {
         Tweak {
             id: "finals_priority",
             name: "THE FINALS: above-normal CPU priority",
-            desc: "Windows starts Discovery.exe (THE FINALS) with \"above normal\" priority, so background apps can't steal CPU time from it. Windows sets this itself when the game starts (Image File Execution Options), no tool touches the running game. Optional: the gain is small on a PC without heavy background apps. Deliberately not \"High\" or \"Realtime\", which can starve audio, voice chat and mouse drivers and cause stutter.",
+            desc: "Windows starts THE FINALS (Discovery.exe, Discovery-d.exe, Discovery-e.exe) with \"above normal\" priority, so background apps can't steal CPU time from it. Windows sets this itself when the game starts (Image File Execution Options), no tool touches the running game. Optional: the gain is small on a PC without heavy background apps. Deliberately not \"High\" or \"Realtime\", which can starve audio, voice chat and mouse drivers and cause stutter.",
             category: Category::Gaming,
             impact: Impact::Low,
             restart: false,
             recommended: false,
             detect: Some(priority_set),
-            kind: Kind::Reg(vec![RegSet {
-                root: Root::HKLM,
-                path: IFEO_FINALS,
-                name: "CpuPriorityClass",
-                on: d(6),
-                default_off: Val::Missing,
-                when_missing: Val::Missing,
-            }]),
+            kind: Kind::Reg(
+                [IFEO_D, IFEO_DD, IFEO_DE]
+                    .into_iter()
+                    .map(|path| RegSet { root: Root::HKLM, path, name: "CpuPriorityClass", on: d(6), default_off: Val::Missing, when_missing: Val::Missing })
+                    .collect(),
+            ),
         },
         Tweak {
             id: "delivery_opt_off",
@@ -231,8 +231,10 @@ pub struct Backup {
     pub reg: BTreeMap<String, Val>,
     /// tweak id -> original "Key=Value" entry value (None = entry did not exist)
     pub dx: BTreeMap<String, Option<String>>,
-    /// (exe path, original value)
+    /// (exe path, original value) - v0.1-0.3 single exe
     pub gpu: Option<(String, Val)>,
+    /// exe path -> original value (all THE FINALS exe files)
+    pub gpu_multi: BTreeMap<String, Val>,
     /// previous active power plan GUID
     pub power_prev: Option<String>,
     /// GUID of the plan Floppa Boost created
@@ -261,7 +263,7 @@ impl Backup {
         let p = format!("{id}|");
         self.reg.keys().any(|k| k.starts_with(&p))
             || self.dx.contains_key(id)
-            || (id == "finals_gpu" && self.gpu.is_some())
+            || (id == "finals_gpu" && (self.gpu.is_some() || !self.gpu_multi.is_empty()))
             || (id == "power_plan" && self.power_prev.is_some())
     }
 }
@@ -298,27 +300,118 @@ fn dx_set(key: &str, val: Option<&str>) -> Result<(), String> {
 
 // ---------------- THE FINALS location ----------------
 
-/// Finds THE FINALS' game exe through Steam's library list.
-pub fn find_finals() -> Option<String> {
-    let steam = match reg::read(Root::HKCU, r"Software\Valve\Steam", "SteamPath") {
-        Val::Str(s) => PathBuf::from(s.replace('/', "\\")),
-        _ => return None,
-    };
-    let mut libs = vec![steam.clone()];
-    if let Ok(vdf) = std::fs::read_to_string(steam.join("steamapps").join("libraryfolders.vdf")) {
-        for line in vdf.lines() {
-            let t = line.trim();
-            if t.starts_with("\"path\"") {
-                if let Some(p) = t.split('"').nth(3) {
-                    libs.push(PathBuf::from(p.replace("\\\\", "\\")));
+/// Exe files of THE FINALS, relative to the game folder. The game changed its layout over time:
+/// older builds: Discovery\Binaries\Win64\Discovery.exe; current builds (2026): a small
+/// Discovery.exe in the main folder plus Discovery-d.exe (DirectX 12) and Discovery-e.exe.
+pub const FINALS_EXES: &[&str] = &[
+    r"Discovery.exe",
+    r"Discovery\Binaries\Win64\Discovery.exe",
+    r"Discovery\Binaries\Win64\Discovery-d.exe",
+    r"Discovery\Binaries\Win64\Discovery-e.exe",
+];
+
+/// All THE FINALS exe files that exist in a game folder.
+pub fn finals_exes_in(folder: &std::path::Path) -> Vec<String> {
+    FINALS_EXES
+        .iter()
+        .map(|r| folder.join(r))
+        .filter(|p| p.is_file())
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect()
+}
+
+/// Turns what the user typed (game folder, any exe inside it, quotes) into the game folder.
+pub fn finals_folder_from_input(input: &str) -> Option<PathBuf> {
+    let p = PathBuf::from(input.trim().trim_matches('"'));
+    let mut cur: Option<&std::path::Path> = Some(p.as_path());
+    // walk up until a folder contains THE FINALS' exe files
+    while let Some(c) = cur {
+        if c.is_dir() && !finals_exes_in(c).is_empty() {
+            return Some(c.to_path_buf());
+        }
+        cur = c.parent();
+    }
+    None
+}
+
+fn steam_libraries() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    for (root, path, name) in [
+        (Root::HKCU, r"Software\Valve\Steam", "SteamPath"),
+        (Root::HKLM, r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"),
+        (Root::HKLM, r"SOFTWARE\Valve\Steam", "InstallPath"),
+    ] {
+        if let Val::Str(s) = reg::read(root, path, name) {
+            let p = PathBuf::from(s.replace('/', "\\"));
+            if !roots.contains(&p) {
+                roots.push(p);
+            }
+        }
+    }
+    roots.push(PathBuf::from(r"C:\Program Files (x86)\Steam"));
+    let mut libs: Vec<PathBuf> = Vec::new();
+    for steam in roots {
+        if !libs.contains(&steam) {
+            libs.push(steam.clone());
+        }
+        if let Ok(vdf) = std::fs::read_to_string(steam.join("steamapps").join("libraryfolders.vdf")) {
+            for line in vdf.lines() {
+                let t = line.trim();
+                if t.starts_with("\"path\"") {
+                    if let Some(p) = t.split('"').nth(3) {
+                        let p = PathBuf::from(p.replace("\\\\", "\\"));
+                        if !libs.contains(&p) {
+                            libs.push(p);
+                        }
+                    }
                 }
             }
         }
     }
-    for lib in libs {
-        let exe = lib.join(r"steamapps\common\THE FINALS\Discovery\Binaries\Win64\Discovery.exe");
-        if exe.is_file() {
-            return Some(exe.to_string_lossy().into_owned());
+    libs
+}
+
+/// Finds THE FINALS' game folder: Steam (app 2073850, folder name from Steam's own manifest),
+/// the Windows uninstall entry, then common folders on every drive.
+pub fn find_finals() -> Option<PathBuf> {
+    for lib in steam_libraries() {
+        let apps = lib.join("steamapps");
+        let mut dirs = vec!["THE FINALS".to_string(), "The Finals".to_string()];
+        if let Ok(m) = std::fs::read_to_string(apps.join("appmanifest_2073850.acf")) {
+            for line in m.lines() {
+                let t = line.trim();
+                if t.starts_with("\"installdir\"") {
+                    if let Some(d) = t.split('"').nth(3) {
+                        dirs.insert(0, d.to_string());
+                    }
+                }
+            }
+        }
+        for d in dirs {
+            let folder = apps.join("common").join(&d);
+            if !finals_exes_in(&folder).is_empty() {
+                return Some(folder);
+            }
+        }
+    }
+    for path in [
+        r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 2073850",
+        r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 2073850",
+    ] {
+        if let Val::Str(loc) = reg::read(Root::HKLM, path, "InstallLocation") {
+            let folder = PathBuf::from(loc);
+            if !finals_exes_in(&folder).is_empty() {
+                return Some(folder);
+            }
+        }
+    }
+    for drive in b'C'..=b'Z' {
+        let d = drive as char;
+        for rel in [r"SteamLibrary\steamapps\common\THE FINALS", r"Steam\steamapps\common\THE FINALS", r"Games\SteamLibrary\steamapps\common\THE FINALS", r"Program Files\Epic Games\THEFINALS"] {
+            let folder = PathBuf::from(format!("{d}:\\{rel}"));
+            if !finals_exes_in(&folder).is_empty() {
+                return Some(folder);
+            }
         }
     }
     None
@@ -390,7 +483,7 @@ fn min_cpu_state_ac() -> Option<u32> {
     if hex.len() >= 2 { Some(hex[hex.len() - 2]) } else { None }
 }
 
-pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<String>) -> bool {
+pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
     if let Some(f) = t.detect {
         return f();
     }
@@ -398,7 +491,10 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<String>) -> bool {
         Kind::Reg(sets) => sets.iter().all(|r| effective(r) == r.on),
         Kind::DxGlobal { key, on, .. } => dx_get().iter().any(|(k, v)| k == key && v == on),
         Kind::GpuPrefFinals => match finals {
-            Some(p) => matches!(reg::read(Root::HKCU, DX_KEY, p), Val::Str(s) if s.contains("GpuPreference=2")),
+            Some(f) => {
+                let exes = finals_exes_in(f);
+                !exes.is_empty() && exes.iter().all(|p| matches!(reg::read(Root::HKCU, DX_KEY, p), Val::Str(s) if s.contains("GpuPreference=2")))
+            }
             None => false,
         },
         Kind::PowerPlan => {
@@ -465,7 +561,7 @@ pub enum Status {
 /// Real state. For GPU scheduling the graphics kernel is asked directly, so a setting that is
 /// already active is never switched on again (= no restart for nothing), and a setting that only
 /// waits for a restart shows as "waiting for restart".
-pub fn status(t: &Tweak, b: &Backup, finals: &Option<String>) -> Status {
+pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
     if t.id == "hags" {
         let reg_on = reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode") == Val::Dword(2);
         return match crate::checks::hags_runtime() {
@@ -525,7 +621,7 @@ pub fn windows_info() -> WindowsInfo {
     WindowsInfo { version: format!("{name} {} (build {}.{})", get("DisplayVersion"), build, get("UBR")) }
 }
 
-pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<String>) -> Result<(), String> {
+pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), String> {
     match &t.kind {
         Kind::Reg(sets) => {
             for r in sets {
@@ -545,12 +641,15 @@ pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<String>) -> Result<(), S
             dx_set(key, Some(on))?;
         }
         Kind::GpuPrefFinals => {
-            let p = finals.as_ref().ok_or("THE FINALS was not found. Enter its path in THE FINALS tab.")?;
-            if b.gpu.as_ref().map_or(true, |(bp, _)| bp != p) {
-                b.gpu = Some((p.clone(), reg::read(Root::HKCU, DX_KEY, p)));
-                b.save();
+            let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
+            let exes = finals_exes_in(f);
+            for p in &exes {
+                b.gpu_multi.entry(p.clone()).or_insert_with(|| reg::read(Root::HKCU, DX_KEY, p));
             }
-            reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
+            b.save();
+            for p in &exes {
+                reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
+            }
         }
         Kind::PowerPlan => {
             let prev = active_plan().ok_or("could not read the active power plan")?;
@@ -575,7 +674,7 @@ pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<String>) -> Result<(), S
     Ok(())
 }
 
-pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<String>) -> Result<(), String> {
+pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), String> {
     match &t.kind {
         Kind::Reg(sets) => {
             for r in sets {
@@ -595,8 +694,17 @@ pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<String>) -> Result<(), 
         Kind::GpuPrefFinals => {
             if let Some((p, old)) = b.gpu.take() {
                 reg::write(Root::HKCU, DX_KEY, &p, &old)?;
-            } else if let Some(p) = finals {
-                reg::write(Root::HKCU, DX_KEY, p, &Val::Missing)?;
+            }
+            let saved = std::mem::take(&mut b.gpu_multi);
+            for (p, old) in &saved {
+                reg::write(Root::HKCU, DX_KEY, p, old)?;
+            }
+            if saved.is_empty() {
+                if let Some(f) = finals {
+                    for p in finals_exes_in(f) {
+                        reg::write(Root::HKCU, DX_KEY, &p, &Val::Missing)?;
+                    }
+                }
             }
         }
         Kind::PowerPlan => {
@@ -633,8 +741,12 @@ pub struct Requirements {
     pub secure_boot: Option<bool>,
     /// switched on in Windows Security (registry)
     pub memory_integrity: bool,
-    /// actually running right now (None = not checked yet / unknown)
+    /// actually running right now, asked from the kernel (None = unknown)
     pub memory_integrity_running: Option<bool>,
+    /// driver test-signing mode on (Elytra needs driver signature enforcement)
+    pub test_signing: Option<bool>,
+    /// kernel debugging on (Elytra needs it off)
+    pub kernel_debugger: Option<bool>,
 }
 
 pub fn requirements() -> Requirements {
@@ -642,8 +754,15 @@ pub fn requirements() -> Requirements {
         Val::Dword(v) => Some(v == 1),
         _ => None, // legacy BIOS / unsupported
     };
-    let hvci = reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity", "Enabled") == Val::Dword(1);
-    Requirements { secure_boot: sb, memory_integrity: hvci, memory_integrity_running: None }
+    let hvci_reg = reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity", "Enabled") == Val::Dword(1);
+    let ci = crate::checks::code_integrity();
+    Requirements {
+        secure_boot: sb,
+        memory_integrity: hvci_reg,
+        memory_integrity_running: ci.as_ref().map(|c| c.hvci),
+        test_signing: ci.as_ref().map(|c| c.test_signing),
+        kernel_debugger: crate::checks::kernel_debugger_on(),
+    }
 }
 
 // ---------------- restore point ----------------

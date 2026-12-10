@@ -87,3 +87,27 @@ Sources for the windowed-games and VRR registry format: ElevenForum tutorials (S
 - Main monitor refresh rate vs the highest it supports at the current resolution (`EnumDisplaySettingsW`): a 144/240 Hz monitor left at 60 Hz is very common.
 - GPU driver version and date (display class registry key): older than 4 months = LOW, older than 9 months = FIX.
 - Page file switched off (`PagingFiles` empty) = FIX: Unreal Engine games can crash without it.
+
+## v0.4.0 research (2026-12-10)
+
+### THE FINALS exe layout changed (why v0.1-0.3 didn't find the game)
+Checked on the user's PC (Steam, default path `C:\Program Files (x86)\Steam\steamapps\common\The Finals`, build 27189843):
+- `Discovery.exe` (19 MB) in the game's main folder
+- `Discovery\Binaries\Win64\Discovery-d.exe` (294 MB) and `Discovery-e.exe` (253 MB)
+- **no** `Discovery\Binaries\Win64\Discovery.exe` anymore (that was the 2023 layout from the EAC log)
+- A THE FINALS crash report (Unreal Engine forum) shows `Discovery_d` loading D3D12Core, so `-d` is the DirectX 12 game: https://forums.unrealengine.com/t/the-finals-exception-failure/2686630
+- Steam's `appmanifest_2073850.acf` has `"installdir" "The Finals"`, so detection now reads the folder name from Steam's manifest. The GPU preference and priority settings cover all three exe files.
+- The Windows user name is not needed: Steam's library list has absolute paths.
+
+### Memory Integrity detection
+- Now read from the kernel: `NtQuerySystemInformation(SystemCodeIntegrityInformation = 103)`, flag `0x400` = HVCI running, `0x02` = test signing. Kernel debugger: class 35 (`SystemKernelDebuggerInformation`).
+- On the user's PC THE FINALS starts with Memory Integrity reported off, so Embark's "required" (help page 2026-02-16) is not enforced for every player. Floppa Boost shows it as LOW with an explanation, not FIX.
+
+### CSPVerifier (startup app on the user's PC)
+- `C:\Users\<user>\AppData\Local\CSPVerifier\csp-verifier.exe`, version info: "CSGOPREMIER.com AC (CSP Verifier)", company CSGOPREMIER.com, Go program, Authenticode-signed through Microsoft ID Verified Code Signing, installed with an NSIS uninstaller. It's the anti-cheat client of the csgopremier.com CS:GO community platform and is only needed while playing there.
+
+### In-game settings for THE FINALS (guides checked 2026-12-10)
+- Hotspawn (2026), Dot Esports, GGRecon, Gfinity, positioniseverything (2026), NVIDIA (Reflex / DLSS 3 / RTXGI article). Consensus: Fullscreen, native resolution, V-Sync off, Reflex On (On + Boost only when GPU-bound), motion blur off, low shadows and effects, RTXGI static/low. DLSS mode varies by guide (DLAA to Performance), so the app says "Quality if you need FPS".
+
+### Clipboard bug
+- eframe was built with `default-features = false` and without the `clipboard` feature, so Ctrl+C / Ctrl+V did nothing (also Floppa Crosshair's "Copy code"). Fixed in Floppa Boost 0.4.0 and Floppa Crosshair 0.1.4, plus mouse-only Paste buttons through the Win32 clipboard.

@@ -23,7 +23,7 @@ pub struct App {
     tweaks: Vec<Tweak>,
     state: Vec<Status>,
     backup: Backup,
-    finals: Option<String>,
+    finals: Option<std::path::PathBuf>,
     finals_input: String,
     req: tweaks::Requirements,
     startup: Vec<StartupApp>,
@@ -55,7 +55,7 @@ impl App {
             tweaks: tweaks::all(),
             state: vec![],
             backup: Backup::load(),
-            finals_input: finals.clone().unwrap_or_default(),
+            finals_input: finals.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
             finals,
             req: tweaks::requirements(),
             startup: startup::list(),
@@ -101,7 +101,7 @@ impl App {
         self.drivers = checks::gpu_drivers();
         self.pagefile_on = checks::pagefile_on();
         let mut letters = vec!['C'];
-        if let Some(c) = self.finals.as_ref().and_then(|p| p.chars().next()).map(|c| c.to_ascii_uppercase()) {
+        if let Some(c) = self.finals.as_ref().and_then(|p| p.to_string_lossy().chars().next()).map(|c| c.to_ascii_uppercase()) {
             if c.is_ascii_alphabetic() && !letters.contains(&c) {
                 letters.push(c);
             }
@@ -121,7 +121,7 @@ impl App {
         if let Some(d) = self.disks.iter_mut().find(|d| d.letter != 'C') {
             d.label = "THE FINALS drive";
         }
-        if self.finals.as_ref().map_or(false, |p| p.to_uppercase().starts_with('C')) {
+        if self.finals.as_ref().map_or(false, |p| p.to_string_lossy().to_uppercase().starts_with('C')) {
             if let Some(d) = self.disks.first_mut() {
                 d.label = "Windows + THE FINALS drive";
             }
@@ -305,20 +305,42 @@ impl App {
                 let tip = if ok == Some(true) { "" } else { "Update it from NVIDIA / AMD / Intel: new drivers often fix THE FINALS stutters and crashes" };
                 check_row(ui, ok, warn, &txt, tip);
             }
+            let ram = checks::ram_gb();
+            let (rok, rwarn, rtip) = if ram >= 15.0 {
+                (Some(true), false, "")
+            } else if ram >= 11.5 {
+                (Some(false), true, "THE FINALS needs 12 GB minimum, 16 GB recommended: close browsers and Discord video while playing")
+            } else {
+                (Some(false), false, "below THE FINALS' 12 GB minimum: expect stutters, more RAM is the biggest upgrade")
+            };
+            check_row(ui, rok, rwarn, &format!("{ram:.0} GB RAM"), rtip);
             check_row(ui, Some(self.pagefile_on), false, if self.pagefile_on { "Page file is on" } else { "Page file is switched OFF" }, if self.pagefile_on { "" } else { "Unreal Engine games can crash without it: set it back to \"Automatically manage\" in System > Advanced > Performance > Virtual memory" });
 
             ui.add_space(10.0);
             ui.label(RichText::new("THE FINALS ready?").strong().size(16.0).color(ACCENT));
             let mi_running = self.req.memory_integrity_running;
-            let (mi_ok, mi_text) = match (self.req.memory_integrity, mi_running) {
-                (true, Some(false)) => (Some(false), "Memory Integrity is switched on but not running yet: restart your PC"),
-                (true, _) => (Some(true), "Memory Integrity on (required by the anti-cheat)"),
-                (false, Some(true)) => (Some(true), "Memory Integrity running (required by the anti-cheat)"),
-                (false, _) => (Some(false), "Memory Integrity OFF: THE FINALS will not start. Turn it on in Core isolation"),
+            let (mi_ok, mi_warn, mi_text, mi_tip) = match (self.req.memory_integrity, mi_running) {
+                (_, Some(true)) => (Some(true), false, "Memory Integrity running", ""),
+                (true, Some(false)) => (Some(false), true, "Memory Integrity is switched on but not running yet", "restart your PC"),
+                (true, None) => (Some(true), false, "Memory Integrity switched on", ""),
+                (false, _) => (Some(false), true, "Memory Integrity is off", "Embark's help page (Feb 2026) lists it as required, but your game starts, so it isn't enforced on your PC right now. If you ever get a TFAV024/027 error, turn it on in Core isolation"),
             };
-            check_row(ui, mi_ok, false, mi_text, "");
+            check_row(ui, mi_ok, mi_warn, mi_text, mi_tip);
+            if mi_ok != Some(true) && ui.small_button("Open Core isolation").clicked() {
+                open("windowsdefender://coreisolation");
+            }
+            if let Some(ts) = self.req.test_signing {
+                check_row(ui, Some(!ts), false, if ts { "Driver test-signing mode is ON" } else { "Driver signature enforcement on" }, if ts { "the Elytra anti-cheat needs it off: run \"bcdedit /set testsigning off\" as admin and restart" } else { "" });
+            }
+            if let Some(kd) = self.req.kernel_debugger {
+                check_row(ui, Some(!kd), false, if kd { "Kernel debugging is ON" } else { "Kernel debugging off" }, if kd { "the Elytra anti-cheat needs it off: run \"bcdedit /debug off\" as admin and restart" } else { "" });
+            }
             check_row(ui, self.req.secure_boot, false, "Secure Boot on (required if your PC supports it)", "");
-            check_row(ui, Some(self.finals.is_some()), false, "Game found (for the GPU and priority settings)", "");
+            let found = match &self.finals {
+                Some(f) => format!("Game found: {}", f.display()),
+                None => "Game not found: paste its folder in THE FINALS tab".into(),
+            };
+            check_row(ui, Some(self.finals.is_some()), false, &found, "");
             let on_startup = self.startup.iter().filter(|a| a.enabled).count();
             ui.horizontal(|ui| {
                 ui.label(RichText::new("   ").monospace());
@@ -460,25 +482,43 @@ impl App {
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.label(RichText::new("Game location").strong().size(16.0).color(ACCENT));
             match &self.finals {
-                Some(p) => ui.label(format!("Found: {p}")),
-                None => ui.colored_label(AMBER, "THE FINALS was not found automatically (Steam). Paste the path to Discovery.exe:"),
+                Some(f) => {
+                    ui.label(format!("Found: {}", f.display()));
+                    let exes = tweaks::finals_exes_in(f);
+                    ui.label(RichText::new(format!("Game files used for the GPU and priority settings: {}", exes.iter().map(|e| e.rsplit('\\').next().unwrap_or(e)).collect::<Vec<_>>().join(", "))).small().weak());
+                }
+                None => {
+                    ui.colored_label(AMBER, "THE FINALS was not found automatically. Paste the game folder (or any exe in it):");
+                }
             };
+            ui.label(RichText::new("No Windows user name needed: the app reads Steam's own library list, the Windows uninstall entry and common folders on every drive.").small().weak());
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.finals_input).desired_width(520.0).hint_text(r"...\THE FINALS\Discovery\Binaries\Win64\Discovery.exe"));
-                if ui.button("Use this path").clicked() {
-                    let p = self.finals_input.trim().trim_matches('"').to_string();
-                    if std::path::Path::new(&p).is_file() {
-                        self.finals = Some(p);
-                        self.refresh();
-                        self.say("Game path saved", true);
-                    } else {
-                        self.say("That file does not exist", false);
+                ui.add(egui::TextEdit::singleline(&mut self.finals_input).desired_width(460.0).hint_text(r"C:\Program Files (x86)\Steam\steamapps\common\THE FINALS"));
+                if ui.button("Paste").clicked() {
+                    if let Some(t) = crate::clip::get_text() {
+                        self.finals_input = t.trim().to_string();
+                    }
+                }
+                if ui.button("Use this").clicked() {
+                    match tweaks::finals_folder_from_input(&self.finals_input) {
+                        Some(f) => {
+                            self.finals_input = f.to_string_lossy().into_owned();
+                            self.finals = Some(f);
+                            self.refresh();
+                            self.say("Game folder saved", true);
+                        }
+                        None => self.say("No THE FINALS exe files found there", false),
                     }
                 }
                 if ui.button("Search again").clicked() {
                     self.finals = tweaks::find_finals();
-                    self.finals_input = self.finals.clone().unwrap_or_default();
+                    self.finals_input = self.finals.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
                     self.refresh();
+                    if self.finals.is_some() {
+                        self.say("THE FINALS found", true);
+                    } else {
+                        self.say("Still not found: paste the folder", false);
+                    }
                 }
             });
 
@@ -497,7 +537,13 @@ impl App {
                     ui.label(RichText::new(note).weak());
                 });
             };
-            row(ui, "Memory Integrity (Core isolation)", Some(self.req.memory_integrity), "required");
+            row(ui, "Memory Integrity (Core isolation)", Some(self.req.memory_integrity_running.unwrap_or(self.req.memory_integrity)), "listed as required by Embark");
+            if let Some(ts) = self.req.test_signing {
+                row(ui, "Driver signature enforcement", Some(!ts), "required by the Elytra anti-cheat");
+            }
+            if let Some(kd) = self.req.kernel_debugger {
+                row(ui, "Kernel debugging off", Some(!kd), "required by the Elytra anti-cheat");
+            }
             row(ui, "Secure Boot", self.req.secure_boot, "required if your PC supports it");
             ui.horizontal(|ui| {
                 if ui.button("Open Core isolation settings").clicked() {
@@ -509,6 +555,28 @@ impl App {
             });
             if self.req.secure_boot == Some(false) {
                 ui.colored_label(AMBER, "Secure Boot can only be switched on in your BIOS/UEFI. Floppa Boost never touches the BIOS.");
+            }
+
+            ui.add_space(10.0);
+            ui.label(RichText::new("In-game settings (set these in THE FINALS itself)").strong().size(16.0).color(ACCENT));
+            ui.label(RichText::new("Consensus of current competitive guides (2026). Floppa Boost doesn't edit the game's config: change them in the game's settings menu.").small().weak());
+            for (name, val) in [
+                ("Window mode", "Fullscreen"),
+                ("Resolution", "your monitor's native resolution"),
+                ("V-Sync", "Off"),
+                ("NVIDIA Reflex", "On (try On + Boost only if your GPU is at 99 % usage) / AMD: Anti-Lag 2 On"),
+                ("Upscaling", "DLSS Quality (NVIDIA RTX) or the newest FSR version on Quality, only if you need more FPS; native looks sharpest"),
+                ("Frame generation", "Off for competitive play (adds input lag)"),
+                ("Motion blur", "Off"),
+                ("Ray tracing / global illumination (RTXGI)", "Static or lowest: one of the biggest FPS costs"),
+                ("Shadows, effects, volumetrics", "Low or Medium: mostly decoration, big FPS gain"),
+                ("Textures", "as high as your graphics card's memory allows (barely costs FPS)"),
+                ("Field of view", "90 or higher"),
+            ] {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(name).strong());
+                    ui.label(RichText::new(format!("- {val}")).weak());
+                });
             }
 
             ui.add_space(10.0);
@@ -562,6 +630,9 @@ impl App {
                         ui.label(RichText::new(&app.name).strong());
                         ui.label(RichText::new(app.source).small().weak());
                     });
+                    if let Some((keep, text)) = startup::about(app) {
+                        ui.label(RichText::new(text).small().color(if keep { ACCENT } else { BLUE }));
+                    }
                     let cmd: String = app.command.chars().take(140).collect();
                     ui.label(RichText::new(cmd).small().weak().monospace());
                 });
@@ -648,7 +719,9 @@ impl eframe::App for App {
             }
             self.slow_result = Some(sl);
         }
-        self.req.memory_integrity_running = self.slow_result.as_ref().and_then(|s| s.hvci_running);
+        if self.req.memory_integrity_running.is_none() {
+            self.req.memory_integrity_running = self.slow_result.as_ref().and_then(|s| s.hvci_running);
+        }
         let done = self.restore.lock().unwrap().take();
         if let Some(r) = done {
             self.restore_busy = false;
