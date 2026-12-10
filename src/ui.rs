@@ -812,7 +812,7 @@ impl App {
             }
         });
         let mut ld = self.settings.leave_defender;
-        if ui.add_enabled(!self.busy_ui(), egui::Checkbox::new(&mut ld, "Leave all Windows Defender settings untouched")).on_hover_text("Skips the Defender exclusion for THE FINALS and the lighter Defender scans, also in Optimize the rest. Anything Floppa Boost already changed in Defender can still be switched back.").changed() {
+        if ui.add_enabled(!self.busy_ui(), egui::Checkbox::new(&mut ld, "Leave all Windows Defender settings untouched")).on_hover_text("Skips all Defender boosts (THE FINALS folder and process exclusions, lighter Defender scans), also in Optimize the rest. Anything Floppa Boost already changed in Defender can still be switched back.").changed() {
             self.settings.leave_defender = ld;
             self.settings.save();
             tweaks::LEAVE_DEFENDER.store(ld, std::sync::atomic::Ordering::SeqCst);

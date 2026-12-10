@@ -94,6 +94,8 @@ pub enum Kind {
     WifiRoamLow,
     /// Policy-based QoS: THE FINALS' traffic marked DSCP 46 (Expedited Forwarding)
     QosFinals,
+    /// Defender process exclusion (full paths) for THE FINALS' exes
+    DefenderProcess,
 }
 
 pub struct Tweak {
@@ -214,6 +216,17 @@ pub fn all() -> Vec<Tweak> {
             recommended: true,
             detect: None,
             kind: Kind::DefenderExclusion,
+        },
+        Tweak {
+            id: "defender_process",
+            name: "Files THE FINALS opens skipped by Defender's live scan",
+            desc: "Adds THE FINALS' exe files (full paths) as Defender process exclusions: files the game opens anywhere, such as its shader cache in AppData, configs and logs, are no longer scanned in real time while you play. The game files themselves stay covered by the folder exclusion above. Trade-off: Defender's network protection and attack surface reduction rules also skip these processes. Optional. Skipped when you choose to leave Defender untouched.",
+            category: Category::Gaming,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::DefenderProcess,
         },
         Tweak {
             id: "defender_light",
@@ -968,6 +981,8 @@ pub struct Backup {
     pub wifi_roam: Vec<(String, String, String)>,
     /// "Do not use NLA" before the QoS tweak (Some(Missing) = didn't exist)
     pub qos_nla: Option<Val>,
+    /// process exclusions Floppa Boost added (full exe paths)
+    pub defender_proc_added: Vec<String>,
 }
 
 fn data_dir() -> PathBuf {
@@ -1030,6 +1045,7 @@ impl Backup {
             || (id == "finals_compat_clean" && !self.compat.is_empty())
             || (id == "wifi_roam_low" && !self.wifi_roam.is_empty())
             || (id == "qos_finals" && self.qos_nla.is_some())
+            || (id == "defender_process" && !self.defender_proc_added.is_empty())
     }
 }
 
@@ -1326,6 +1342,12 @@ fn defender_targets(finals: &std::path::Path) -> Vec<String> {
 }
 
 /// current Defender path exclusions (registry first, PowerShell if the registry is hidden from admins)
+fn defender_proc_exclusions() -> Vec<String> {
+    ps("(Get-MpPreference).ExclusionProcess -join \"`n\"")
+        .map(|o| o.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with("N/A")).collect())
+        .unwrap_or_default()
+}
+
 fn defender_exclusions() -> Vec<String> {
     let v: Vec<String> = reg::values(Root::HKLM, r"SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths").into_iter().map(|(n, _)| n).collect();
     if !v.is_empty() {
@@ -1483,7 +1505,7 @@ impl Settings {
 const SHADER_CACHE_HANDLER: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\D3D Shader Cache";
 
 pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
-    if matches!(t.kind, Kind::DefenderExclusion | Kind::DefenderLight) && LEAVE_DEFENDER.load(std::sync::atomic::Ordering::SeqCst) {
+    if matches!(t.kind, Kind::DefenderExclusion | Kind::DefenderLight | Kind::DefenderProcess) && LEAVE_DEFENDER.load(std::sync::atomic::Ordering::SeqCst) {
         return Some("Skipped: you chose to leave all Windows Defender settings untouched (Boost tab).");
     }
     if t.id == "power_mode_best" && active_plan().map_or(false, |p| p != BALANCED_PLAN) {
@@ -1754,6 +1776,14 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::EeeOff => eee_props().iter().all(|p| p.value == p.off),
         Kind::WifiRoamLow => roam_props().iter().all(|p| p.value == p.off),
         Kind::QosFinals => qos_finals_on(),
+        Kind::DefenderProcess => match finals {
+            Some(f) => {
+                let exes = finals_exes_in(f);
+                let have = defender_proc_exclusions();
+                !exes.is_empty() && exes.iter().all(|e| have.iter().any(|h| h.eq_ignore_ascii_case(e)))
+            }
+            None => false,
+        },
         Kind::TrimOn => trim_disabled() == Some(0),
         Kind::ServiceOff(name) => service_start(name) == Some(4),
         Kind::DefenderLight => defender_scan().map_or(false, |(low, load)| low && load <= 30),
@@ -1945,6 +1975,18 @@ pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), 
                 b.save();
                 let v = if cleaned.trim().is_empty() || cleaned.trim() == "~" { Val::Missing } else { Val::Str(cleaned) };
                 reg::write(root, COMPAT_KEY, &name, &v)?;
+            }
+        }
+        Kind::DefenderProcess => {
+            let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
+            let have = defender_proc_exclusions();
+            for exe in finals_exes_in(f) {
+                if have.iter().any(|h| h.eq_ignore_ascii_case(&exe)) {
+                    continue; // yours already: never removed later
+                }
+                ps(&format!("Add-MpPreference -ExclusionProcess '{}'", exe.replace('\'', "''")))?;
+                b.defender_proc_added.push(exe);
+                b.save();
             }
         }
         Kind::DefenderExclusion => {
@@ -2308,6 +2350,11 @@ pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(),
             }
         }
         Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals => revert_extra(t, b)?,
+        Kind::DefenderProcess => {
+            for p in std::mem::take(&mut b.defender_proc_added) {
+                ps(&format!("Remove-MpPreference -ExclusionProcess '{}'", p.replace('\'', "''")))?;
+            }
+        }
         Kind::DefenderExclusion => {
             for p in std::mem::take(&mut b.defender_added) {
                 ps(&format!("Remove-MpPreference -ExclusionPath '{}'", p.replace('\'', "''")))?;

@@ -1,6 +1,6 @@
 {
-  "version": "0.36.0",
-  "sha256": "a33324c4f4244d6a3446cbc9d327866bb86fb4a7cfb3242e3a6482eacc612283",
+  "version": "0.37.0",
+  "sha256": "431bdc448919435fb5fec2f72b8d8cd0a0c33d136e6ba76bbde2ebea93e51667",
   "file": "FloppaBoost.exe",
-  "notes": "Full CPU speed on latency hints"
+  "notes": "Optional Defender process exclusions for THE FINALS"
 }
