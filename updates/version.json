@@ -1,6 +1,6 @@
 {
-  "version": "0.39.2",
-  "sha256": "07934d4d7b686086bbc91297ba2212b8fffcd4979ec02c7a577b33ec8d8fcb35",
+  "version": "0.40.0",
+  "sha256": "c1c34697a2f88433352723dd8ea8d9690b198fe55add9111a5d9fe28642c2052",
   "file": "FloppaBoost.exe",
-  "notes": "Windows VRR optional"
+  "notes": "Graphics power settings max performance; Clear shader caches button (Embark stutter fix)"
 }

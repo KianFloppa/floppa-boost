@@ -780,3 +780,62 @@ mod lane_tests {
         assert_eq!(pcie_from_lanes(&v), Some(("RTX".into(), 16, 16)));
     }
 }
+
+
+/// THE FINALS (Discovery*.exe) or its anti-cheat is running right now (process list only)
+pub fn finals_running() -> bool {
+    let Ok(o) = crate::run::run("tasklist", &["/fo", "csv", "/nh"], 10) else { return false };
+    o.stdout.lines().filter_map(|l| l.split(',').next()).map(|n| n.trim_matches('"').to_lowercase()).any(|n| n.starts_with("discovery"))
+}
+
+/// Embark's stutter fix: delete the graphics driver's shader caches and the DirectX Shader Cache.
+/// Files in use are skipped; links/junctions are never followed. Returns (bytes deleted, files skipped).
+pub fn clear_shader_caches() -> Result<(u64, u64), String> {
+    if finals_running() {
+        return Err("close THE FINALS first".into());
+    }
+    let local = std::env::var("LOCALAPPDATA").map_err(|_| "LOCALAPPDATA not set".to_string())?;
+    let profile = std::env::var("USERPROFILE").unwrap_or_default();
+    let mut dirs: Vec<std::path::PathBuf> = vec![
+        std::path::Path::new(&local).join(r"AMD\DxCache"),
+        std::path::Path::new(&local).join(r"AMD\DxcCache"),
+        std::path::Path::new(&local).join(r"NVIDIA\DXCache"),
+        std::path::Path::new(&local).join(r"Intel\ShaderCache"),
+        std::path::Path::new(&local).join("D3DSCache"),
+    ];
+    if !profile.is_empty() {
+        dirs.push(std::path::Path::new(&profile).join(r"AppData\LocalLow\AMD\DxCache"));
+    }
+    let (mut freed, mut skipped) = (0u64, 0u64);
+    fn walk(dir: &std::path::Path, freed: &mut u64, skipped: &mut u64) {
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        for e in rd.flatten() {
+            let p = e.path();
+            let Ok(m) = std::fs::symlink_metadata(&p) else { continue };
+            if m.file_type().is_symlink() {
+                continue;
+            }
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                if m.file_attributes() & 0x400 != 0 {
+                    continue; // reparse point (junction): never follow
+                }
+            }
+            if m.is_dir() {
+                walk(&p, freed, skipped);
+                let _ = std::fs::remove_dir(&p); // only succeeds when empty
+            } else if std::fs::remove_file(&p).is_ok() {
+                *freed += m.len();
+            } else {
+                *skipped += 1;
+            }
+        }
+    }
+    for d in dirs {
+        if d.is_dir() {
+            walk(&d, &mut freed, &mut skipped);
+        }
+    }
+    Ok((freed, skipped))
+}

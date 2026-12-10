@@ -42,6 +42,8 @@ pub struct App {
     refresh_rate: Option<checks::Refresh>,
     monitor_igpu: Option<(String, String)>,
     game_compressed: (usize, usize),
+    /// shader cache reset: None = idle, Some(None) = running, Some(Some(result)) = finished
+    shader_job: Arc<Mutex<Option<Option<Result<(u64, u64), String>>>>>,
     drivers: Vec<checks::Driver>,
     disks: Vec<checks::Disk>,
     pagefile_on: bool,
@@ -113,6 +115,7 @@ impl App {
             refresh_rate: None,
             monitor_igpu: None,
             game_compressed: (0, 0),
+            shader_job: Arc::new(Mutex::new(None)),
             drivers: vec![],
             disks: vec![],
             pagefile_on: true,
@@ -944,6 +947,42 @@ impl App {
             });
             if self.req.secure_boot == Some(false) {
                 ui.colored_label(AMBER, "Secure Boot can only be switched on in your BIOS/UEFI. Floppa Boost never touches the BIOS.");
+            }
+
+            ui.add_space(10.0);
+            ui.label(RichText::new("Shader cache reset (Embark's stutter fix)").strong().size(16.0).color(ACCENT));
+            ui.label("Embark's help page for stuttering and freezing: with the game closed, delete your graphics driver's shader cache and Windows' DirectX Shader Cache. Use it when stutter starts after a driver or game update. The first match afterwards loads shaders longer, then it's smooth again.");
+            let busy = self.shader_job.lock().map(|j| j.is_some() && j.as_ref().map_or(false, |r| r.is_none())).unwrap_or(false);
+            ui.horizontal(|ui| {
+                if ui.add_enabled(!busy && !self.busy_ui(), egui::Button::new("Clear shader caches")).clicked() {
+                    let job = self.shader_job.clone();
+                    if let Ok(mut j) = job.lock() {
+                        *j = Some(None);
+                    }
+                    let ctx = ui.ctx().clone();
+                    std::thread::spawn(move || {
+                        let r = checks::clear_shader_caches();
+                        if let Ok(mut j) = job.lock() {
+                            *j = Some(Some(r));
+                        }
+                        ctx.request_repaint();
+                    });
+                }
+                if busy {
+                    ui.spinner();
+                    ui.label("Clearing...");
+                }
+            });
+            let done = self.shader_job.lock().ok().and_then(|mut j| if matches!(*j, Some(Some(_))) { j.take().flatten() } else { None });
+            if let Some(r) = done {
+                match r {
+                    Ok((bytes, skipped)) => {
+                        let mb = bytes as f64 / 1_048_576.0;
+                        self.say(format!("Shader caches cleared: {mb:.0} MB{}", if skipped > 0 { format!(", {skipped} files in use skipped") } else { String::new() }), true);
+                        tweaks::log_change(&format!("Shader caches cleared ({mb:.0} MB)"));
+                    }
+                    Err(e) => self.say(format!("Shader caches: {e}"), false),
+                }
             }
 
             ui.add_space(10.0);

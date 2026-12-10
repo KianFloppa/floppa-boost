@@ -116,6 +116,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.40.0** (2026-12-10): New: graphics power settings at maximum performance on AC (ATI PowerPlay f693fb01…/191f65b5… = 2, Intel Graphics Power Plan 44f3beca…/3619c3f2… = 2, switchable graphics GPU preference e276e160…/a1662ab2… = 2, AMD power slider c763b4ec…/7ec1751b… = 3; only those present). THE FINALS tab: "Clear shader caches" button following Embark's stutter article (AMD\DxCache + DxcCache, LocalLow\AMD\DxCache, NVIDIA\DXCache, Intel\ShaderCache, D3DSCache; refuses while the game runs, skips files in use, never follows links). Compared with WinUtil and Winhance (see research).
 - **0.39.2** (2026-12-10): Windows variable refresh rate made optional (not recommended): it only affects games without native VRR support, so it does nothing for THE FINALS; clearer description (Blur Busters: above the VRR range with V-Sync off, VRR disengages and adds no frame delay).
 - **0.39.1** (2026-12-10): Corrected the Auto HDR description: THE FINALS has no native HDR (Steam community, 2023-2024), so Auto HDR is how it gets HDR on an HDR monitor.
 - **0.39.0** (2026-12-10): New: Windows variable refresh rate on (`DirectXUserGlobalSettings` VRROptimizeEnable=1), Auto HDR off (optional, AutoHDREnable=0; missing key = off). Checked and not added: Xbox Mode (LTT Labs measured no FPS gain, only 0.6-1.2 GB less committed memory at idle), Auto SR (Copilot+ PCs with NPU only), Advanced Shader Delivery (Store / Xbox app games only so far).

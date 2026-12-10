@@ -98,6 +98,8 @@ pub enum Kind {
     DefenderProcess,
     /// IP/TCP/UDP checksum offloads back to Rx & Tx Enabled
     ChecksumOn,
+    /// several power settings from different subgroups: (subgroup, setting, AC value)
+    PowerMulti(&'static [(&'static str, &'static str, u32)]),
 }
 
 pub struct Tweak {
@@ -405,6 +407,22 @@ pub fn all() -> Vec<Tweak> {
             recommended: true,
             detect: None,
             kind: Kind::PowerSetting { sub: "54533251-82be-4824-96c1-47b60b740d00", settings: &["619b7505-003b-4e82-b7a6-4dd29c300971", "619b7505-003b-4e82-b7a6-4dd29c300972"], on: 100, default_off: 99 },
+        },
+        Tweak {
+            id: "gpu_power_max",
+            name: "Graphics power settings: maximum performance (plugged in)",
+            desc: "Graphics drivers can add their own power-saving settings to your power plan: \"ATI PowerPlay\" (AMD), \"Intel Graphics Power Plan\", the switchable-graphics GPU preference and the AMD power slider on Ryzen laptops. This sets every one your PC has to maximum performance while plugged in. Only the ones that exist on your PC are changed.",
+            category: Category::Power,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::PowerMulti(&[
+                ("f693fb01-e858-4f00-b20f-f30e12ac06d6", "191f65b5-d45c-4a4f-8aae-1ab8bfd980e6", 2),
+                ("44f3beca-a7c0-460e-9df2-bb8b99e0cba6", "3619c3f2-afb2-4afc-b0e9-e7fef372de36", 2),
+                ("e276e160-7cb0-43c6-b20b-73f5dce39954", "a1662ab2-9d34-4e53-ba8b-2639b9e20857", 2),
+                ("c763b4ec-0e50-4b6b-9bed-2b92a6ee884e", "7ec1751b-60ed-4588-afb5-9819d3d77d90", 3),
+            ]),
         },
         Tweak {
             id: "throttle_states_off",
@@ -1817,6 +1835,10 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
             let vals: Vec<u32> = settings.iter().filter_map(|st| power_setting_ac(sub, st)).collect();
             !vals.is_empty() && vals.iter().all(|v| v == on)
         }
+        Kind::PowerMulti(list) => {
+            let vals: Vec<bool> = list.iter().filter_map(|(sub, st, on)| power_setting_ac(sub, st).map(|v| v == *on)).collect();
+            !vals.is_empty() && vals.iter().all(|ok| *ok)
+        }
         Kind::PowerModeBest => power_mode().map_or(false, |g| guid_str(&g) == guid_str(&BEST_PERF)),
         Kind::AccessKeys => access_flags().map_or(false, |f| f.iter().all(|x| x & HOTKEYACTIVE == 0)),
         Kind::HibernateOff => hibernate_on() == Some(false),
@@ -1926,6 +1948,7 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
         Kind::WifiRoamLow if roam_props().is_empty() && b.wifi_roam.is_empty() => return Status::Unsupported,
         Kind::ChecksumOn if checksum_props().is_empty() && b.checksum.is_empty() => return Status::Unsupported,
         Kind::PowerSetting { sub, settings, .. } if settings.iter().all(|st| power_setting_ac(sub, st).is_none()) => return Status::Unsupported,
+        Kind::PowerMulti(list) if list.iter().all(|(sub, st, _)| power_setting_ac(sub, st).is_none()) => return Status::Unsupported,
         Kind::TrimOn if trim_disabled().is_none() => return Status::Unsupported,
         Kind::ServiceOff(name) if service_start(name).is_none() => return Status::Unsupported,
         Kind::DefenderLight if defender_scan().is_none() && b.defender_scan.is_none() => return Status::Unsupported,
@@ -2024,7 +2047,7 @@ pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), 
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn => apply_extra(t, b)?,
         Kind::CompatClean => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             for (root, name, old, cleaned) in compat_entries(f) {
@@ -2099,6 +2122,24 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             }
             if !any {
                 return Err("this power setting doesn't exist on this PC".into());
+            }
+            powercfg(&["/setactive", "SCHEME_CURRENT"])?;
+        }
+        Kind::PowerMulti(list) => {
+            let plan = active_plan().ok_or("could not read the active power plan")?;
+            let mut any = false;
+            for (sub, st, on) in list.iter() {
+                let Some(old) = power_setting_ac(sub, st) else { continue };
+                any = true;
+                let key = format!("{}|{st}", t.id);
+                if !b.power_settings.contains_key(&key) {
+                    b.power_settings.insert(key, (plan.clone(), old));
+                    b.save();
+                }
+                powercfg(&["/setacvalueindex", "SCHEME_CURRENT", sub, st, &on.to_string()])?;
+            }
+            if !any {
+                return Err("these power settings don't exist on this PC".into());
             }
             powercfg(&["/setactive", "SCHEME_CURRENT"])?;
         }
@@ -2285,6 +2326,15 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             }
             powercfg(&["/setactive", "SCHEME_CURRENT"])?;
         }
+        Kind::PowerMulti(list) => {
+            for (sub, st, _) in list.iter() {
+                let key = format!("{}|{st}", t.id);
+                let Some((plan, old)) = b.power_settings.remove(&key) else { continue };
+                let plan = if plan_exists(&plan) { plan } else { "SCHEME_CURRENT".into() };
+                powercfg(&["/setacvalueindex", &plan, sub, st, &old.to_string()])?;
+            }
+            powercfg(&["/setactive", "SCHEME_CURRENT"])?;
+        }
         Kind::PowerModeBest => {
             let prev = b.power_mode_prev.take().and_then(|g| parse_guid(&g)).unwrap_or(BALANCED_MODE);
             set_power_mode(&prev)?;
@@ -2424,7 +2474,7 @@ pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(),
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn => revert_extra(t, b)?,
         Kind::DefenderProcess => {
             for p in std::mem::take(&mut b.defender_proc_added) {
                 ps(&format!("Remove-MpPreference -ExclusionProcess '{}'", p.replace('\'', "''")))?;

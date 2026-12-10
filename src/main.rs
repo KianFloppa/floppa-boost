@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "Windows variable refresh rate is now optional (it does nothing for THE FINALS) and no longer part of Optimize the rest.";
+pub const WHATS_NEW: &str = "new: graphics power settings at maximum performance (plugged in), and a Clear shader caches button in THE FINALS tab (Embark's official stutter fix).";
 
 fn main() -> eframe::Result<()> {
     unsafe {
