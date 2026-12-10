@@ -1,6 +1,6 @@
 {
-  "version": "0.15.1",
-  "sha256": "323a96e9bf2f0ae80e826f9988b31035735ccce3f17ca9207d75b8284d304cba",
+  "version": "0.16.0",
+  "sha256": "e3130f924554d4a428a890cf121eba6aab115d93506fc9be26c3f43e3a12ae74",
   "file": "FloppaBoost.exe",
-  "notes": "Fixed the power mode item, Close buttons for RAM-heavy apps, Free standby memory"
+  "notes": "Option to leave all Windows Defender settings untouched; RSS on; optional HDD never sleep and NTFS last-access off"
 }

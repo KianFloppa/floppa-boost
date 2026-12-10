@@ -82,6 +82,10 @@ pub enum Kind {
     TasksOff(&'static [(&'static str, &'static str)]),
     /// Microsoft Defender scheduled scans: low CPU priority + lower average CPU limit
     DefenderLight,
+    /// Receive Side Scaling on for physical adapters that support it
+    RssOn,
+    /// NTFS last access time updates off (fsutil disablelastaccess)
+    LastAccessOff,
 }
 
 pub struct Tweak {
@@ -364,6 +368,17 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::EeeOff,
         },
         Tweak {
+            id: "rss_on",
+            name: "Receive Side Scaling (RSS) on",
+            desc: "Network traffic is processed on several CPU cores instead of one, so a busy match never piles all network work onto the core the game needs. Windows default; some tweak tools turn it off. Only adapters that support it (most Ethernet, few Wi-Fi). Your connection may drop for a second while it is applied.",
+            category: Category::Network,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::RssOn,
+        },
+        Tweak {
             id: "wifi_max_perf",
             name: "Wi-Fi power saving off (plugged in)",
             desc: "Wi-Fi adapter power saving mode set to Maximum Performance in your active power plan, so the Wi-Fi chip doesn't doze between packets. Only matters if you play over Wi-Fi.",
@@ -442,6 +457,28 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::Reg(vec![
                 RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy", name: "LetAppsRunInBackground", on: d(2), default_off: Val::Missing, when_missing: Val::Missing },
             ]),
+        },
+        Tweak {
+            id: "hdd_never_sleep",
+            name: "Hard disks never go to sleep (plugged in)",
+            desc: "Only matters if you have a hard disk (HDD): it no longer spins down after 20 idle minutes, so a game or Steam library on it never stutters while the disk spins back up. SSDs are not affected. Optional.",
+            category: Category::Storage,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::PowerSetting { sub: "0012ee47-9041-4b5d-9b77-535fba8b1442", settings: &["6738e2c4-e8a5-4a42-b16a-e040e769756e"], on: 0, default_off: 1200 },
+        },
+        Tweak {
+            id: "last_access_off",
+            name: "NTFS last-access timestamps off",
+            desc: "Windows stops writing a \"last opened\" time to a file every time it is read. Windows already skips this on drives over 128 GB, so the gain is small; it mainly helps smaller drives. Needs a restart. Optional.",
+            category: Category::Storage,
+            impact: Impact::Low,
+            restart: true,
+            recommended: false,
+            detect: None,
+            kind: Kind::LastAccessOff,
         },
         Tweak {
             id: "hibernate_off",
@@ -682,6 +719,10 @@ pub struct Backup {
     pub tasks: Vec<String>,
     /// Defender before: (low CPU priority, average CPU load factor)
     pub defender_scan: Option<(bool, u32)>,
+    /// adapters where Floppa Boost turned RSS on
+    pub rss: Vec<String>,
+    /// old disablelastaccess value
+    pub last_access_old: Option<u32>,
 }
 
 fn data_dir() -> PathBuf {
@@ -721,6 +762,8 @@ impl Backup {
             || (id == "diagtrack_off" && self.services.contains_key("DiagTrack"))
             || (id == "telemetry_tasks_off" && !self.tasks.is_empty())
             || (id == "defender_light" && self.defender_scan.is_some())
+            || (id == "rss_on" && !self.rss.is_empty())
+            || (id == "last_access_off" && self.last_access_old.is_some())
     }
 }
 
@@ -1121,7 +1164,31 @@ pub fn dual_ccd_x3d() -> bool {
 }
 
 /// Why a tweak should not be used on this PC (None = fine)
+/// "Leave all Windows Defender settings untouched" (user setting)
+pub static LEAVE_DEFENDER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub leave_defender: bool,
+}
+
+impl Settings {
+    pub fn load() -> Self {
+        std::fs::read(data_dir().join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+    pub fn save(&self) {
+        let _ = std::fs::create_dir_all(data_dir());
+        if let Ok(j) = serde_json::to_vec_pretty(self) {
+            let _ = std::fs::write(data_dir().join("settings.json"), j);
+        }
+    }
+}
+
 pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
+    if matches!(t.kind, Kind::DefenderExclusion | Kind::DefenderLight) && LEAVE_DEFENDER.load(std::sync::atomic::Ordering::SeqCst) {
+        return Some("Skipped: you chose to leave all Windows Defender settings untouched (Boost tab).");
+    }
     if t.id == "power_mode_best" && active_plan().map_or(false, |p| p != BALANCED_PLAN) {
         return Some("Not needed: Windows only has the power mode slider on the Balanced plan. Your power plan (e.g. Ultimate Performance) already decides the CPU speed, and the CPU boost tweaks above cover the rest.");
     }
@@ -1173,6 +1240,30 @@ fn eee_props() -> Vec<EeeProp> {
 }
 
 // ---------------- TRIM ----------------
+
+/// physical connected adapters that support RSS: (name, enabled)
+fn rss_states() -> Vec<(String, bool)> {
+    let out = ps("Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | ForEach-Object { $r = Get-NetAdapterRss -Name $_.Name -ErrorAction SilentlyContinue; if ($r) { $_.Name + '|' + $r.Enabled } }").unwrap_or_default();
+    out.lines()
+        .filter_map(|l| {
+            let (n, v) = l.trim().rsplit_once('|')?;
+            Some((n.to_string(), v.trim().eq_ignore_ascii_case("true")))
+        })
+        .collect()
+}
+
+/// disablelastaccess 0-3 (registry value is 0x8000000X when system managed)
+fn last_access() -> Option<u32> {
+    match reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\FileSystem", "NtfsDisableLastAccessUpdate") {
+        Val::Dword(v) => Some(if v & 0x8000_0000 != 0 { 2 + (v & 1) } else { v & 1 }),
+        _ => Some(2),
+    }
+}
+
+fn fsutil_set(what: &str, v: u32) -> Result<(), String> {
+    let o = crate::run::run("fsutil", &["behavior", "set", what, &v.to_string()], 15)?;
+    if o.ok { Ok(()) } else { Err(format!("fsutil refused {what}")) }
+}
 
 fn trim_disabled() -> Option<u32> {
     let o = crate::run::run("fsutil", &["behavior", "query", "DisableDeleteNotify"], 10).ok()?;
@@ -1319,6 +1410,8 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::TrimOn => trim_disabled() == Some(0),
         Kind::ServiceOff(name) => service_start(name) == Some(4),
         Kind::DefenderLight => defender_scan().map_or(false, |(low, load)| low && load <= 30),
+        Kind::RssOn => rss_states().iter().all(|(_, on)| *on),
+        Kind::LastAccessOff => last_access().map_or(false, |v| v == 1 || v == 3),
         Kind::TasksOff(list) => {
             let st = task_states(list);
             !st.is_empty() && st.iter().all(|(_, enabled)| !enabled)
@@ -1398,6 +1491,7 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
         Kind::TrimOn if trim_disabled().is_none() => return Status::Unsupported,
         Kind::ServiceOff(name) if service_start(name).is_none() => return Status::Unsupported,
         Kind::DefenderLight if defender_scan().is_none() && b.defender_scan.is_none() => return Status::Unsupported,
+        Kind::RssOn if rss_states().is_empty() && b.rss.is_empty() => return Status::Unsupported,
         Kind::TasksOff(list) if task_states(list).is_empty() && b.tasks.is_empty() => return Status::Unsupported,
         _ => {}
     }
@@ -1490,7 +1584,7 @@ pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), 
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff => apply_extra(t, b)?,
         Kind::DefenderExclusion => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             let have = defender_exclusions();
@@ -1588,6 +1682,25 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
                 ))?;
             }
         }
+        Kind::RssOn => {
+            for (name, on) in rss_states() {
+                if on {
+                    continue;
+                }
+                ps(&format!("Enable-NetAdapterRss -Name '{}'", name.replace('\'', "''")))?;
+                if !b.rss.contains(&name) {
+                    b.rss.push(name);
+                    b.save();
+                }
+            }
+        }
+        Kind::LastAccessOff => {
+            if b.last_access_old.is_none() {
+                b.last_access_old = Some(last_access().unwrap_or(2));
+                b.save();
+            }
+            fsutil_set("disablelastaccess", 1)?;
+        }
         Kind::DefenderLight => {
             let cur = defender_scan().ok_or("Windows Defender isn't active (another antivirus?)")?;
             if b.defender_scan.is_none() {
@@ -1679,6 +1792,15 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
                 ps(&format!("Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'", a.replace('\'', "''"), k.replace('\'', "''"), v.replace('\'', "''")))?;
             }
         }
+        Kind::RssOn => {
+            for name in std::mem::take(&mut b.rss) {
+                ps(&format!("Disable-NetAdapterRss -Name '{}'", name.replace('\'', "''")))?;
+            }
+        }
+        Kind::LastAccessOff => {
+            let old = b.last_access_old.take().unwrap_or(2);
+            fsutil_set("disablelastaccess", old)?;
+        }
         Kind::DefenderLight => {
             let (low, load) = b.defender_scan.take().unwrap_or((false, 50));
             ps(&format!("Set-MpPreference -EnableLowCpuPriority ${} -ScanAvgCPULoadFactor {}", if low { "true" } else { "false" }, load.clamp(5, 100)))?;
@@ -1757,7 +1879,7 @@ pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(),
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff => revert_extra(t, b)?,
         Kind::DefenderExclusion => {
             for p in std::mem::take(&mut b.defender_added) {
                 ps(&format!("Remove-MpPreference -ExclusionPath '{}'", p.replace('\'', "''")))?;

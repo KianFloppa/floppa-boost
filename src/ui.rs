@@ -62,6 +62,7 @@ pub struct App {
     first_done: bool,
     /// background "Optimize the rest"
     batch: Arc<Mutex<Batch>>,
+    settings: tweaks::Settings,
 }
 
 #[derive(Default)]
@@ -126,7 +127,9 @@ impl App {
             checking: false,
             first_done: false,
             batch: Arc::new(Mutex::new(Batch::default())),
+            settings: tweaks::Settings::load(),
         };
+        tweaks::LEAVE_DEFENDER.store(app.settings.leave_defender, std::sync::atomic::Ordering::SeqCst);
         app.state = vec![Status::Off; app.tweaks.len()];
         app.start_update(&cc.egui_ctx);
         app.refresh_async(&cc.egui_ctx);
@@ -711,6 +714,14 @@ impl App {
                 self.say("Everything is back to your original settings.", true);
             }
         });
+        let mut ld = self.settings.leave_defender;
+        if ui.add_enabled(!self.busy_ui(), egui::Checkbox::new(&mut ld, "Leave all Windows Defender settings untouched")).on_hover_text("Skips the Defender exclusion for THE FINALS and the lighter Defender scans, also in Optimize the rest. Anything Floppa Boost already changed in Defender can still be switched back.").changed() {
+            self.settings.leave_defender = ld;
+            self.settings.save();
+            tweaks::LEAVE_DEFENDER.store(ld, std::sync::atomic::Ordering::SeqCst);
+            self.refresh_async(&ui.ctx().clone());
+            self.say(if ld { "Windows Defender settings will be left untouched" } else { "Defender tweaks are available again" }, true);
+        }
         ui.label(RichText::new("Make a restore point first if you want an extra safety net. Every switch can be turned back off to restore your exact old value.").weak());
         ui.add_space(6.0);
 
