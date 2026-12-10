@@ -1,6 +1,6 @@
 {
-  "version": "0.22.0",
-  "sha256": "10f80deed29bc0a2ff817a4e0707078cf3976847d14d43c1c423f6af329b9eef",
+  "version": "0.23.0",
+  "sha256": "438d849f6c2b2117e57286fb6f12b193ffdca03e4fbc798a0ea3eb8c5dc56877",
   "file": "FloppaBoost.exe",
-  "notes": "Checks: compressed THE FINALS files, game on USB drive"
+  "notes": "Remove old compatibility settings from THE FINALS"
 }

@@ -215,3 +215,6 @@ Checked on the user's PC (Steam, default path `C:\Program Files (x86)\Steam\stea
 ## v0.22.0 (2026-12-10)
 - **Compressed game files:** NTFS compression ("Compress this drive to save disk space" / folder Advanced attributes) sets FILE_ATTRIBUTE_COMPRESSED (0x800); every read is decompressed by the CPU. UE5 streams pak/IoStore (.ucas/.utoc) data during play, so this adds CPU work and stutter. Advice only; Floppa Boost doesn't uncompress (would take a long time and needs free space).
 - **USB game drive:** Get-PhysicalDisk BusType USB; external drives are slower and can spin down/sleep. Advice: Steam "Move install folder".
+
+## v0.23.0 (2026-12-10)
+- **Compatibility flags:** the exe Properties > Compatibility tab writes to `HKCU` (or `HKLM` for all users) `Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers`, value name = full exe path, data = "~ FLAG FLAG". DISABLEDXMAXIMIZEDWINDOWEDMODE = "Disable fullscreen optimizations"; WIN7RTM/WIN8RTM etc. = compatibility mode. Microsoft's Optimizations for windowed games / flip model article explains that flip-model presentation reduces latency; fullscreen optimizations are how Windows gives borderless/fullscreen DX games flip-model behaviour. Only flags in the game folder are touched; RUNASADMIN and DPI flags stay.

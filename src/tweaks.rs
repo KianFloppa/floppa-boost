@@ -88,6 +88,8 @@ pub enum Kind {
     LastAccessOff,
     /// TCP receive window auto-tuning back to Windows' default (normal)
     TcpAutotune,
+    /// remove old compatibility-mode flags from THE FINALS' exes
+    CompatClean,
 }
 
 pub struct Tweak {
@@ -161,6 +163,17 @@ pub fn all() -> Vec<Tweak> {
                 RegSet { root: Root::HKCU, path: r"System\GameConfigStore", name: "GameDVR_Enabled", on: d(0), default_off: d(1), when_missing: d(1) },
                 RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\GameDVR", name: "AppCaptureEnabled", on: d(0), default_off: d(1), when_missing: d(1) },
             ]),
+        },
+        Tweak {
+            id: "finals_compat_clean",
+            name: "Remove old compatibility settings from THE FINALS",
+            desc: "Removes \"Disable fullscreen optimizations\", \"Run in compatibility mode for Windows 7/8\" and reduced-colour settings from the game's exe files if someone set them (old guides recommend this). On a DirectX 12 game they block the modern flip-model presentation and can add latency. Other settings like Run as administrator stay. Switching it back restores the old settings.",
+            category: Category::Gaming,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::CompatClean,
         },
         Tweak {
             id: "finals_gpu",
@@ -760,6 +773,8 @@ pub struct Backup {
     pub last_access_old: Option<u32>,
     /// old TCP auto-tuning level (disabled, highlyrestricted, restricted, experimental)
     pub tcp_autotune_old: Option<String>,
+    /// compatibility flags removed from THE FINALS: "HKCU|<exe path>" -> old value
+    pub compat: BTreeMap<String, Val>,
 }
 
 fn data_dir() -> PathBuf {
@@ -802,6 +817,7 @@ impl Backup {
             || (id == "rss_on" && !self.rss.is_empty())
             || (id == "last_access_off" && self.last_access_old.is_some())
             || (id == "tcp_autotune" && self.tcp_autotune_old.is_some())
+            || (id == "finals_compat_clean" && !self.compat.is_empty())
     }
 }
 
@@ -848,6 +864,35 @@ pub const FINALS_EXES: &[&str] = &[
 ];
 
 /// All THE FINALS exe files that exist in a game folder.
+const COMPAT_KEY: &str = r"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers";
+
+/// compatibility flags that hurt or do nothing on a modern DX12 game
+fn harmful_compat(flag: &str) -> bool {
+    let f = flag.to_uppercase();
+    f.starts_with("WIN") || f.starts_with("VISTA") || f.starts_with("NT4") || f == "DISABLEDXMAXIMIZEDWINDOWEDMODE" || f == "256COLOR" || f == "16BITCOLOR" || f == "640X480" || f == "DISABLETHEMES"
+}
+
+/// entries for exes in THE FINALS' folder that carry harmful flags: (root, value name, old data, data without those flags)
+fn compat_entries(folder: &std::path::Path) -> Vec<(Root, String, String, String)> {
+    let prefix = folder.to_string_lossy().to_lowercase();
+    let mut out = Vec::new();
+    for root in [Root::HKCU, Root::HKLM] {
+        for (name, val) in reg::values(root, COMPAT_KEY) {
+            let Val::Str(data) = val else { continue };
+            if !name.to_lowercase().starts_with(&prefix) {
+                continue;
+            }
+            let flags: Vec<&str> = data.split_whitespace().collect();
+            if !flags.iter().any(|f| harmful_compat(f)) {
+                continue;
+            }
+            let kept: Vec<&str> = flags.into_iter().filter(|f| !harmful_compat(f)).collect();
+            out.push((root, name, data.clone(), kept.join(" ")));
+        }
+    }
+    out
+}
+
 pub fn finals_exes_in(folder: &std::path::Path) -> Vec<String> {
     FINALS_EXES
         .iter()
@@ -1468,6 +1513,7 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::RssOn => rss_states().iter().all(|(_, on)| *on),
         Kind::LastAccessOff => last_access().map_or(false, |v| v == 1 || v == 3),
         Kind::TcpAutotune => tcp_autotune().map_or(false, |v| v == "normal"),
+        Kind::CompatClean => finals.as_ref().map_or(true, |f| compat_entries(f).is_empty()),
         Kind::TasksOff(list) => {
             let st = task_states(list);
             !st.is_empty() && st.iter().all(|(_, enabled)| !enabled)
@@ -1548,6 +1594,7 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
         Kind::ServiceOff(name) if service_start(name).is_none() => return Status::Unsupported,
         Kind::DefenderLight if defender_scan().is_none() && b.defender_scan.is_none() => return Status::Unsupported,
         Kind::RssOn if rss_states().is_empty() && b.rss.is_empty() => return Status::Unsupported,
+        Kind::CompatClean if finals.is_none() && b.compat.is_empty() => return Status::Unsupported,
         Kind::TcpAutotune if tcp_autotune().is_none() && b.tcp_autotune_old.is_none() => return Status::Unsupported,
         Kind::TasksOff(list) if task_states(list).is_empty() && b.tasks.is_empty() => return Status::Unsupported,
         _ => {}
@@ -1642,6 +1689,16 @@ pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), 
             }
         }
         Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune => apply_extra(t, b)?,
+        Kind::CompatClean => {
+            let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
+            for (root, name, old, cleaned) in compat_entries(f) {
+                let key = format!("{}|{}", if matches!(root, Root::HKLM) { "HKLM" } else { "HKCU" }, name);
+                b.compat.entry(key).or_insert(Val::Str(old));
+                b.save();
+                let v = if cleaned.trim().is_empty() || cleaned.trim() == "~" { Val::Missing } else { Val::Str(cleaned) };
+                reg::write(root, COMPAT_KEY, &name, &v)?;
+            }
+        }
         Kind::DefenderExclusion => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             let have = defender_exclusions();
@@ -1941,6 +1998,14 @@ pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(),
                 None => dx_set(key, Some(off))?,
             }
             b.dx.remove(t.id);
+        }
+        Kind::CompatClean => {
+            for (key, old) in std::mem::take(&mut b.compat) {
+                if let Some((r, name)) = key.split_once('|') {
+                    let root = if r == "HKLM" { Root::HKLM } else { Root::HKCU };
+                    reg::write(root, COMPAT_KEY, name, &old)?;
+                }
+            }
         }
         Kind::GpuPrefFinals => {
             if let Some((p, old)) = b.gpu.take() {
