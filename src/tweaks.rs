@@ -187,6 +187,20 @@ pub fn all() -> Vec<Tweak> {
             ]),
         },
         Tweak {
+            id: "game_bar_popups_off",
+            name: "Game Bar: no start-up tips, no controller shortcut",
+            desc: "Stops the Xbox Game Bar from showing its tip pop-up when a game starts and from opening when the big button on a controller is pressed (Settings > Gaming > Game Bar). An open Game Bar overlay costs FPS and takes the focus away from the game. Win+G still opens it.",
+            category: Category::Gaming,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\GameBar", name: "UseNexusForGameBarEnabled", on: d(0), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\GameBar", name: "ShowStartupPanel", on: d(0), default_off: d(1), when_missing: d(1) },
+            ]),
+        },
+        Tweak {
             id: "finals_compat_clean",
             name: "Remove old compatibility settings from THE FINALS",
             desc: "Removes \"Disable fullscreen optimizations\", \"Run in compatibility mode for Windows 7/8\", reduced-colour settings and a Fault Tolerant Heap entry (Windows adds that by itself after repeated crashes and it slows the game's memory handling) from the game's exe files. On a DirectX 12 game they block the modern flip-model presentation and can add latency. Other settings like Run as administrator stay. Switching it back restores the old settings.",
@@ -807,17 +821,6 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::ServiceOff("SysMain"),
         },
         Tweak {
-            id: "indexer_respects_gaming",
-            name: "Search indexing pauses while you game",
-            desc: "Windows Search has a built-in brake: with \"Respect power settings when indexing\" on, the indexer backs off in Game Mode and whenever CPU use is above 80 % or disk use above 70 %. It is Windows' default, but tweak tools and scripts switch it off, and Windows 11 24H2 removed the switch from Settings. This makes sure it is on. The gentler alternative to \"Search indexing off\": search keeps working. Takes effect after a restart.",
-            category: Category::Storage,
-            impact: Impact::Low,
-            restart: true,
-            recommended: true,
-            detect: None,
-            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows Search\Gather\Windows\SystemIndex", name: "RespectPowerModes", on: d(1), default_off: d(1), when_missing: d(1) }]),
-        },
-        Tweak {
             id: "search_indexing_off",
             name: "Search indexing off (Windows Search service)",
             desc: "Stops the service that keeps reading your files to build the search index, which can cause disk and CPU spikes in the background, for example after a game update. Start menu app search still works; searching inside files and Outlook gets slower. Switching it back on restores the original start type. Optional.",
@@ -972,6 +975,68 @@ pub fn all() -> Vec<Tweak> {
                 (r"\Microsoft\Windows\Maps\", "MapsUpdateTask"),
                 (r"\Microsoft\Windows\Maps\", "MapsToastTask"),
             ]),
+        },
+        Tweak {
+            id: "wpbt_off",
+            name: "Mainboard maker software isn't installed by the firmware",
+            desc: "Mainboards and prebuilt PCs can carry a program in their firmware that Windows runs at every start (Windows Platform Binary Table). That is how ASUS Armoury Crate, MSI and Gigabyte installers come back after you remove them, and those suites run several background services that cost FPS. This tells Windows not to run it. Nothing in the BIOS is changed, already installed software stays, and you can still install it by hand. Exception: company laptops with firmware anti-theft tracking use the same mechanism. Needs a restart.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: true,
+            recommended: true,
+            detect: None,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\Session Manager", name: "DisableWpbtExecution", on: d(1), default_off: Val::Missing, when_missing: Val::Missing }]),
+        },
+        Tweak {
+            id: "device_apps_auto_off",
+            name: "Plugged-in devices don't auto-install maker apps",
+            desc: "When you plug in a mouse, keyboard or headset, Windows can download and start the maker's app on its own (Razer Synapse, SteelSeries GG and similar). Those apps run in the background all the time and cost FPS. This blocks the automatic installers and the device app download; drivers still install normally and you can install any app yourself. Optional, because Windows warns that a few devices may need their installer to work fully.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows\CurrentVersion\Device Installer", name: "DisableCoInstallers", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\Windows\Device Metadata", name: "PreventDeviceMetadataFromNetwork", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+            ]),
+        },
+        Tweak {
+            id: "maintenance_heavy_off",
+            name: "Windows' background benchmark and memory test off",
+            desc: "Two scheduled tasks put real load on the PC when Windows thinks it is idle: WinSAT (Windows' own benchmark of CPU, graphics card and drive, rerun after hardware or driver changes) and the full memory diagnostic (measured by the GamingPCSetup research project as the longest-running maintenance task, 12 to 14 % CPU). If you come back to the PC while they run, the first minutes stutter. Optional, because the memory test can find failing RAM early.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::TasksOff(&[
+                (r"\Microsoft\Windows\Maintenance\", "WinSAT"),
+                (r"\Microsoft\Windows\MemoryDiagnostic\", "RunFullMemoryDiagnostic"),
+                (r"\Microsoft\Windows\MemoryDiagnostic\", "ProcessMemoryDiagnosticEvents"),
+            ]),
+        },
+        Tweak {
+            id: "chrome_background_off",
+            name: "Chrome doesn't keep running after you close it",
+            desc: "Chrome can stay in the background after its last window is closed (Settings > System > \"Continue running background apps when Google Chrome is closed\"), keeping extensions and processes alive while you play. This switches that off with Chrome's official policy. Side effect: Chrome's menu then shows \"Managed by your organisation\". Optional.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Google\Chrome", name: "BackgroundModeEnabled", on: d(0), default_off: Val::Missing, when_missing: Val::Missing }]),
+        },
+        Tweak {
+            id: "wer_off",
+            name: "Windows crash reports off",
+            desc: "When any program crashes or hangs, Windows Error Reporting writes a memory dump and uploads it. For a big program that is seconds of full disk and CPU load, right when you want the PC back. This switches the reports off. THE FINALS has its own crash reporter and is not affected. Optional.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows\Windows Error Reporting", name: "Disabled", on: d(1), default_off: d(0), when_missing: d(0) }]),
         },
         Tweak {
             id: "ads_off",
@@ -1240,17 +1305,29 @@ impl Backup {
 
     /// Tweaks that were removed from Floppa Boost: put the user's original value back once.
     fn restore_retired(&mut self) {
-        let retired: Vec<String> = self.reg.keys().filter(|k| k.starts_with("shader_cache_keep|")).cloned().collect();
-        if retired.is_empty() {
+        let shader: Vec<String> = self.reg.keys().filter(|k| k.starts_with("shader_cache_keep|")).cloned().collect();
+        let indexer: Vec<String> = self.reg.keys().filter(|k| k.starts_with("indexer_respects_gaming|")).cloned().collect();
+        if shader.is_empty() && indexer.is_empty() {
             return;
         }
-        for k in retired {
-            if let Some(old) = self.reg.remove(&k) {
+        for k in &shader {
+            if let Some(old) = self.reg.remove(k) {
                 let _ = reg::write(Root::HKLM, SHADER_CACHE_HANDLER, "Autorun", &old);
             }
         }
+        for k in &indexer {
+            // 0.52.0 only: Windows protects this key from administrators, so the write normally never happened
+            if let Some(old) = self.reg.remove(k) {
+                let _ = reg::write(Root::HKLM, r"SOFTWARE\Microsoft\Windows Search\Gather\Windows\SystemIndex", "RespectPowerModes", &old);
+            }
+        }
         self.save();
-        log_change("Removed tweak \"Keep the DirectX shader cache during automatic cleanup\": original setting restored");
+        if !shader.is_empty() {
+            log_change("Removed tweak \"Keep the DirectX shader cache during automatic cleanup\": original setting restored");
+        }
+        if !indexer.is_empty() {
+            log_change("Removed tweak \"Search indexing pauses while you game\": Windows does not let apps change this setting");
+        }
     }
     pub fn save(&self) {
         let dir = data_dir();
@@ -1281,7 +1358,8 @@ impl Backup {
             || (id == "diagtrack_off" && self.services.contains_key("DiagTrack"))
             || (id == "search_indexing_off" && self.services.contains_key("WSearch"))
             || (id == "sysmain_off" && self.services.contains_key("SysMain"))
-            || (id == "telemetry_tasks_off" && self.tasks.iter().any(|k| !is_diag_task(k)))
+            || (id == "telemetry_tasks_off" && self.tasks.iter().any(|k| !is_diag_task(k) && !is_maint_task(k)))
+            || (id == "maintenance_heavy_off" && self.tasks.iter().any(|k| is_maint_task(k)))
             || (id == "diag_tasks_off" && self.tasks.iter().any(|k| is_diag_task(k)))
             || (id == "defender_light" && self.defender_scan.is_some())
             || (id == "rss_on" && !self.rss.is_empty())
@@ -2004,6 +2082,13 @@ pub fn insider_pc() -> bool {
     matches!(reg::read(Root::HKLM, K, "BranchName"), Val::Str(ref b) if !b.trim().is_empty()) || reg::read(Root::HKLM, K, "IsBuildFlightingEnabled") == Val::Dword(1)
 }
 
+fn chrome_installed() -> bool {
+    ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"]
+        .iter()
+        .filter_map(|v| std::env::var_os(v))
+        .any(|base| std::path::Path::new(&base).join(r"Google\Chrome\Application\chrome.exe").exists())
+}
+
 pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
     if (t.id == "telemetry_level" || t.id == "diagtrack_off" || t.id == "telemetry_traces_off") && insider_pc() {
         return Some("Skipped: this PC gets Windows Insider preview builds, and Microsoft only delivers those while optional diagnostic data is on. If you switched this on earlier and new Insider builds stopped arriving, switch it back off.");
@@ -2013,6 +2098,9 @@ pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
     }
     if t.id == "power_mode_best" && active_plan().map_or(false, |p| p != BALANCED_PLAN) {
         return Some("Not needed: Windows only has the power mode slider on the Balanced plan. Your power plan (e.g. Ultimate Performance) already decides the CPU speed, and the CPU boost tweaks above cover the rest.");
+    }
+    if t.id == "chrome_background_off" && !chrome_installed() {
+        return Some("Not needed: Google Chrome isn't installed.");
     }
     if dual_ccd_x3d() && (t.id == "power_plan" || t.id == "core_parking_off") {
         return Some("Skipped on your AMD X3D CPU: it needs the Balanced plan and core parking to keep THE FINALS on the 3D V-Cache cores. Use \"Windows power mode: Best performance\" instead.");
@@ -2234,6 +2322,10 @@ fn sc(args: &[&str]) -> Result<(), String> {
 }
 
 /// tasks of "Background diagnostic tasks off" (the shared task backup list also holds the telemetry tasks)
+fn is_maint_task(key: &str) -> bool {
+    ["MemoryDiagnostic", "WinSAT"].iter().any(|p| key.contains(p))
+}
+
 fn is_diag_task(key: &str) -> bool {
     ["Power Efficiency Diagnostics", "DiskDiagnostic", "MareBackup", "\\Maps\\"].iter().any(|p| key.contains(p))
 }

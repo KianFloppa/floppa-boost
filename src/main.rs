@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: search indexing pauses while you game, telemetry trace sessions off, optional: network buffers at maximum.";
+pub const WHATS_NEW: &str = "new: mainboard maker software no longer reinstalled by the firmware, Game Bar tips and controller shortcut off, 4 optional boosts (device maker apps, background benchmark, Chrome background, crash reports). Removed: search indexing pause (Windows blocks that setting).";
 
 fn main() -> eframe::Result<()> {
     unsafe {

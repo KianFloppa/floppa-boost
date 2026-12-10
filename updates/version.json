@@ -1,6 +1,6 @@
 {
-  "version": "0.52.0",
-  "sha256": "ff374ca07b9e7e6e251dc01b31f54c350a3ffc54b05e6ed3ab1e55f67df2397d",
+  "version": "0.53.0",
+  "sha256": "1d90026839c3cb32c7f1462774a09e43b3f1e5399eb6e48954433ce724a018df",
   "file": "FloppaBoost.exe",
-  "notes": "Search indexing pauses while gaming, telemetry trace sessions off, optional network buffers at maximum"
+  "notes": "Mainboard maker software off, Game Bar tips off, 4 optional boosts; search indexing pause removed (Windows blocks it)"
 }
