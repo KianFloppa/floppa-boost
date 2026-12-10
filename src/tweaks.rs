@@ -255,11 +255,11 @@ pub fn all() -> Vec<Tweak> {
         Tweak {
             id: "vrr_windows",
             name: "Variable refresh rate (Windows) on",
-            desc: "Windows' own variable refresh rate switch (Settings > Display > Graphics > Advanced graphics settings). With a FreeSync or G-Sync monitor, games that don't support VRR themselves still get tear-free, stutter-free frame pacing. Games with their own VRR support are not affected. Does nothing on a monitor without VRR.",
+            desc: "Windows' own variable refresh rate switch only affects games that do NOT support VRR themselves (mostly older DirectX 11 games), and only with a FreeSync / G-Sync monitor. THE FINALS handles VRR itself, so this changes nothing for it. Above your monitor's refresh rate with V-Sync off, VRR switches itself off and adds no delay either way. Optional, for other games.",
             category: Category::Gaming,
             impact: Impact::Low,
             restart: false,
-            recommended: true,
+            recommended: false,
             detect: None,
             kind: Kind::DxGlobal { key: "VRROptimizeEnable", on: "1", off: "0" },
         },

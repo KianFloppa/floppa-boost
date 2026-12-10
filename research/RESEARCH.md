@@ -289,3 +289,5 @@ Checked on the user's PC (Steam, default path `C:\Program Files (x86)\Steam\stea
 - **Auto HDR:** tone-mapping pass per frame for SDR DX11/DX12 games; only active with Windows HDR on. ElevenForum documents AutoHDREnable in DirectXUserGlobalSettings. Optional off.
 
 - **Correction (0.39.1):** THE FINALS has no native HDR; Steam community threads (Dec 2023, May 2024) say players force Windows Auto HDR on Discovery.exe. Auto HDR off is therefore a looks-vs-GPU-time choice for this game, kept optional.
+
+- **VRR review (0.39.2, user question "bad for esports?"):** Blur Busters G-SYNC 101: above the VRR range with V-SYNC off, G-SYNC/FreeSync disengages, tearing begins and no frame delay is added; V-SYNC OFF with framerates far above refresh keeps the lowest input lag. The Windows VRR switch only applies to games without native VRR, so it has no effect on THE FINALS. Made optional.

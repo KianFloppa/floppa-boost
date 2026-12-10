@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: Windows variable refresh rate on, and optional Auto HDR off (corrected description: THE FINALS has no HDR of its own).";
+pub const WHATS_NEW: &str = "Windows variable refresh rate is now optional (it does nothing for THE FINALS) and no longer part of Optimize the rest.";
 
 fn main() -> eframe::Result<()> {
     unsafe {
