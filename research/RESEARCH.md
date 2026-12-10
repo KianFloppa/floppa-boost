@@ -271,3 +271,7 @@ Checked on the user's PC (Steam, default path `C:\Program Files (x86)\Steam\stea
 - **Maximum processor frequency:** PROCFREQMAX 75b0ae3f-bce0-45a7-8c89-c9611c25e100 (Microsoft Q&A powercfg output; Microsoft Learn "MaxFrequency" = maximum processor performance state in MHz); default 0 MHz = unlimited (TenForums). Set to 0 on AC; the second (…e101) is the class-1 core variant, ignored where missing.
 - **System cooling policy:** 94d3a615-a899-4ac5-ae2b-e4d8f634367f, Active = increase fan speed before slowing the processor, Passive = slow the processor before increasing fan speed (TheWindowsClub processor power management). Set Active on AC.
 - **User report:** "Policy name may not contain…" after 0.34.0 came from the still-running 0.33.0 (released exe checked: no bracketed policy names).
+
+## v0.36.0 (2026-12-10)
+- **PerfLatencyHint:** Microsoft Learn "PerfLatencyHint" (PowerCfg LATENCYHINTPERF, LATENCYHINTPERF1, hidden): processor performance in response to latency sensitivity hints, generated when an event preceding an expected latency-sensitive operation is detected; 0 = hints ignored, otherwise performance is raised system-wide to the given percentage. Set to 100 % on AC.
+- **Not added:** LATENCYHINTUNPARK (core parking is already off; on dual-CCD X3D parking is intentionally left to AMD's driver). Windows 11 "Low Latency Profile" (hidden feature from KB5094126, June 2026): not officially switchable, only enabled through feature-store tools, aimed at short interactive bursts (Start menu, app launches) rather than games.

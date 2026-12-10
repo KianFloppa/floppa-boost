@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: Maximum processor state 100 %, no CPU frequency cap and cooling policy Active (all plugged in), so nothing in your power plan holds back the CPU boost clock.";
+pub const WHATS_NEW: &str = "new: full CPU speed on latency hints (plugged in): when Windows sees input coming, the CPU goes to 100 %.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

@@ -359,6 +359,17 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::PowerSetting { sub: "54533251-82be-4824-96c1-47b60b740d00", settings: &["94d3a615-a899-4ac5-ae2b-e4d8f634367f"], on: 1, default_off: 1 },
         },
         Tweak {
+            id: "latency_hint_full",
+            name: "Full CPU speed on latency hints (plugged in)",
+            desc: "When Windows detects input or another time-critical event coming up, it raises CPU performance to a set level for a moment (latency sensitivity hint). This sets that level to 100 % while plugged in, so mouse and keyboard input always meet a CPU at full speed. Only changes the plugged-in setting of your active power plan.",
+            category: Category::Power,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::PowerSetting { sub: "54533251-82be-4824-96c1-47b60b740d00", settings: &["619b7505-003b-4e82-b7a6-4dd29c300971", "619b7505-003b-4e82-b7a6-4dd29c300972"], on: 100, default_off: 99 },
+        },
+        Tweak {
             id: "throttle_states_off",
             name: "CPU throttle states off (plugged in)",
             desc: "Throttle states (T-states) slow the CPU by skipping clock cycles, an old power-saving method on top of normal clock speeds. This tells Windows not to use them while plugged in, so the CPU only changes speed the normal way. Only changes the plugged-in setting of your active power plan.",

@@ -116,6 +116,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.36.0** (2026-12-10): New: full CPU speed on latency hints (LATENCYHINTPERF / LATENCYHINTPERF1 619b7505-003b-4e82-b7a6-4dd29c300971/72 = 100 % on AC).
 - **0.35.0** (2026-12-10): New: Maximum processor state 100 % (PROCTHROTTLEMAX / PROCTHROTTLEMAX1 bc5038f7-23e0-4960-96da-33abaf5935ec/ed), no CPU frequency cap (PROCFREQMAX / PROCFREQMAX1 75b0ae3f-bce0-45a7-8c89-c9611c25e100/101 = 0 MHz), system cooling policy Active (94d3a615-a899-4ac5-ae2b-e4d8f634367f = 1); all AC only, already-correct values show as optimized.
 - **0.34.0** (2026-12-10): Fixed: DSCP 46 boost failed with "Policy name may not contain any of the following symbols: \\()/#*[]" (names are now "Floppa Boost THE FINALS Discovery" / "...Discovery-d" / "...Discovery-e"). New: background diagnostic tasks off (Power Efficiency Diagnostics AnalyzeSystem, DiskDiagnosticDataCollector, Application Experience MareBackup, Maps MapsUpdateTask / MapsToastTask).
 - **0.33.0** (2026-12-10): New: THE FINALS traffic marked DSCP 46 (`New-NetQosPolicy` for Discovery.exe / Discovery-d.exe / Discovery-e.exe, DSCPAction 46, all network profiles; `HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\QoS\Do not use NLA` = "1" so the policy applies on non-domain PCs). Revert removes the policies and restores the old NLA value.

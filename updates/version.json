@@ -1,6 +1,6 @@
 {
-  "version": "0.35.0",
-  "sha256": "d23bc5d24b16effaf0ccb39f422814fbecc35a03850ffad26e1a714e602ddac4",
+  "version": "0.36.0",
+  "sha256": "a33324c4f4244d6a3446cbc9d327866bb86fb4a7cfb3242e3a6482eacc612283",
   "file": "FloppaBoost.exe",
-  "notes": "Max processor state 100 %, no CPU frequency cap, cooling policy Active"
+  "notes": "Full CPU speed on latency hints"
 }
