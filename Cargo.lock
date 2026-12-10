@@ -626,7 +626,7 @@ dependencies = [
 
 [[package]]
 name = "floppa-boost"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "eframe",
  "embed-resource",

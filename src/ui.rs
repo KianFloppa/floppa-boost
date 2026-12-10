@@ -563,28 +563,6 @@ impl App {
             }
 
             ui.add_space(10.0);
-            ui.label(RichText::new("In-game settings (set these in THE FINALS itself)").strong().size(16.0).color(ACCENT));
-            ui.label(RichText::new("Consensus of current competitive guides (2026). Floppa Boost doesn't edit the game's config: change them in the game's settings menu.").small().weak());
-            for (name, val) in [
-                ("Window mode", "Fullscreen"),
-                ("Resolution", "your monitor's native resolution"),
-                ("V-Sync", "Off"),
-                ("NVIDIA Reflex", "On (try On + Boost only if your GPU is at 99 % usage) / AMD: Anti-Lag 2 On"),
-                ("Upscaling", "DLSS Quality (NVIDIA RTX) or the newest FSR version on Quality, only if you need more FPS; native looks sharpest"),
-                ("Frame generation", "Off for competitive play (adds input lag)"),
-                ("Motion blur", "Off"),
-                ("Ray tracing / global illumination (RTXGI)", "Static or lowest: one of the biggest FPS costs"),
-                ("Shadows, effects, volumetrics", "Low or Medium: mostly decoration, big FPS gain"),
-                ("Textures", "as high as your graphics card's memory allows (barely costs FPS)"),
-                ("Field of view", "90 or higher"),
-            ] {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(name).strong());
-                    ui.label(RichText::new(format!("- {val}")).weak());
-                });
-            }
-
-            ui.add_space(10.0);
             ui.label(RichText::new("Left out on purpose").strong().size(16.0).color(ACCENT));
             for (name, why) in [
                 ("Memory Integrity / VBS off", "the most common \"FPS tweak\", but THE FINALS requires it ON"),

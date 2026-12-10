@@ -45,7 +45,7 @@ It also shows a progress bar, your Windows version, THE FINALS readiness (Memory
 
 The tab also has **Apply all recommended**, **Create restore point** and **Revert everything** buttons.
 
-**THE FINALS**: finds the game through Steam (or takes a pasted path). It shows whether Memory Integrity and Secure Boot are on, as the anti-cheat requires, lists what was left out on purpose and why, and gives tips for game day.
+**THE FINALS**: finds the game through Steam (or takes a pasted path). It shows whether Memory Integrity and Secure Boot are on, as the anti-cheat requires, and lists what was left out on purpose and why.
 
 **Startup apps**: turns apps that start with Windows on or off, the same way Task Manager does. Nothing is deleted.
 
@@ -73,8 +73,9 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.5.1** (2026-12-10): Removed the in-game settings guide from THE FINALS tab.
 - **0.5.0** (2026-12-10): New tweaks: Sticky/Filter/Toggle Keys pop-up off (applied live, your other accessibility settings stay), USB selective suspend off and PCI Express power saving off (plugged-in setting of the active power plan, old values backed up). All states are re-checked after a power plan change. Floppa Boost ships on its own (no other apps in the download).
-- **0.4.0** (2026-12-10): THE FINALS is found again: the game's file layout changed to Discovery.exe, Discovery-d.exe and Discovery-e.exe, and the folder name is now read from Steam's manifest (no Windows user name needed). GPU and priority settings cover all game exe files. Memory Integrity, driver signing and kernel debugging are read from the kernel. RAM check added. Startup apps explain known entries (CSPVerifier, Discord, OneDrive...). In-game settings guide added. Fixed copy and paste, and added a Paste button.
+- **0.4.0** (2026-12-10): THE FINALS is found again: the game's file layout changed to Discovery.exe, Discovery-d.exe and Discovery-e.exe, and the folder name is now read from Steam's manifest (no Windows user name needed). GPU and priority settings cover all game exe files. Memory Integrity, driver signing and kernel debugging are read from the kernel. RAM check added. Startup apps explain known entries (CSPVerifier, Discord, OneDrive...). Fixed copy and paste, and added a Paste button.
 - **0.3.0** (2026-12-10): GPU scheduling state is now read from the graphics kernel. New **Waiting for restart** and **Not available on this PC** states. "Optimize the rest" never re-applies active or pending settings. Memory Integrity "on but not running yet" is detected. New PC checks: disk space and SSD/HDD, refresh rate, GPU driver age, page file. New optional above-normal priority for Discovery.exe (THE FINALS) through Image File Execution Options.
 - **0.2.0** (2026-12-10): New **Overview** main page with a system check (already optimized before Floppa Boost / optimized by Floppa Boost / can be optimized). The Boost tab shows the same origin on every switch. Detection now follows Windows' real defaults (Game Mode, Game DVR, mouse, power throttling, Windows Update sharing). Any 100 % CPU power plan counts as optimized. Fixed a power plan GUID parser crash on German Windows. Game DVR impact lowered to Medium, since background recording is off by default.
 - **0.1.0** (2026-12-10): First version.
