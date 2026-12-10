@@ -1,6 +1,6 @@
 {
-  "version": "0.42.0",
-  "sha256": "5b601bad9fad85f4b7993f718620e484254caa1cc38f9ed5ef9b8db42ddca0eb",
+  "version": "0.43.0",
+  "sha256": "6a8700660ed269fa8a83a29d59018f0f3ea547d47ee2d4ef8be913831970727c",
   "file": "FloppaBoost.exe",
-  "notes": "Optional visual effects performance mode"
+  "notes": "Optional: network interrupt moderation off"
 }

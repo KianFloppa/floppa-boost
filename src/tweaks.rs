@@ -100,6 +100,8 @@ pub enum Kind {
     ChecksumOn,
     /// several power settings from different subgroups: (subgroup, setting, AC value)
     PowerMulti(&'static [(&'static str, &'static str, u32)]),
+    /// standardized *InterruptModeration keyword set to Disabled on physical adapters
+    IntModOff,
 }
 
 pub struct Tweak {
@@ -588,6 +590,17 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::RssOn,
         },
         Tweak {
+            id: "intmod_off",
+            name: "Network interrupt moderation off (lowest network latency)",
+            desc: "Interrupt moderation makes the network chip collect several packets before telling the CPU, which saves CPU time on busy servers but adds a small delay to every packet. A gaming PC receives only a few hundred game packets per second, so turning it off costs almost no CPU and delivers each packet to the game right away. Microsoft describes it as a trade-off between CPU savings and latency. Optional. Your connection drops for a second while it is applied.",
+            category: Category::Network,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::IntModOff,
+        },
+        Tweak {
             id: "checksum_on",
             name: "Network checksum offloads on",
             desc: "Lets the network chip check and build packet checksums instead of the CPU (IP, TCP and UDP, sending and receiving). This is Windows' and the driver's default (\"Rx & Tx Enabled\"), but old internet tweak tools often switch it off, which moves that work onto the CPU. Does nothing if it was never changed. Your connection may drop for a second while it is applied.",
@@ -1068,6 +1081,8 @@ pub struct Backup {
     pub defender_proc_added: Vec<String>,
     /// checksum offload values before Floppa Boost: (adapter, keyword, old value)
     pub checksum: Vec<(String, String, String)>,
+    /// interrupt moderation values before Floppa Boost: (adapter, keyword, old value)
+    pub intmod: Vec<(String, String, String)>,
 }
 
 fn data_dir() -> PathBuf {
@@ -1132,6 +1147,7 @@ impl Backup {
             || (id == "qos_finals" && self.qos_nla.is_some())
             || (id == "defender_process" && !self.defender_proc_added.is_empty())
             || (id == "checksum_on" && !self.checksum.is_empty())
+            || (id == "intmod_off" && !self.intmod.is_empty())
     }
 }
 
@@ -1661,6 +1677,19 @@ fn qos_finals_on() -> bool {
     out.trim().parse::<u32>().unwrap_or(0) >= 3
 }
 
+/// Standardized *InterruptModeration keyword (0 Disabled, 1 Enabled): target = the value the driver lists as Disabled.
+fn intmod_props() -> Vec<EeeProp> {
+    let script = "Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | ForEach-Object { $a = $_.Name; Get-NetAdapterAdvancedProperty -Name $a -AllProperties -ErrorAction SilentlyContinue | Where-Object { $_.RegistryKeyword -eq '*InterruptModeration' } | ForEach-Object { $off = ''; for ($i = 0; $i -lt $_.ValidRegistryValues.Count; $i++) { if ($_.ValidRegistryValues[$i] -eq '0') { $off = '0' } }; if ($off -ne '') { $a + '|' + $_.RegistryKeyword + '|' + ($_.RegistryValue -join ',') + '|' + $off } } }";
+    ps(script)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| {
+            let p: Vec<&str> = l.trim().split('|').collect();
+            (p.len() == 4).then(|| EeeProp { adapter: p[0].into(), keyword: p[1].into(), value: p[2].into(), off: p[3].into() })
+        })
+        .collect()
+}
+
 /// Standardized NDIS checksum offload keywords; target = "3" (Rx & Tx Enabled, Microsoft's default) or the highest value the driver offers.
 fn checksum_props() -> Vec<EeeProp> {
     let script = "Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | ForEach-Object { $a = $_.Name; Get-NetAdapterAdvancedProperty -Name $a -AllProperties -ErrorAction SilentlyContinue | Where-Object { $_.RegistryKeyword -match '^\\*(IP|TCP|UDP|TCPUDP)ChecksumOffloadIPv[46]$' } | ForEach-Object { $vals = @($_.ValidRegistryValues | Where-Object { $_ -match '^[0-9]+$' } | ForEach-Object { [int]$_ }); if ($vals.Count) { $t = if ($vals -contains 3) { 3 } else { ($vals | Measure-Object -Maximum).Maximum }; $a + '|' + $_.RegistryKeyword + '|' + ($_.RegistryValue -join ',') + '|' + $t } } }";
@@ -1884,6 +1913,7 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::EeeOff => eee_props().iter().all(|p| p.value == p.off),
         Kind::WifiRoamLow => roam_props().iter().all(|p| p.value == p.off),
         Kind::ChecksumOn => checksum_props().iter().all(|p| p.value == p.off),
+        Kind::IntModOff => intmod_props().iter().all(|p| p.value == p.off),
         Kind::QosFinals => qos_finals_on(),
         Kind::DefenderProcess => match finals {
             Some(f) => {
@@ -1977,6 +2007,7 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
         Kind::EeeOff if eee_props().is_empty() && b.eee.is_empty() => return Status::Unsupported,
         Kind::WifiRoamLow if roam_props().is_empty() && b.wifi_roam.is_empty() => return Status::Unsupported,
         Kind::ChecksumOn if checksum_props().is_empty() && b.checksum.is_empty() => return Status::Unsupported,
+        Kind::IntModOff if intmod_props().is_empty() && b.intmod.is_empty() => return Status::Unsupported,
         Kind::PowerSetting { sub, settings, .. } if settings.iter().all(|st| power_setting_ac(sub, st).is_none()) => return Status::Unsupported,
         Kind::PowerMulti(list) if list.iter().all(|(sub, st, _)| power_setting_ac(sub, st).is_none()) => return Status::Unsupported,
         Kind::TrimOn if trim_disabled().is_none() => return Status::Unsupported,
@@ -2077,7 +2108,7 @@ pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), 
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff => apply_extra(t, b)?,
         Kind::CompatClean => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             for (root, name, old, cleaned) in compat_entries(f) {
@@ -2228,6 +2259,18 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
                 cmd.push_str(&format!("New-NetQosPolicy -Name 'Floppa Boost THE FINALS {label}' -AppPathNameMatchCondition '{exe}' -IPProtocolMatchCondition Both -NetworkProfile All -DSCPAction 46 -ErrorAction Stop | Out-Null; "));
             }
             ps(&cmd)?;
+        }
+        Kind::IntModOff => {
+            for p in intmod_props() {
+                if p.value == p.off {
+                    continue;
+                }
+                if !b.intmod.iter().any(|(a, k, _)| *a == p.adapter && *k == p.keyword) {
+                    b.intmod.push((p.adapter.clone(), p.keyword.clone(), p.value.clone()));
+                    b.save();
+                }
+                ps(&format!("Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'", p.adapter.replace('\'', "''"), p.keyword.replace('\'', "''"), p.off))?;
+            }
         }
         Kind::ChecksumOn => {
             for p in checksum_props() {
@@ -2389,6 +2432,11 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             let old = b.qos_nla.take().unwrap_or(Val::Missing);
             reg::write(Root::HKLM, QOS_KEY, "Do not use NLA", &old)?;
         }
+        Kind::IntModOff => {
+            for (a, k, v) in std::mem::take(&mut b.intmod) {
+                ps(&format!("Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'", a.replace('\'', "''"), k.replace('\'', "''"), v.replace('\'', "''")))?;
+            }
+        }
         Kind::ChecksumOn => {
             for (a, k, v) in std::mem::take(&mut b.checksum) {
                 ps(&format!("Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'", a.replace('\'', "''"), k.replace('\'', "''"), v.replace('\'', "''")))?;
@@ -2504,7 +2552,7 @@ pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(),
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff => revert_extra(t, b)?,
         Kind::DefenderProcess => {
             for p in std::mem::take(&mut b.defender_proc_added) {
                 ps(&format!("Remove-MpPreference -ExclusionProcess '{}'", p.replace('\'', "''")))?;
