@@ -33,7 +33,7 @@ impl Category {
             Category::Input => "Mouse and keyboard",
             Category::Network => "Network",
             Category::Storage => "Storage",
-            Category::Privacy => "Telemetry, ads and tracking",
+            Category::Privacy => "Telemetry, ads and background services",
             Category::Visual => "Desktop look (optional)",
         }
     }
@@ -1222,6 +1222,61 @@ pub fn all() -> Vec<Tweak> {
             ]),
         },
         Tweak {
+            id: "maps_service_off",
+            name: "Downloaded Maps Manager off",
+            desc: "A Windows service that starts with every boot to manage offline maps for the Maps app. Microsoft's own service guidance marks it OK to disable when no app relies on it. Only offline maps in the Maps app stop working.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::ServiceOff("MapsBroker"),
+        },
+        Tweak {
+            id: "autoplay_service_off",
+            name: "AutoPlay detection service off",
+            desc: "Shell Hardware Detection runs all the time to show the AutoPlay pop-up when you plug in a USB stick, memory card or disc. Microsoft's service guidance marks it OK to disable. USB drives still work and show up in File Explorer, there is just no pop-up. Optional.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::ServiceOff("ShellHWDetection"),
+        },
+        Tweak {
+            id: "spooler_off",
+            name: "Print Spooler off (no printer)",
+            desc: "The Print Spooler starts with every boot and waits for print jobs, even on PCs without a printer. Microsoft's service guidance marks it OK to disable when the PC isn't a print server, and turning it off also closes the door on Print Spooler security holes. Optional: printing, including Microsoft Print to PDF, stops working until you switch it back.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::ServiceOff("Spooler"),
+        },
+        Tweak {
+            id: "mail_sync_off",
+            name: "Mail, contacts and calendar sync service off",
+            desc: "Sync Host starts with Windows and keeps syncing mail, contacts and calendars for the old Mail and Calendar apps, which Microsoft has replaced with the new Outlook. Microsoft's service guidance marks it OK to disable. Optional; takes effect after a restart.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: true,
+            recommended: false,
+            detect: None,
+            kind: Kind::ServiceOff("OneSyncSvc"),
+        },
+        Tweak {
+            id: "link_tracking_off",
+            name: "Distributed Link Tracking service off",
+            desc: "Starts with every boot to keep shortcuts working when linked files move between NTFS drives on a network (an office-network feature). Shortcuts on a home PC keep working without it; Windows finds moved files itself. Optional.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::ServiceOff("TrkWks"),
+        },
+        Tweak {
             id: "ads_off",
             name: "Ads, suggestions and auto-installed apps off",
             desc: "Stops Windows from silently installing promoted apps and games, and removes suggestions in Start, Settings, the lock screen (fun facts), tips notifications, the welcome experience after updates, Microsoft account nags on Start and ads in File Explorer.",
@@ -1324,7 +1379,7 @@ pub fn all() -> Vec<Tweak> {
         Tweak {
             id: "web_search_off",
             name: "Bing web results in Start search off",
-            desc: "Start menu search only finds things on your PC: no Bing web results, no search highlights. Searching gets faster and sends nothing online. Optional.",
+            desc: "Start menu search only finds things on your PC: no Bing web results, no search highlights, and no searching through your OneDrive, Outlook or work account content online (Settings > Privacy > Search permissions > Cloud content search). Searching gets faster and sends nothing online. Optional.",
             category: Category::Privacy,
             impact: Impact::Low,
             restart: false,
@@ -1333,6 +1388,8 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::Reg(vec![
                 RegSet { root: Root::HKCU, path: r"Software\Policies\Microsoft\Windows\Explorer", name: "DisableSearchBoxSuggestions", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
                 RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\SearchSettings", name: "IsDynamicSearchBoxEnabled", on: d(0), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\SearchSettings", name: "IsMSACloudSearchEnabled", on: d(0), default_off: d(1), when_missing: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\SearchSettings", name: "IsAADCloudSearchEnabled", on: d(0), default_off: d(1), when_missing: d(1) },
             ]),
         },
         Tweak {
@@ -1610,6 +1667,11 @@ impl Backup {
             || (id == "diagtrack_off" && self.services.contains_key("DiagTrack"))
             || (id == "search_indexing_off" && self.services.contains_key("WSearch"))
             || (id == "sysmain_off" && self.services.contains_key("SysMain"))
+            || (id == "maps_service_off" && self.services.contains_key("MapsBroker"))
+            || (id == "autoplay_service_off" && self.services.contains_key("ShellHWDetection"))
+            || (id == "spooler_off" && self.services.contains_key("Spooler"))
+            || (id == "mail_sync_off" && self.services.contains_key("OneSyncSvc"))
+            || (id == "link_tracking_off" && self.services.contains_key("TrkWks"))
             || (id == "telemetry_tasks_off" && self.tasks.iter().any(|k| !is_diag_task(k) && !is_maint_task(k) && !is_extra_task(k) && !is_office_task(k)))
             || (id == "office_telemetry_off" && self.tasks.iter().any(|k| is_office_task(k)))
             || (id == "extra_tasks_off" && self.tasks.iter().any(|k| is_extra_task(k)))
@@ -2587,6 +2649,31 @@ fn service_start(name: &str) -> Option<u32> {
     }
 }
 
+/// Sets a service's start type. `sc config` refuses per-user service templates
+/// (OneSyncSvc, CDPUserSvc ...); for those Microsoft's documented route is the Start value in the registry.
+fn set_service_start(name: &str, mode: &str) -> Result<(), String> {
+    match sc(&["config", name, "start=", mode]) {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            let key = format!(r"SYSTEM\CurrentControlSet\Services\{name}");
+            if !reg::key_exists(Root::HKLM, &key) {
+                return Err(e);
+            }
+            let (start, delayed) = match mode {
+                "disabled" => (4, None),
+                "demand" => (3, None),
+                "delayed-auto" => (2, Some(1)),
+                _ => (2, Some(0)),
+            };
+            reg::write(Root::HKLM, &key, "Start", &Val::Dword(start)).map_err(|_| e.clone())?;
+            if let Some(dv) = delayed {
+                let _ = reg::write(Root::HKLM, &key, "DelayedAutostart", &Val::Dword(dv));
+            }
+            Ok(())
+        }
+    }
+}
+
 fn sc(args: &[&str]) -> Result<(), String> {
     let o = crate::run::run("sc.exe", args, 20)?;
     if o.ok { Ok(()) } else { Err(format!("sc {} failed", args.join(" "))) }
@@ -3372,12 +3459,16 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             ps("Set-MpPreference -EnableLowCpuPriority $true -ScanAvgCPULoadFactor 30")?;
         }
         Kind::ServiceOff(name) => {
-            let cur = service_start(name).ok_or("this service doesn't exist on your Windows")?;
+            let mut cur = service_start(name).ok_or("this service doesn't exist on your Windows")?;
+            // 6 = our own marker for "automatic (delayed start)", so switching back restores it exactly
+            if cur == 2 && reg::read(Root::HKLM, &format!(r"SYSTEM\CurrentControlSet\Services\{name}"), "DelayedAutostart") == Val::Dword(1) {
+                cur = 6;
+            }
             if !b.services.contains_key(*name) {
                 b.services.insert(name.to_string(), cur);
                 b.save();
             }
-            sc(&["config", name, "start=", "disabled"])?;
+            set_service_start(name, "disabled")?;
             let _ = sc(&["stop", name]); // may already be stopped
         }
         Kind::TasksOff(list) => {
@@ -3547,14 +3638,15 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             // Windows default for DiagTrack: automatic
             let old = b.services.remove(*name).unwrap_or(2);
             let mode = match old {
+                6 => "delayed-auto",
                 2 if *name == "WSearch" => "delayed-auto",
                 2 => "auto",
                 3 => "demand",
                 4 => "disabled",
                 _ => "demand",
             };
-            sc(&["config", name, "start=", mode])?;
-            if old == 2 {
+            set_service_start(name, mode)?;
+            if old == 2 || old == 6 {
                 let _ = sc(&["start", name]);
             }
         }

@@ -120,6 +120,11 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+### Next release (waiting for approval)
+- New: Windows services that start with every boot but aren't needed on a gaming PC, each switchable back: Downloaded Maps Manager (recommended), AutoPlay detection, Print Spooler, Mail and calendar sync, Distributed Link Tracking (optional). Microsoft marks them OK to disable.
+- Start search boost: also stops Cloud content search (OneDrive, Outlook, work account).
+- Switching a service back restores "Automatic (delayed start)" exactly.
+
 - **0.63.0** (2026-12-11): extra diagnostic logs and memory dumps not collected (new); more updaters and game launchers get below-normal priority. Details in research/RESEARCH.md.
 - **0.62.0** (2026-12-10): Bluetooth Swift Pair listening off, app inventory scanning off, Program Compatibility Assistant off, Microsoft Office telemetry tasks off (all recommended). Details in research/RESEARCH.md.
 - **Website** (2026-12-10): floppaboost.pages.dev redesigned: download, a live preview of the app's switches, an obvious "expect a virus warning and an admin prompt" section with the exact clicks and the file's SHA-256 (read from version.json), what it changes, what it never touches, Patreon (patreon.com/kianfloppa), not-affiliated note. Fonts Chakra Petch and Atkinson Hyperlegible are self-hosted in `updates/fonts` (SIL OFL, licence files included), no third-party requests. `release.sh` keeps the version and the boost count on the page up to date.
