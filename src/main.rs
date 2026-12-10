@@ -14,7 +14,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "Removed: all AMD graphics driver boosts. Floppa Boost no longer reads or changes AMD driver settings; anything 0.56.0 changed was put back. Kept from 0.55.0: monitor refresh-rate button, game launcher helpers yield to the game.";
+pub const WHATS_NEW: &str = "new: Startup apps tab now also lists the background services of installed programs (RGB, mainboard, audio-effect and updater services) with a switch to stop them starting with Windows. Windows, drivers, AMD, security and anti-cheat services are never listed.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

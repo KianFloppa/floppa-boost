@@ -1,6 +1,6 @@
 {
-  "version": "0.57.0",
-  "sha256": "ae018ba3f5dca601dedd5e8fbfdb7af822276afa3ae66d4525c48cdb28fba4e4",
+  "version": "0.58.0",
+  "sha256": "0f6bb156649b905d2a3fdd5c0790c6401ead9c6ec0ebcbc9bad2e155c8c9394b",
   "file": "FloppaBoost.exe",
-  "notes": "Removed all AMD graphics driver boosts; anything 0.56.0 changed is put back"
+  "notes": "Startup tab: background services of installed programs can be set to Manual (never Windows, drivers, AMD, security, anti-cheat)"
 }

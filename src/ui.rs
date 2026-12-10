@@ -28,6 +28,10 @@ pub struct App {
     finals_input: String,
     req: tweaks::Requirements,
     startup: Vec<StartupApp>,
+    /// Startup tab, services section: None = not loaded yet
+    bg_services: Option<Vec<startup::BgService>>,
+    bg_rx: Arc<Mutex<Option<Vec<startup::BgService>>>>,
+    bg_loading: bool,
     restart_needed: bool,
     status: Option<(String, bool, Instant)>,
     restore: Arc<Mutex<Option<Result<String, String>>>>,
@@ -103,6 +107,9 @@ impl App {
             finals,
             req: tweaks::requirements(),
             startup: startup::list(),
+            bg_services: None,
+            bg_rx: Arc::new(Mutex::new(None)),
+            bg_loading: false,
             restart_needed: false,
             status: None,
             restore: Arc::new(Mutex::new(None)),
@@ -1267,16 +1274,46 @@ impl App {
         });
     }
 
+    fn load_bg_services(&mut self, ctx: &egui::Context) {
+        if self.bg_loading {
+            return;
+        }
+        self.bg_loading = true;
+        let rx = self.bg_rx.clone();
+        let ctx = ctx.clone();
+        let ours: Vec<String> = self.backup.bg_services.keys().cloned().collect();
+        std::thread::spawn(move || {
+            let v = startup::services(&ours);
+            *rx.lock().unwrap() = Some(v);
+            ctx.request_repaint();
+        });
+    }
+
     fn startup_tab(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        if let Some(v) = self.bg_rx.lock().unwrap().take() {
+            self.bg_services = Some(v);
+            self.bg_loading = false;
+        }
+        if self.bg_services.is_none() {
+            self.load_bg_services(&ctx);
+        }
+        let mut reload = false;
         ui.horizontal(|ui| {
             ui.label("Apps that start with Windows and run in the background while you play. Switching one off works exactly like Task Manager: nothing is deleted.");
             if ui.button("Refresh").clicked() {
                 self.startup = startup::list();
+                reload = true;
             }
         });
+        if reload {
+            self.load_bg_services(&ctx);
+        }
         ui.label(RichText::new("Keep drivers and audio tools (e.g. Realtek, NVIDIA, AMD, your mouse software) on.").weak());
         ui.add_space(6.0);
         let mut msg = None;
+        // (index in bg_services, switch on?)
+        let mut svc_click: Option<(usize, bool)> = None;
         egui::ScrollArea::vertical().show(ui, |ui| {
             if self.startup.is_empty() {
                 ui.label("No startup apps found.");
@@ -1302,7 +1339,75 @@ impl App {
                     ui.label(RichText::new(cmd).small().weak().monospace());
                 });
             }
+            ui.add_space(14.0);
+            ui.label(RichText::new("Background services of installed programs").strong().size(16.0));
+            ui.label("RGB, mainboard, audio-effect and updater programs install services that run all the time, even while the program itself is closed. Switching one off sets it to \"Manual\": it no longer starts with Windows, but its program can still start it when you open it. Nothing is deleted or stopped right now; it takes effect at the next Windows start.");
+            ui.label(RichText::new("Not listed and never changed here: Windows, drivers, AMD, NVIDIA, Intel, Realtek, security software and anti-cheat.").weak());
+            ui.add_space(6.0);
+            match &self.bg_services {
+                None => {
+                    ui.label("Reading services ...");
+                }
+                Some(list) if list.is_empty() => {
+                    ui.label("No program services start with Windows.");
+                }
+                Some(list) => {
+                    for (i, s) in list.iter().enumerate() {
+                        egui::Frame::group(ui.style()).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                let mut on = s.auto;
+                                if toggle(ui, &mut on).clicked() {
+                                    svc_click = Some((i, on));
+                                }
+                                ui.label(RichText::new(if s.display.is_empty() { &s.name } else { &s.display }).strong());
+                                let who = if s.company.is_empty() { "unknown maker".to_string() } else { s.company.clone() };
+                                ui.label(RichText::new(format!("{who}, {}", if s.running { "running now" } else { "not running" })).small().weak());
+                            });
+                            if let Some((keep, text)) = startup::service_about(s) {
+                                ui.label(RichText::new(text).small().color(if keep { ACCENT } else { BLUE }));
+                            }
+                            let path: String = s.path.chars().take(140).collect();
+                            ui.label(RichText::new(path).small().weak().monospace());
+                        });
+                    }
+                }
+            }
         });
+        if let Some((i, on)) = svc_click {
+            if let Some(s) = self.bg_services.as_mut().and_then(|l| l.get_mut(i)) {
+                let name = s.name.clone();
+                let shown = if s.display.is_empty() { s.name.clone() } else { s.display.clone() };
+                if on {
+                    let mode = self.backup.bg_services.get(&name).cloned().unwrap_or_else(|| "auto".to_string());
+                    match startup::set_service_start(&name, &mode) {
+                        Ok(()) => {
+                            s.auto = true;
+                            self.backup.bg_services.remove(&name);
+                            self.backup.save();
+                            msg = Some((format!("{shown}: starts with Windows again"), true));
+                        }
+                        Err(e) => msg = Some((e, false)),
+                    }
+                } else {
+                    // remember how it was before changing anything
+                    let before = if s.delayed { "delayed-auto" } else { "auto" };
+                    self.backup.bg_services.entry(name.clone()).or_insert_with(|| before.to_string());
+                    self.backup.save();
+                    match startup::set_service_start(&name, "demand") {
+                        Ok(()) => {
+                            s.auto = false;
+                            msg = Some((format!("{shown}: no longer starts with Windows (from the next start)"), true));
+                        }
+                        Err(e) => {
+                            self.backup.bg_services.remove(&name);
+                            self.backup.save();
+                            msg = Some((e, false));
+                        }
+                    }
+                }
+            }
+        }
         if let Some((m, ok)) = msg {
             self.say(m, ok);
         }

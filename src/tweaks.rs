@@ -1403,6 +1403,8 @@ pub struct Backup {
     pub device_power: Vec<String>,
     /// network buffer sizes before Floppa Boost: (adapter, keyword, old value)
     pub nic_buffers: Vec<(String, String, String)>,
+    /// program services switched to Manual in the Startup tab: service name -> start mode before ("auto" / "delayed-auto")
+    pub bg_services: std::collections::HashMap<String, String>,
     /// 0.56.0 only: AMD driver settings before Floppa Boost changed them (tweak id -> old value).
     /// The AMD driver boosts were removed in 0.57.0; entries here are restored once and then dropped.
     pub adlx: std::collections::HashMap<String, i32>,
