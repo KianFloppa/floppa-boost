@@ -1,5 +1,10 @@
 [
  {
+  "version": "0.64.0",
+  "date": "2026-12-11",
+  "notes": "Unused Windows services that start with every boot can be switched off: Maps download service, AutoPlay, Print Spooler, mail and calendar sync, link tracking. The Microsoft Ink Handwriting entries in Installed apps can be removed for good. The Startup tab is now Startup and apps: remove preinstalled apps like News, Weather, Clipchamp, Teams or Copilot one by one and reinstall them from the Store. Start search no longer searches your cloud content."
+ },
+ {
   "version": "0.63.0",
   "date": "2026-12-11",
   "notes": "Windows stops collecting extra diagnostic logs and full memory dumps in the background. More updaters (Windows Update scanners, Office, Adobe, Dropbox, Opera, Firefox) and game launchers (EA app, Battle.net, Ubisoft Connect, GOG Galaxy) now wait for the game."
