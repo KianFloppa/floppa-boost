@@ -374,7 +374,12 @@ impl App {
                 self.say(msg, false);
             }
         }
-        self.state[i] = tweaks::status(&self.tweaks[i], &self.backup, &self.finals);
+        // a power plan switch changes the power settings of the active plan too: re-check everything
+        if matches!(self.tweaks[i].kind, tweaks::Kind::PowerPlan) {
+            self.refresh();
+        } else {
+            self.state[i] = tweaks::status(&self.tweaks[i], &self.backup, &self.finals);
+        }
     }
 
     fn top(&mut self, ui: &mut egui::Ui) {
@@ -598,7 +603,7 @@ impl App {
             ui.add_space(10.0);
             ui.label(RichText::new("Good to know").strong().size(16.0).color(ACCENT));
             ui.label("Floppa Boost only changes Windows settings. It does not need to stay open while you play, so close it before starting the game.");
-            ui.label("Embark's rules list \"custom overlays\" among third-party tools that can be flagged. Quit Floppa Crosshair (and similar overlays) before playing THE FINALS.");
+            ui.label("Embark's rules list \"custom overlays\" and overclocking software among third-party tools that can be flagged. Close those before playing THE FINALS.");
         });
     }
 

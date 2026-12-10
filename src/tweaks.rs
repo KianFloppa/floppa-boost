@@ -28,7 +28,7 @@ impl Category {
         match self {
             Category::Gaming => "Gaming and graphics",
             Category::Power => "Power and CPU",
-            Category::Input => "Mouse",
+            Category::Input => "Mouse and keyboard",
             Category::Network => "Network",
         }
     }
@@ -52,6 +52,10 @@ pub enum Kind {
     /// "High performance" GPU for THE FINALS (Windows Settings > Graphics)
     GpuPrefFinals,
     PowerPlan,
+    /// one setting of the active power plan (plugged in): subgroup, setting, wanted index
+    PowerSetting { sub: &'static str, setting: &'static str, on: u32 },
+    /// Sticky / Filter / Toggle Keys keyboard shortcuts (Shift 5x, hold right Shift, hold Num Lock)
+    AccessKeys,
 }
 
 pub struct Tweak {
@@ -171,6 +175,28 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", name: "PowerThrottlingOff", on: d(1), default_off: Val::Missing, when_missing: d(0) }]),
         },
         Tweak {
+            id: "usb_suspend_off",
+            name: "USB selective suspend off (plugged in)",
+            desc: "Windows stops putting idle USB devices to sleep, so your mouse, keyboard and headset never need a wake-up moment. Only changes the plugged-in setting of your active power plan; battery stays as it is.",
+            category: Category::Power,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::PowerSetting { sub: "2a737441-1930-4402-8d77-b2bebba308a3", setting: "48e6b7a6-50f5-4782-a5d4-53bb8f07e226", on: 0 },
+        },
+        Tweak {
+            id: "pcie_aspm_off",
+            name: "PCI Express power saving off (plugged in)",
+            desc: "Keeps the link to your graphics card and NVMe SSD at full power instead of dropping into power-saving states between frames. Avoids small latency spikes. Only the plugged-in setting of your active power plan.",
+            category: Category::Power,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::PowerSetting { sub: "501a4d13-42af-4429-9fd1-a8218c268e20", setting: "ee12f906-d277-404b-b6da-e5fa1a576df5", on: 0 },
+        },
+        Tweak {
             id: "mouse_accel_off",
             name: "Mouse acceleration off (Enhance pointer precision)",
             desc: "Same distance on your desk = same distance on screen, in menus and on the desktop. THE FINALS aims with raw input, so in-game aim was never affected.",
@@ -200,6 +226,17 @@ pub fn all() -> Vec<Tweak> {
                     .map(|path| RegSet { root: Root::HKLM, path, name: "CpuPriorityClass", on: d(6), default_off: Val::Missing, when_missing: Val::Missing })
                     .collect(),
             ),
+        },
+        Tweak {
+            id: "access_shortcuts_off",
+            name: "Sticky Keys / Filter Keys pop-up off",
+            desc: "Pressing Shift 5 times (or holding right Shift / Num Lock) in a game no longer opens the Sticky Keys or Filter Keys window that throws you out of the game. The features themselves stay available in Settings > Accessibility.",
+            category: Category::Input,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::AccessKeys,
         },
         Tweak {
             id: "delivery_opt_off",
@@ -239,6 +276,10 @@ pub struct Backup {
     pub power_prev: Option<String>,
     /// GUID of the plan Floppa Boost created
     pub power_ours: Option<String>,
+    /// tweak id -> (power plan GUID, original plugged-in index)
+    pub power_settings: BTreeMap<String, (String, u32)>,
+    /// original Sticky / Filter / Toggle Keys flags
+    pub access: Option<[u32; 3]>,
 }
 
 fn data_dir() -> PathBuf {
@@ -265,6 +306,8 @@ impl Backup {
             || self.dx.contains_key(id)
             || (id == "finals_gpu" && (self.gpu.is_some() || !self.gpu_multi.is_empty()))
             || (id == "power_plan" && self.power_prev.is_some())
+            || self.power_settings.contains_key(id)
+            || (id == "access_shortcuts_off" && self.access.is_some())
     }
 }
 
@@ -446,6 +489,72 @@ fn find_guid(text: &str) -> Option<String> {
     None
 }
 
+/// plugged-in index of one setting in the active plan
+fn power_setting_ac(sub: &str, setting: &str) -> Option<u32> {
+    let out = powercfg(&["/query", "SCHEME_CURRENT", sub, setting]).ok()?;
+    let hex: Vec<u32> = out
+        .split_whitespace()
+        .filter_map(|w| w.strip_prefix("0x").and_then(|h| u32::from_str_radix(h, 16).ok()))
+        .collect();
+    // last two hex values are the AC and DC index
+    if hex.len() >= 2 { Some(hex[hex.len() - 2]) } else { None }
+}
+
+// ---------------- accessibility shortcuts ----------------
+
+#[repr(C)]
+struct Sk {
+    size: u32,
+    flags: u32,
+}
+#[repr(C)]
+struct Fk {
+    size: u32,
+    flags: u32,
+    wait: u32,
+    delay: u32,
+    repeat: u32,
+    bounce: u32,
+}
+const HOTKEYACTIVE: u32 = 0x4;
+
+fn access_flags() -> Option<[u32; 3]> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::SystemParametersInfoW;
+    unsafe {
+        let mut sk = Sk { size: 8, flags: 0 };
+        let mut fk = Fk { size: 24, flags: 0, wait: 0, delay: 0, repeat: 0, bounce: 0 };
+        let mut tk = Sk { size: 8, flags: 0 };
+        if SystemParametersInfoW(0x3A, 8, &mut sk as *mut _ as *mut _, 0) == 0
+            || SystemParametersInfoW(0x32, 24, &mut fk as *mut _ as *mut _, 0) == 0
+            || SystemParametersInfoW(0x34, 8, &mut tk as *mut _ as *mut _, 0) == 0
+        {
+            return None;
+        }
+        Some([sk.flags, fk.flags, tk.flags])
+    }
+}
+
+/// sets the hotkey bit of all three from `want` (keeps every other bit), saved permanently
+fn set_access(want: [u32; 3]) -> Result<(), String> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPIF_SENDCHANGE, SPIF_UPDATEINIFILE};
+    unsafe {
+        let save = SPIF_UPDATEINIFILE | SPIF_SENDCHANGE;
+        let mut sk = Sk { size: 8, flags: 0 };
+        let mut fk = Fk { size: 24, flags: 0, wait: 0, delay: 0, repeat: 0, bounce: 0 };
+        let mut tk = Sk { size: 8, flags: 0 };
+        SystemParametersInfoW(0x3A, 8, &mut sk as *mut _ as *mut _, 0);
+        SystemParametersInfoW(0x32, 24, &mut fk as *mut _ as *mut _, 0);
+        SystemParametersInfoW(0x34, 8, &mut tk as *mut _ as *mut _, 0);
+        sk.flags = (sk.flags & !HOTKEYACTIVE) | (want[0] & HOTKEYACTIVE);
+        fk.flags = (fk.flags & !HOTKEYACTIVE) | (want[1] & HOTKEYACTIVE);
+        tk.flags = (tk.flags & !HOTKEYACTIVE) | (want[2] & HOTKEYACTIVE);
+        let ok = SystemParametersInfoW(0x3B, 8, &mut sk as *mut _ as *mut _, save) != 0
+            && SystemParametersInfoW(0x33, 24, &mut fk as *mut _ as *mut _, save) != 0
+            && SystemParametersInfoW(0x35, 8, &mut tk as *mut _ as *mut _, save) != 0;
+        if ok { Ok(()) } else { Err("Windows refused the keyboard accessibility change".into()) }
+    }
+}
+
 fn active_plan() -> Option<String> {
     powercfg(&["/getactivescheme"]).ok().and_then(|t| find_guid(&t))
 }
@@ -497,6 +606,8 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
             }
             None => false,
         },
+        Kind::PowerSetting { sub, setting, on } => power_setting_ac(sub, setting) == Some(*on),
+        Kind::AccessKeys => access_flags().map_or(false, |f| f.iter().all(|x| x & HOTKEYACTIVE == 0)),
         Kind::PowerPlan => {
             let ours = matches!((&b.power_ours, active_plan()), (Some(o), Some(a)) if *o == a);
             // High performance / Ultimate / any plan that keeps the CPU at 100 % counts as optimized
@@ -651,6 +762,7 @@ pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), 
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
+        Kind::PowerSetting { .. } | Kind::AccessKeys => apply_extra(t, b)?,
         Kind::PowerPlan => {
             let prev = active_plan().ok_or("could not read the active power plan")?;
             let ours = match &b.power_ours {
@@ -671,6 +783,49 @@ pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), 
         }
     }
     after_change(t);
+    Ok(())
+}
+
+fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
+    match &t.kind {
+        Kind::PowerSetting { sub, setting, on } => {
+            let plan = active_plan().ok_or("could not read the active power plan")?;
+            if !b.power_settings.contains_key(t.id) {
+                let old = power_setting_ac(sub, setting).ok_or("this power setting doesn't exist on this PC")?;
+                b.power_settings.insert(t.id.to_string(), (plan, old));
+                b.save();
+            }
+            powercfg(&["/setacvalueindex", "SCHEME_CURRENT", sub, setting, &on.to_string()])?;
+            powercfg(&["/setactive", "SCHEME_CURRENT"])?;
+        }
+        Kind::AccessKeys => {
+            if b.access.is_none() {
+                b.access = Some(access_flags().ok_or("could not read the keyboard accessibility settings")?);
+                b.save();
+            }
+            set_access([0, 0, 0])?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
+    match &t.kind {
+        Kind::PowerSetting { sub, setting, .. } => {
+            // back to the old value on the plan it was changed on (Windows default: 1 = on)
+            let (plan, old) = b.power_settings.remove(t.id).unwrap_or_else(|| ("SCHEME_CURRENT".into(), 1));
+            let plan = if plan_exists(&plan) { plan } else { "SCHEME_CURRENT".into() };
+            powercfg(&["/setacvalueindex", &plan, sub, setting, &old.to_string()])?;
+            powercfg(&["/setactive", "SCHEME_CURRENT"])?;
+        }
+        Kind::AccessKeys => {
+            // Windows default: all three shortcuts on
+            let old = b.access.take().unwrap_or([HOTKEYACTIVE; 3]);
+            set_access(old)?;
+        }
+        _ => {}
+    }
     Ok(())
 }
 
@@ -707,6 +862,7 @@ pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(),
                 }
             }
         }
+        Kind::PowerSetting { .. } | Kind::AccessKeys => revert_extra(t, b)?,
         Kind::PowerPlan => {
             // back to Balanced if we never saw the old plan
             let prev = b.power_prev.clone().unwrap_or_else(|| "381b4222-f694-41f0-9685-ff5bb260df2e".into());

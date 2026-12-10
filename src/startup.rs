@@ -102,7 +102,6 @@ pub fn about(app: &StartupApp) -> Option<(bool, &'static str)> {
         (&["msedge", "edge"], false, "Microsoft Edge pre-loading: safe to switch off"),
         (&["teams"], false, "Microsoft Teams: safe to switch off"),
         (&["obs"], false, "OBS: safe to switch off, open it when you record"),
-        (&["floppacrosshair"], false, "Floppa Crosshair: don't run it during THE FINALS"),
     ];
     for (keys, keep, text) in list {
         if keys.iter().any(|x| k.contains(x)) {

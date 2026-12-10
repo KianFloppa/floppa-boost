@@ -111,3 +111,17 @@ Checked on the user's PC (Steam, default path `C:\Program Files (x86)\Steam\stea
 
 ### Clipboard bug
 - eframe was built with `default-features = false` and without the `clipboard` feature, so Ctrl+C / Ctrl+V did nothing (also Floppa Crosshair's "Copy code"). Fixed in Floppa Boost 0.4.0 and Floppa Crosshair 0.1.4, plus mouse-only Paste buttons through the Win32 clipboard.
+
+## v0.5.0 research (2026-12-10)
+
+### Added
+- **Sticky / Filter / Toggle Keys pop-up off.** Microsoft's game developer docs ("Disabling Shortcut Keys in Games", https://msdn.microsoft.com/fi-fi/library/ee416808.aspx): using Shift as a game button can trigger the StickyKeys shortcut dialog. Registry equivalents: StickyKeys Flags 510 -> 506, Keyboard Response 126 -> 122, ToggleKeys 62 -> 58 (Microsoft Q&A). Floppa Boost uses `SystemParametersInfo` (SPI_GET/SETSTICKYKEYS 0x3A/0x3B, FILTERKEYS 0x32/0x33, TOGGLEKEYS 0x34/0x35) and only clears the HOTKEYACTIVE bit (0x4), so it works live and keeps every other accessibility setting.
+- **USB selective suspend off (AC):** subgroup `2a737441-1930-4402-8d77-b2bebba308a3`, setting `48e6b7a6-50f5-4782-a5d4-53bb8f07e226`, index 0 = disabled (Plugable KB, MajorGeeks, Microsoft Q&A).
+- **PCI Express Link State Power Management off (AC):** subgroup `501a4d13-42af-4429-9fd1-a8218c268e20`, setting `ee12f906-d277-404b-b6da-e5fa1a576df5`, index 0 = off (Plugable KB).
+- Both power settings only change the plugged-in value of the active plan. The original value and plan are backed up, and detection reads `powercfg /query SCHEME_CURRENT` (language independent).
+
+### Checked and not added
+- **Variable refresh rate (VRROptimizeEnable):** only adds VRR to DirectX 11 full-screen games without native VRR (Microsoft / ElevenForum, Tom's Hardware). No effect on THE FINALS (DX12).
+- Transparency/animation effects: tiny desktop GPU cost, no in-game effect.
+- Network adapter power/interrupt tweaks: driver-specific, can break connections, no reliable gain.
+- Global timer resolution, HPET, bcdedit: boot/kernel settings that THE FINALS' anti-cheat inspects.
