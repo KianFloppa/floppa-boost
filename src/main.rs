@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new checks: AMD 3D V-Cache optimizer and Xbox Game Bar on dual-chiplet X3D CPUs, and known FPS-costing apps (Wallpaper Engine, Lively, Overwolf) with what to change.";
+pub const WHATS_NEW: &str = "TCP auto-tuning back to normal, RSS now also checks the system-wide switch, new check: page file on a hard disk.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

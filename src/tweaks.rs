@@ -86,6 +86,8 @@ pub enum Kind {
     RssOn,
     /// NTFS last access time updates off (fsutil disablelastaccess)
     LastAccessOff,
+    /// TCP receive window auto-tuning back to Windows' default (normal)
+    TcpAutotune,
 }
 
 pub struct Tweak {
@@ -381,13 +383,24 @@ pub fn all() -> Vec<Tweak> {
         Tweak {
             id: "rss_on",
             name: "Receive Side Scaling (RSS) on",
-            desc: "Network traffic is processed on several CPU cores instead of one, so a busy match never piles all network work onto the core the game needs. Windows default; some tweak tools turn it off. Only adapters that support it (most Ethernet, few Wi-Fi). Your connection may drop for a second while it is applied.",
+            desc: "Network traffic is processed on several CPU cores instead of one (system-wide switch and each adapter), so a busy match never piles all network work onto the core the game needs. Windows default; some tweak tools turn it off. Only adapters that support it (most Ethernet, few Wi-Fi). Your connection may drop for a second while it is applied.",
             category: Category::Network,
             impact: Impact::Low,
             restart: false,
             recommended: true,
             detect: None,
             kind: Kind::RssOn,
+        },
+        Tweak {
+            id: "tcp_autotune",
+            name: "TCP auto-tuning back to normal",
+            desc: "Many old \"internet speed\" tweaks turn TCP receive window auto-tuning off or restrict it, which slows downloads and game patches. This puts it back to Windows' default (normal). Does nothing if it was never changed. Switching it back restores your old level.",
+            category: Category::Network,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::TcpAutotune,
         },
         Tweak {
             id: "wifi_max_perf",
@@ -745,6 +758,8 @@ pub struct Backup {
     pub rss: Vec<String>,
     /// old disablelastaccess value
     pub last_access_old: Option<u32>,
+    /// old TCP auto-tuning level (disabled, highlyrestricted, restricted, experimental)
+    pub tcp_autotune_old: Option<String>,
 }
 
 fn data_dir() -> PathBuf {
@@ -786,6 +801,7 @@ impl Backup {
             || (id == "defender_light" && self.defender_scan.is_some())
             || (id == "rss_on" && !self.rss.is_empty())
             || (id == "last_access_off" && self.last_access_old.is_some())
+            || (id == "tcp_autotune" && self.tcp_autotune_old.is_some())
     }
 }
 
@@ -1265,7 +1281,7 @@ fn eee_props() -> Vec<EeeProp> {
 
 /// physical connected adapters that support RSS: (name, enabled)
 fn rss_states() -> Vec<(String, bool)> {
-    let out = ps("Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | ForEach-Object { $r = Get-NetAdapterRss -Name $_.Name -ErrorAction SilentlyContinue; if ($r) { $_.Name + '|' + $r.Enabled } }").unwrap_or_default();
+    let out = ps("try { '*global*|' + ((Get-NetOffloadGlobalSetting -ErrorAction Stop).ReceiveSideScaling -eq 'Enabled') } catch {}; Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | ForEach-Object { $r = Get-NetAdapterRss -Name $_.Name -ErrorAction SilentlyContinue; if ($r) { $_.Name + '|' + $r.Enabled } }").unwrap_or_default();
     out.lines()
         .filter_map(|l| {
             let (n, v) = l.trim().rsplit_once('|')?;
@@ -1280,6 +1296,18 @@ fn last_access() -> Option<u32> {
         Val::Dword(v) => Some(if v & 0x8000_0000 != 0 { 2 + (v & 1) } else { v & 1 }),
         _ => Some(2),
     }
+}
+
+/// TCP auto-tuning level of the Internet profile, lowercase (normal = Windows default)
+fn tcp_autotune() -> Option<String> {
+    let o = ps("(Get-NetTCPSetting -SettingName Internet -ErrorAction Stop).AutoTuningLevelLocal").ok()?;
+    let v = o.trim().to_lowercase();
+    ["disabled", "highlyrestricted", "restricted", "normal", "experimental"].contains(&v.as_str()).then_some(v)
+}
+
+fn netsh_autotune(level: &str) -> Result<(), String> {
+    let o = crate::run::run("netsh", &["int", "tcp", "set", "global", &format!("autotuninglevel={level}")], 15)?;
+    if o.ok { Ok(()) } else { Err("netsh refused the auto-tuning level".into()) }
 }
 
 fn fsutil_set(what: &str, v: u32) -> Result<(), String> {
@@ -1439,6 +1467,7 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::DefenderLight => defender_scan().map_or(false, |(low, load)| low && load <= 30),
         Kind::RssOn => rss_states().iter().all(|(_, on)| *on),
         Kind::LastAccessOff => last_access().map_or(false, |v| v == 1 || v == 3),
+        Kind::TcpAutotune => tcp_autotune().map_or(false, |v| v == "normal"),
         Kind::TasksOff(list) => {
             let st = task_states(list);
             !st.is_empty() && st.iter().all(|(_, enabled)| !enabled)
@@ -1519,6 +1548,7 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
         Kind::ServiceOff(name) if service_start(name).is_none() => return Status::Unsupported,
         Kind::DefenderLight if defender_scan().is_none() && b.defender_scan.is_none() => return Status::Unsupported,
         Kind::RssOn if rss_states().is_empty() && b.rss.is_empty() => return Status::Unsupported,
+        Kind::TcpAutotune if tcp_autotune().is_none() && b.tcp_autotune_old.is_none() => return Status::Unsupported,
         Kind::TasksOff(list) if task_states(list).is_empty() && b.tasks.is_empty() => return Status::Unsupported,
         _ => {}
     }
@@ -1611,7 +1641,7 @@ pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), 
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune => apply_extra(t, b)?,
         Kind::DefenderExclusion => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             let have = defender_exclusions();
@@ -1714,12 +1744,24 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
                 if on {
                     continue;
                 }
-                ps(&format!("Enable-NetAdapterRss -Name '{}'", name.replace('\'', "''")))?;
+                if name == "*global*" {
+                    ps("Set-NetOffloadGlobalSetting -ReceiveSideScaling Enabled")?;
+                } else {
+                    ps(&format!("Enable-NetAdapterRss -Name '{}'", name.replace('\'', "''")))?;
+                }
                 if !b.rss.contains(&name) {
                     b.rss.push(name);
                     b.save();
                 }
             }
+        }
+        Kind::TcpAutotune => {
+            let cur = tcp_autotune().ok_or("Windows didn't report the TCP auto-tuning level")?;
+            if b.tcp_autotune_old.is_none() && cur != "normal" {
+                b.tcp_autotune_old = Some(cur);
+                b.save();
+            }
+            netsh_autotune("normal")?;
         }
         Kind::LastAccessOff => {
             if b.last_access_old.is_none() {
@@ -1821,7 +1863,16 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
         }
         Kind::RssOn => {
             for name in std::mem::take(&mut b.rss) {
+                if name == "*global*" {
+                    ps("Set-NetOffloadGlobalSetting -ReceiveSideScaling Disabled")?;
+                    continue;
+                }
                 ps(&format!("Disable-NetAdapterRss -Name '{}'", name.replace('\'', "''")))?;
+            }
+        }
+        Kind::TcpAutotune => {
+            if let Some(old) = b.tcp_autotune_old.take() {
+                netsh_autotune(&old)?;
             }
         }
         Kind::LastAccessOff => {
@@ -1907,7 +1958,7 @@ pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(),
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune => revert_extra(t, b)?,
         Kind::DefenderExclusion => {
             for p in std::mem::take(&mut b.defender_added) {
                 ps(&format!("Remove-MpPreference -ExclusionPath '{}'", p.replace('\'', "''")))?;

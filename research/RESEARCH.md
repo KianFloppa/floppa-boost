@@ -205,3 +205,9 @@ Checked on the user's PC (Steam, default path `C:\Program Files (x86)\Steam\stea
 ## v0.20.0 (2026-12-10)
 - **Dual-CCD X3D:** AMD's chipset driver installs the "AMD PPM Provisioning File Driver" and "AMD 3D V-Cache Performance Optimizer Driver"; its service `amd3dvcacheSvc` must run. The driver uses Windows Game Mode / Xbox Game Bar (KGL game list) to detect games; Game Bar must be installed and not disabled (TheFPSReview 7950X3D review, Guru3D review, Tom's Hardware 7000X3D install guide, VRChat wiki). Floppa Boost's Game DVR tweak only turns off captures, not Game Bar itself. Check runs only on dual-CCD X3D CPUs.
 - **Known FPS-costing apps:** Wallpaper Engine (wallpaper32/64.exe; has built-in "pause when another app is fullscreen/focused" options), Lively Wallpaper, Overwolf. Detected via tasklist; advice only, no closing.
+
+## v0.21.0 (2026-12-10)
+- **TCP auto-tuning:** Windows default receive window auto-tuning level is Normal; old tweak guides set it to disabled/highlyrestricted, which caps TCP throughput (downloads, patches). Restores Normal only; levels: disabled, highlyrestricted, restricted, normal, experimental.
+- **Global RSS:** `Get-/Set-NetOffloadGlobalSetting -ReceiveSideScaling` is the system-wide switch (same as `netsh int tcp set global rss=`); if it is off, per-adapter RSS has no effect.
+- **Page file on HDD:** advice only; Floppa Boost never moves the page file itself.
+- **Rejected this round:** Spectre/Meltdown mitigations off (security), processor idle disable (heat, no gain with HWP), BCD/timer tweaks (anti-cheat), driver profile edits (NVIDIA Profile Inspector banned by Embark).

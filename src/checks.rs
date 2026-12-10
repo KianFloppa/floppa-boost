@@ -152,6 +152,8 @@ pub struct Slow {
     pub pcie: Option<(String, u32, u32)>,
     /// dual-CCD X3D only: (V-Cache optimizer service state, Xbox Game Bar installed)
     pub x3d: Option<(String, bool)>,
+    /// drive letters that hold a page file
+    pub pagefile_drives: Vec<char>,
     /// running apps known to cost FPS: (process, advice)
     pub fps_apps: Vec<(String, &'static str)>,
 }
@@ -160,6 +162,7 @@ pub fn slow_checks(letters: &[char]) -> Slow {
     let mut script = String::from(
         "try { $m = @(Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop); 'ram=' + $m.Count + '|' + $m[0].SMBIOSMemoryType + '|' + $m[0].ConfiguredClockSpeed + '|' + $m[0].Speed } catch {}\n\
          try { $c = 'Win32_PerfFormattedData_Counters_ProcessorInformation'; $null = Get-CimInstance $c -ErrorAction Stop; Start-Sleep -Milliseconds 700; 'plimit=' + (Get-CimInstance $c -ErrorAction Stop | Where-Object { $_.Name -eq '_Total' }).PercentPerformanceLimit } catch {}\n\
+         try { Get-CimInstance Win32_PageFileUsage -ErrorAction Stop | ForEach-Object { 'pf=' + $_.Name.Substring(0,1) } } catch {}\n\
          try { $g = Get-CimInstance -Namespace root\\Microsoft\\Windows\\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction Stop; 'hvci=' + [int]($g.SecurityServicesRunning -contains 2) } catch {}\n",
     );
     for l in letters {
@@ -189,6 +192,10 @@ pub fn slow_checks(letters: &[char]) -> Slow {
                 if p.len() == 4 && p[0] > 0 {
                     let gen = match p[1] { 26 => 4, 34 => 5, _ => 0 };
                     s.ram = Some((p[0], gen, p[2], p[3]));
+                }
+            } else if let Some(v) = line.strip_prefix("pf=") {
+                if let Some(c) = v.trim().chars().next() {
+                    s.pagefile_drives.push(c.to_ascii_uppercase());
                 }
             } else if let Some(v) = line.strip_prefix("x3dsvc=") {
                 x3d_svc = Some(v.trim().to_string());

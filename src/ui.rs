@@ -515,6 +515,13 @@ impl App {
                         check_row(ui, Some(false), false, "Xbox Game Bar is not installed", "AMD's X3D game detection relies on it: install Xbox Game Bar from the Microsoft Store (no account needed)");
                     }
                 }
+                let hdd: Vec<char> = sl.media.iter().filter(|(_, m)| m == "HDD").map(|(l, _)| *l).collect();
+                let has_ssd = sl.media.iter().any(|(_, m)| m == "SSD");
+                if has_ssd {
+                    for l in sl.pagefile_drives.iter().filter(|l| hdd.contains(l)) {
+                        check_row(ui, Some(false), true, &format!("Page file is on a hard disk ({l}:)"), "when RAM gets full, Windows swaps to the slow HDD and the game stutters: in System > About > Advanced system settings > Performance > Advanced > Virtual memory, put the page file on your SSD (System managed) instead");
+                    }
+                }
                 for (name, advice) in &sl.fps_apps {
                     check_row(ui, Some(false), true, &format!("{name} is running"), advice);
                 }

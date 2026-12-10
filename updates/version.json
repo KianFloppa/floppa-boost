@@ -1,6 +1,6 @@
 {
-  "version": "0.20.0",
-  "sha256": "4a072c7ae01997a1e7edf0030a4cac83a9aa7f35925c8a7ecde4aa2b9697b32d",
+  "version": "0.21.0",
+  "sha256": "850211d8e8095bc791d24ab2176ca6f68acfb89c881d6f7200204ffa2020073f",
   "file": "FloppaBoost.exe",
-  "notes": "Checks: AMD 3D V-Cache optimizer + Xbox Game Bar on dual-chiplet X3D CPUs, known FPS-costing apps"
+  "notes": "TCP auto-tuning back to normal, system-wide RSS, page file on HDD check"
 }
