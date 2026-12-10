@@ -40,12 +40,23 @@ It also shows a progress bar, your Windows version, THE FINALS readiness (Memory
 | PCI Express power saving off (plugged in) | Small | |
 | Mouse acceleration off | Small | |
 | Sticky Keys / Filter Keys pop-up off | Medium | |
+| Hibernation off, frees disk space (optional, desktops) | Medium | |
+| Storage Sense on (optional) | Small | |
 | No Windows Update uploads to other PCs | Medium | |
 | THE FINALS: above-normal CPU priority (optional) | Small | |
 
 The tab also has **Apply all recommended**, **Create restore point** and **Revert everything** buttons.
 
 **THE FINALS**: finds the game through Steam (or takes a pasted path). It shows whether Memory Integrity and Secure Boot are on, as the anti-cheat requires, and lists what was left out on purpose and why.
+
+**Clean up**: measures and deletes junk that Windows itself would also throw away:
+- your and Windows' temp files older than 1 day
+- old Windows Update files, removed with Microsoft's DISM component cleanup (recent updates stay uninstallable)
+- the Delivery Optimization cache, cleared with Microsoft's own command
+- error reports, CBS logs older than 7 days, and the thumbnail cache
+- optional, off by default: crash dumps
+
+Files in use are skipped, links and junctions are never followed, and a confirm step comes first. It never touches shader caches (deleting them causes game stutter), the Recycle Bin, Downloads, Windows.old or Prefetch.
 
 **Startup apps**: turns apps that start with Windows on or off, the same way Task Manager does. Nothing is deleted.
 
@@ -73,6 +84,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.6.0** (2026-12-10): New **Clean up** tab (temp files, old Windows Update files through DISM, Delivery Optimization cache, error reports, old logs, thumbnail cache, optional crash dumps; sizes measured first, confirm before deleting). New optional Storage tweaks: Hibernation off (removes hiberfil.sys) and Storage Sense on.
 - **0.5.1** (2026-12-10): Removed the in-game settings guide from THE FINALS tab.
 - **0.5.0** (2026-12-10): New tweaks: Sticky/Filter/Toggle Keys pop-up off (applied live, your other accessibility settings stay), USB selective suspend off and PCI Express power saving off (plugged-in setting of the active power plan, old values backed up). All states are re-checked after a power plan change. Floppa Boost ships on its own (no other apps in the download).
 - **0.4.0** (2026-12-10): THE FINALS is found again: the game's file layout changed to Discovery.exe, Discovery-d.exe and Discovery-e.exe, and the folder name is now read from Steam's manifest (no Windows user name needed). GPU and priority settings cover all game exe files. Memory Integrity, driver signing and kernel debugging are read from the kernel. RAM check added. Startup apps explain known entries (CSPVerifier, Discord, OneDrive...). Fixed copy and paste, and added a Paste button.

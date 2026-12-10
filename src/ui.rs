@@ -14,6 +14,7 @@ const BLUE: Color32 = Color32::from_rgb(120, 200, 255);
 enum Tab {
     Overview,
     Boost,
+    Clean,
     Finals,
     Startup,
 }
@@ -42,6 +43,22 @@ pub struct App {
     drivers: Vec<checks::Driver>,
     disks: Vec<checks::Disk>,
     pagefile_on: bool,
+    clean_cats: Vec<crate::clean::Cat>,
+    clean_sel: Vec<bool>,
+    clean_scan: Arc<Mutex<Option<Vec<crate::clean::Scan>>>>,
+    clean_sizes: Option<Vec<crate::clean::Scan>>,
+    clean_scanning: bool,
+    clean_job: Arc<Mutex<CleanJob>>,
+    clean_confirm: bool,
+}
+
+#[derive(Default)]
+struct CleanJob {
+    running: bool,
+    current: String,
+    /// (name, freed, skipped, note)
+    results: Vec<(String, u64, u64, String)>,
+    finished: bool,
 }
 
 impl App {
@@ -74,6 +91,13 @@ impl App {
             drivers: vec![],
             disks: vec![],
             pagefile_on: true,
+            clean_sel: crate::clean::categories().iter().map(|c| c.default_on).collect(),
+            clean_cats: crate::clean::categories(),
+            clean_scan: Arc::new(Mutex::new(None)),
+            clean_sizes: None,
+            clean_scanning: false,
+            clean_job: Arc::new(Mutex::new(CleanJob::default())),
+            clean_confirm: false,
         };
         app.refresh();
         let on: Vec<bool> = app.state.iter().map(|s| matches!(s, Status::On | Status::Pending)).collect();
@@ -387,11 +411,14 @@ impl App {
             ui.label(RichText::new("FLOPPA BOOST").strong().size(20.0).color(ACCENT));
             ui.label(RichText::new(format!("v{}", crate::VERSION)).weak());
             ui.add_space(12.0);
-            for (t, name) in [(Tab::Overview, "Overview"), (Tab::Boost, "Boost"), (Tab::Finals, "THE FINALS"), (Tab::Startup, "Startup apps")] {
+            for (t, name) in [(Tab::Overview, "Overview"), (Tab::Boost, "Boost"), (Tab::Clean, "Clean up"), (Tab::Finals, "THE FINALS"), (Tab::Startup, "Startup apps")] {
                 if ui.selectable_label(self.tab == t, RichText::new(name).size(15.0)).clicked() {
                     self.tab = t;
                     if t == Tab::Startup {
                         self.startup = startup::list();
+                    }
+                    if t == Tab::Clean && self.clean_sizes.is_none() {
+                        self.start_clean_scan(ui.ctx());
                     }
                     if t == Tab::Finals || t == Tab::Overview {
                         self.req = tweaks::requirements();
@@ -439,7 +466,7 @@ impl App {
         ui.add_space(6.0);
 
         egui::ScrollArea::vertical().show(ui, |ui| {
-            let cats = [tweaks::Category::Gaming, tweaks::Category::Power, tweaks::Category::Input, tweaks::Category::Network];
+            let cats = [tweaks::Category::Gaming, tweaks::Category::Power, tweaks::Category::Input, tweaks::Category::Network, tweaks::Category::Storage];
             for cat in cats {
                 ui.label(RichText::new(cat.title()).strong().size(16.0).color(ACCENT));
                 for i in 0..self.tweaks.len() {
@@ -582,6 +609,147 @@ impl App {
             ui.label(RichText::new("Good to know").strong().size(16.0).color(ACCENT));
             ui.label("Floppa Boost only changes Windows settings. It does not need to stay open while you play, so close it before starting the game.");
             ui.label("Embark's rules list \"custom overlays\" and overclocking software among third-party tools that can be flagged. Close those before playing THE FINALS.");
+        });
+    }
+
+    fn start_clean_scan(&mut self, ctx: &egui::Context) {
+        if self.clean_scanning {
+            return;
+        }
+        self.clean_scanning = true;
+        let cats = self.clean_cats.clone();
+        let slot = self.clean_scan.clone();
+        let c = ctx.clone();
+        std::thread::spawn(move || {
+            let r: Vec<crate::clean::Scan> = cats.iter().map(crate::clean::scan).collect();
+            *slot.lock().unwrap() = Some(r);
+            c.request_repaint();
+        });
+    }
+
+    fn clean_tab(&mut self, ui: &mut egui::Ui) {
+        use crate::clean::fmt;
+        let ctx = ui.ctx().clone();
+        if let Some(r) = self.clean_scan.lock().unwrap().take() {
+            self.clean_scanning = false;
+            self.clean_sizes = Some(r);
+        }
+        let (running, finished) = {
+            let j = self.clean_job.lock().unwrap();
+            (j.running, j.finished)
+        };
+        if running {
+            ctx.request_repaint_after(Duration::from_millis(500));
+        }
+
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.label(RichText::new("Clean up").strong().size(20.0).color(ACCENT));
+            ui.label("Only junk that Windows itself would also throw away. Files in use are skipped and nothing personal is touched.");
+            ui.label(RichText::new("Never touched: shader caches (deleting them causes stutter in games while they rebuild), Recycle Bin, Downloads, Windows.old, Prefetch.").small().weak());
+            if let Some(d) = self.disks.first() {
+                ui.label(RichText::new(format!("Windows drive {}: {:.0} GB free of {:.0} GB", d.letter, d.free_gb, d.total_gb)).weak());
+            }
+            ui.add_space(6.0);
+
+            let mut total = 0u64;
+            for i in 0..self.clean_cats.len() {
+                let c = &self.clean_cats[i];
+                let size = match (&self.clean_sizes, self.clean_scanning) {
+                    (Some(v), _) => match v[i].bytes {
+                        Some(b) => {
+                            if self.clean_sel[i] {
+                                total += b;
+                            }
+                            format!("{} ({} files)", fmt(b), v[i].files)
+                        }
+                        None => "size measured by Windows while cleaning".into(),
+                    },
+                    (None, true) => "measuring...".into(),
+                    (None, false) => String::new(),
+                };
+                egui::Frame::group(ui.style()).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        ui.add_enabled(!running, egui::Checkbox::new(&mut self.clean_sel[i], RichText::new(c.name).strong()));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(RichText::new(size).color(BLUE));
+                        });
+                    });
+                    ui.label(RichText::new(c.desc).small().weak());
+                });
+            }
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                let any = self.clean_sel.iter().any(|s| *s);
+                if !self.clean_confirm {
+                    if ui.add_enabled(any && !running, egui::Button::new(RichText::new(format!("Clean selected ({} + Windows Update)", fmt(total))).strong()).fill(Color32::from_rgb(0, 110, 50))).clicked() {
+                        self.clean_confirm = true;
+                    }
+                } else {
+                    ui.colored_label(AMBER, "Delete the selected files now? This can't be undone.");
+                    if ui.button(RichText::new("Yes, clean").strong()).clicked() {
+                        self.clean_confirm = false;
+                        let cats: Vec<crate::clean::Cat> = self.clean_cats.iter().zip(&self.clean_sel).filter(|(_, s)| **s).map(|(c, _)| c.clone()).collect();
+                        let job = self.clean_job.clone();
+                        *job.lock().unwrap() = CleanJob { running: true, ..Default::default() };
+                        let c2 = ctx.clone();
+                        std::thread::spawn(move || {
+                            for c in cats {
+                                job.lock().unwrap().current = c.name.to_string();
+                                c2.request_repaint();
+                                let r = crate::clean::clean(&c);
+                                job.lock().unwrap().results.push((c.name.to_string(), r.freed, r.skipped, r.note));
+                            }
+                            let mut j = job.lock().unwrap();
+                            j.running = false;
+                            j.finished = true;
+                            j.current.clear();
+                            c2.request_repaint();
+                        });
+                    }
+                    if ui.button("Cancel").clicked() {
+                        self.clean_confirm = false;
+                    }
+                }
+                if ui.add_enabled(!running && !self.clean_scanning, egui::Button::new("Measure again")).clicked() {
+                    self.clean_sizes = None;
+                    self.start_clean_scan(&ctx);
+                }
+                if ui.button("Open Windows Storage settings").clicked() {
+                    open("ms-settings:storagesense");
+                }
+            });
+
+            let j = self.clean_job.lock().unwrap();
+            if j.running {
+                ui.add(egui::Spinner::new());
+                ui.label(format!("Cleaning: {} ...", j.current));
+            }
+            if !j.results.is_empty() {
+                ui.add_space(6.0);
+                let freed: u64 = j.results.iter().map(|r| r.1).sum();
+                ui.label(RichText::new(format!("Freed {}", fmt(freed))).strong().size(16.0).color(ACCENT));
+                for (name, f, s, note) in j.results.iter() {
+                    let mut line = format!("{name}: {}", fmt(*f));
+                    if *s > 0 {
+                        line.push_str(&format!(", {s} files in use were left alone"));
+                    }
+                    ui.label(line);
+                    if !note.is_empty() {
+                        ui.label(RichText::new(note).small().color(AMBER));
+                    }
+                }
+            }
+            drop(j);
+            if finished && !running {
+                // refresh free space and sizes once after a clean
+                let mut j = self.clean_job.lock().unwrap();
+                j.finished = false;
+                drop(j);
+                self.system_checks(&ctx);
+                self.clean_sizes = None;
+                self.start_clean_scan(&ctx);
+            }
         });
     }
 
@@ -732,6 +900,7 @@ impl eframe::App for App {
         egui::CentralPanel::default().show(root, |ui| match self.tab {
             Tab::Overview => self.overview_tab(ui),
             Tab::Boost => self.boost_tab(ui),
+            Tab::Clean => self.clean_tab(ui),
             Tab::Finals => self.finals_tab(ui),
             Tab::Startup => self.startup_tab(ui),
         });

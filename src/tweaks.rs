@@ -21,6 +21,7 @@ pub enum Category {
     Power,
     Input,
     Network,
+    Storage,
 }
 
 impl Category {
@@ -30,6 +31,7 @@ impl Category {
             Category::Power => "Power and CPU",
             Category::Input => "Mouse and keyboard",
             Category::Network => "Network",
+            Category::Storage => "Storage",
         }
     }
 }
@@ -56,6 +58,8 @@ pub enum Kind {
     PowerSetting { sub: &'static str, setting: &'static str, on: u32 },
     /// Sticky / Filter / Toggle Keys keyboard shortcuts (Shift 5x, hold right Shift, hold Num Lock)
     AccessKeys,
+    /// hiberfil.sys (powercfg /h off|on)
+    HibernateOff,
 }
 
 pub struct Tweak {
@@ -256,6 +260,28 @@ pub fn all() -> Vec<Tweak> {
                 when_missing: d(1),
             }]),
         },
+        Tweak {
+            id: "hibernate_off",
+            name: "Hibernation off (frees disk space)",
+            desc: "Deletes hiberfil.sys, which takes up to 40 % of your RAM size on the Windows drive (e.g. 6 GB with 16 GB RAM). Also turns off Fast Startup, so every shutdown is a clean one. Only for desktops: on a laptop you lose Hibernate.",
+            category: Category::Storage,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::HibernateOff,
+        },
+        Tweak {
+            id: "storage_sense",
+            name: "Storage Sense on",
+            desc: "Windows cleans temporary files by itself when the drive gets low. Windows' default also empties Recycle Bin items older than 30 days; you can change that in Settings > System > Storage > Storage Sense.",
+            category: Category::Storage,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy", name: "01", on: d(1), default_off: d(0), when_missing: d(0) }]),
+        },
     ]
 }
 
@@ -280,6 +306,8 @@ pub struct Backup {
     pub power_settings: BTreeMap<String, (String, u32)>,
     /// original Sticky / Filter / Toggle Keys flags
     pub access: Option<[u32; 3]>,
+    /// hibernation was on before Floppa Boost switched it off
+    pub hibernate_was_on: Option<bool>,
 }
 
 fn data_dir() -> PathBuf {
@@ -308,6 +336,7 @@ impl Backup {
             || (id == "power_plan" && self.power_prev.is_some())
             || self.power_settings.contains_key(id)
             || (id == "access_shortcuts_off" && self.access.is_some())
+            || (id == "hibernate_off" && self.hibernate_was_on.is_some())
     }
 }
 
@@ -555,6 +584,13 @@ fn set_access(want: [u32; 3]) -> Result<(), String> {
     }
 }
 
+fn hibernate_on() -> Option<bool> {
+    match reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled") {
+        Val::Dword(v) => Some(v != 0),
+        _ => None,
+    }
+}
+
 fn active_plan() -> Option<String> {
     powercfg(&["/getactivescheme"]).ok().and_then(|t| find_guid(&t))
 }
@@ -608,6 +644,7 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         },
         Kind::PowerSetting { sub, setting, on } => power_setting_ac(sub, setting) == Some(*on),
         Kind::AccessKeys => access_flags().map_or(false, |f| f.iter().all(|x| x & HOTKEYACTIVE == 0)),
+        Kind::HibernateOff => hibernate_on() == Some(false),
         Kind::PowerPlan => {
             let ours = matches!((&b.power_ours, active_plan()), (Some(o), Some(a)) if *o == a);
             // High performance / Ultimate / any plan that keeps the CPU at 100 % counts as optimized
@@ -762,7 +799,7 @@ pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), 
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::AccessKeys => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::AccessKeys | Kind::HibernateOff => apply_extra(t, b)?,
         Kind::PowerPlan => {
             let prev = active_plan().ok_or("could not read the active power plan")?;
             let ours = match &b.power_ours {
@@ -805,6 +842,13 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             }
             set_access([0, 0, 0])?;
         }
+        Kind::HibernateOff => {
+            if b.hibernate_was_on.is_none() {
+                b.hibernate_was_on = Some(hibernate_on().unwrap_or(true));
+                b.save();
+            }
+            powercfg(&["/hibernate", "off"])?;
+        }
         _ => {}
     }
     Ok(())
@@ -823,6 +867,11 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             // Windows default: all three shortcuts on
             let old = b.access.take().unwrap_or([HOTKEYACTIVE; 3]);
             set_access(old)?;
+        }
+        Kind::HibernateOff => {
+            if b.hibernate_was_on.take().unwrap_or(true) {
+                powercfg(&["/hibernate", "on"])?;
+            }
         }
         _ => {}
     }
@@ -862,7 +911,7 @@ pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(),
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::AccessKeys => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::AccessKeys | Kind::HibernateOff => revert_extra(t, b)?,
         Kind::PowerPlan => {
             // back to Balanced if we never saw the old plan
             let prev = b.power_prev.clone().unwrap_or_else(|| "381b4222-f694-41f0-9685-ff5bb260df2e".into());

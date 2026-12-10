@@ -125,3 +125,13 @@ Checked on the user's PC (Steam, default path `C:\Program Files (x86)\Steam\stea
 - Transparency/animation effects: tiny desktop GPU cost, no in-game effect.
 - Network adapter power/interrupt tweaks: driver-specific, can break connections, no reliable gain.
 - Global timer resolution, HPET, bcdedit: boot/kernel settings that THE FINALS' anti-cheat inspects.
+
+## v0.6.0: clean up (2026-12-10)
+
+- **Windows Update files:** `DISM /Online /Cleanup-Image /StartComponentCleanup` is Microsoft's supported way (the same as Disk Cleanup's "Windows Update Cleanup"). No `/ResetBase`, so recent updates stay uninstallable. Floppa Boost does NOT delete `SoftwareDistribution` by hand (that can break an update that is being installed).
+- **Delivery Optimization cache:** `Delete-DeliveryOptimizationCache -Force` (Microsoft's DeliveryOptimization PowerShell module).
+- **Temp:** %TEMP% and %SystemRoot%\Temp, files at least 1 day old only. Files in use are skipped (delete fails, gets counted as "left alone").
+- **Safety in code:** `symlink_metadata` plus the reparse-point attribute check, so links and junctions are never followed. Folders are only removed when they are empty. Tested on a fake tree (age filter, name filter, link target untouched).
+- **Excluded on purpose:** DirectX/NVIDIA/AMD/Steam shader caches (rebuilding them causes stutter in THE FINALS), Recycle Bin and Downloads (personal files), Windows.old (rollback), Prefetch (deleting slows app starts, a known myth).
+- **Hibernation off:** `powercfg /hibernate off` deletes hiberfil.sys (up to about 40 % of RAM by default) and disables Fast Startup. Optional, desktops only; revert runs `powercfg /hibernate on` if it was on before.
+- **Storage Sense:** `HKCU\...\StorageSense\Parameters\StoragePolicy` value `01` = 1.
