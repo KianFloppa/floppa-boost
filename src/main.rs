@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new (optional, Visual): solid black desktop background, and an absolute-minimum visual mode (no font smoothing, no fades, no pointer shadow, icons instead of thumbnails).";
+pub const WHATS_NEW: &str = "new: device power saving off for USB hubs, mouse, keyboard and controllers; Fast Startup off; optional: Store apps don't update by themselves, no 8.3 short file names.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

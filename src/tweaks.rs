@@ -108,6 +108,8 @@ pub enum Kind {
     VisualMin,
     /// no wallpaper, solid black desktop background
     BlackDesktop,
+    /// "Allow the computer to turn off this device to save power" off for every device except network adapters
+    DevicePowerOff,
 }
 
 pub struct Tweak {
@@ -516,6 +518,28 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::PowerSetting { sub: "0012ee47-9041-4b5d-9b77-535fba8b1442", settings: &["0b2d69d7-a2a1-449c-9680-f91c70521c60"], on: 0, default_off: 1 },
         },
         Tweak {
+            id: "device_powersave_off",
+            name: "Device power saving off (USB hubs, mouse, keyboard, controllers)",
+            desc: "Switches off \"Allow the computer to turn off this device to save power\" for every device that has it: USB hubs and controllers, mouse, keyboard, gamepads, Bluetooth, audio. A device that was put to sleep needs a moment to wake, which shows up as a missed first input or a short hitch. Network adapters are handled by their own boost. Devices you plug in later are not covered until you switch this on again.",
+            category: Category::Power,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::DevicePowerOff,
+        },
+        Tweak {
+            id: "fast_startup_off",
+            name: "Fast Startup off (every start is a clean start)",
+            desc: "With Fast Startup, \"Shut down\" only hibernates Windows' core and drivers and wakes them again at the next start, so driver problems and leftovers can pile up for weeks until you pick Restart. With it off, every start loads Windows and all drivers fresh. Starting the PC takes a few seconds longer. (Already included if you use \"Hibernation off\".)",
+            category: Category::Power,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\Session Manager\Power", name: "HiberbootEnabled", on: d(0), default_off: d(1), when_missing: d(1) }]),
+        },
+        Tweak {
             id: "usb_suspend_off",
             name: "USB selective suspend off (plugged in)",
             desc: "Windows stops putting idle USB devices to sleep, so your mouse, keyboard and headset never need a wake-up moment. Only changes the plugged-in setting of your active power plan; battery stays as it is.",
@@ -779,6 +803,28 @@ pub fn all() -> Vec<Tweak> {
             recommended: false,
             detect: None,
             kind: Kind::ServiceOff("WSearch"),
+        },
+        Tweak {
+            id: "store_autoupdate_off",
+            name: "Store apps don't update by themselves",
+            desc: "Microsoft Store apps normally download and install their updates in the background whenever they like, which means disk and CPU work at random moments, also mid-match. With this policy they only update when you open the Store and press \"Get updates\". Remember to do that now and then: app updates include security fixes. Windows 11 Home may ignore this policy. Optional.",
+            category: Category::Storage,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\WindowsStore", name: "AutoDownload", on: d(2), default_off: Val::Missing, when_missing: d(4) }]),
+        },
+        Tweak {
+            id: "short_names_off",
+            name: "No 8.3 short file names for new files",
+            desc: "For every new file NTFS also creates an old DOS-style short name (PROGRA~1). Microsoft documents that this slows file creation and folder listings, most in folders with very many files. This stops creating them for new files; existing ones stay. Very old installers from the DOS/Windows 95 era may need short names. Optional.",
+            category: Category::Storage,
+            impact: Impact::Low,
+            restart: true,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\FileSystem", name: "NtfsDisable8dot3NameCreation", on: d(1), default_off: d(2), when_missing: d(2) }]),
         },
         Tweak {
             id: "hdd_never_sleep",
@@ -1137,6 +1183,8 @@ pub struct Backup {
     pub visual_min: Option<Vec<bool>>,
     /// desktop before "solid black": (wallpaper path, background colour "r g b", BackgroundType)
     pub black_desktop: Option<(String, String, Option<u32>)>,
+    /// devices (WMI instance names) where Floppa Boost switched device power saving off
+    pub device_power: Vec<String>,
 }
 
 fn data_dir() -> PathBuf {
@@ -1208,6 +1256,7 @@ impl Backup {
             || (id == "visual_fx_performance" && self.visual_fx.is_some())
             || (id == "visual_min" && self.visual_min.is_some())
             || (id == "black_desktop" && self.black_desktop.is_some())
+            || (id == "device_powersave_off" && !self.device_power.is_empty())
     }
 }
 
@@ -1983,6 +2032,22 @@ fn qos_finals_on() -> bool {
     out.trim().parse::<u32>().unwrap_or(0) >= 3
 }
 
+/// Every device with a "turn off this device to save power" switch, except physical network adapters
+/// (those belong to the network boost). WMI class MSPower_DeviceEnable in root\wmi.
+const DEVICE_POWER_QUERY: &str = "$nets = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | ForEach-Object { $_.PnPDeviceID } | Where-Object { $_ }); Get-CimInstance -Namespace root\\wmi -ClassName MSPower_DeviceEnable -ErrorAction Stop | Where-Object { $n = $_.InstanceName; -not ($nets | Where-Object { $n.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }) }";
+
+/// (WMI instance name, power saving allowed)
+fn device_power_states() -> Vec<(String, bool)> {
+    psq(&format!("{DEVICE_POWER_QUERY} | ForEach-Object {{ $_.InstanceName + '|' + $_.Enable }}"))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| {
+            let (n, v) = l.trim().rsplit_once('|')?;
+            Some((n.to_string(), v.trim().eq_ignore_ascii_case("true")))
+        })
+        .collect()
+}
+
 /// Standardized *InterruptModeration keyword (0 Disabled, 1 Enabled): target = the value the driver lists as Disabled.
 fn intmod_props() -> Vec<EeeProp> {
     let script = "Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | ForEach-Object { $a = $_.Name; Get-NetAdapterAdvancedProperty -Name $a -AllProperties -ErrorAction SilentlyContinue | Where-Object { $_.RegistryKeyword -eq '*InterruptModeration' } | ForEach-Object { $off = ''; for ($i = 0; $i -lt $_.ValidRegistryValues.Count; $i++) { if ($_.ValidRegistryValues[$i] -eq '0') { $off = '0' } }; if ($off -ne '') { $a + '|' + $_.RegistryKeyword + '|' + ($_.RegistryValue -join ',') + '|' + $off } } }";
@@ -2265,6 +2330,10 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::WifiRoamLow => roam_props().iter().all(|p| p.value == p.off),
         Kind::ChecksumOn => checksum_props().iter().all(|p| p.value == p.off),
         Kind::IntModOff => intmod_props().iter().all(|p| p.value == p.off),
+        Kind::DevicePowerOff => {
+            let d = device_power_states();
+            !d.is_empty() && d.iter().all(|(_, on)| !on)
+        }
         Kind::VisualMin => visual_min_state().map_or(false, |v| v.iter().all(|on| !on)) && effective(&icons_only_reg()) == d(1),
         Kind::BlackDesktop => desktop_state().map_or(false, |(wall, colour, _)| wall.trim().is_empty() && colour.split_whitespace().collect::<Vec<_>>() == ["0", "0", "0"]),
         Kind::VisualFx => visual_fx_state().map_or(false, |v| v.iter().all(|on| !on)) && visual_fx_regs().iter().all(|r| effective(r) == r.on),
@@ -2387,6 +2456,7 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
         Kind::WifiRoamLow if roam_props().is_empty() && b.wifi_roam.is_empty() => return Status::Unsupported,
         Kind::ChecksumOn if checksum_props().is_empty() && b.checksum.is_empty() => return Status::Unsupported,
         Kind::IntModOff if intmod_props().is_empty() && b.intmod.is_empty() => return Status::Unsupported,
+        Kind::DevicePowerOff if device_power_states().is_empty() && b.device_power.is_empty() => return Status::Unsupported,
         Kind::PowerSetting { sub, settings, .. } if settings.iter().all(|st| power_setting_ac(sub, st).is_none()) => return Status::Unsupported,
         Kind::PowerMulti(list) if list.iter().all(|(sub, st, on)| multi_target(sub, st, *on).is_none()) => return Status::Unsupported,
         Kind::TrimOn if trim_disabled().is_none() => return Status::Unsupported,
@@ -2494,7 +2564,7 @@ fn apply_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<()
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff => apply_extra(t, b)?,
         Kind::CompatClean => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             for (root, name, old, cleaned) in compat_entries(f) {
@@ -2646,6 +2716,21 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
                 cmd.push_str(&format!("New-NetQosPolicy -Name 'Floppa Boost THE FINALS {label}' -AppPathNameMatchCondition '{exe}' -IPProtocolMatchCondition Both -NetworkProfile All -DSCPAction 46 -ErrorAction Stop | Out-Null; "));
             }
             ps(&cmd)?;
+        }
+        Kind::DevicePowerOff => {
+            // remember every device that is on right now before touching anything
+            for (name, on) in device_power_states() {
+                if on && !b.device_power.contains(&name) {
+                    b.device_power.push(name);
+                }
+            }
+            b.save();
+            let out = ps(&format!("{DEVICE_POWER_QUERY} | Where-Object Enable | ForEach-Object {{ $n = $_.InstanceName; try {{ Set-CimInstance -InputObject $_ -Property @{{ Enable = $false }} -ErrorAction Stop; 'ok|' + $n }} catch {{ 'err|' + $n }} }}"))?;
+            let failed = out.lines().filter(|l| l.trim().starts_with("err|")).count();
+            let done = out.lines().filter(|l| l.trim().starts_with("ok|")).count();
+            if done == 0 && failed > 0 {
+                return Err("Windows refused to change the device power settings".into());
+            }
         }
         Kind::VisualMin => {
             if b.visual_min.is_none() {
@@ -2847,6 +2932,16 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             let old = b.qos_nla.take().unwrap_or(Val::Missing);
             reg::write(Root::HKLM, QOS_KEY, "Do not use NLA", &old)?;
         }
+        Kind::DevicePowerOff => {
+            if !b.device_power.is_empty() {
+                let list: Vec<String> = b.device_power.iter().map(|n| format!("'{}'", n.replace('\'', "''"))).collect();
+                ps(&format!(
+                    "$want = @({}); Get-CimInstance -Namespace root\\wmi -ClassName MSPower_DeviceEnable -ErrorAction Stop | Where-Object {{ $want -contains $_.InstanceName }} | ForEach-Object {{ try {{ Set-CimInstance -InputObject $_ -Property @{{ Enable = $true }} -ErrorAction Stop }} catch {{}} }}",
+                    list.join(",")
+                ))?;
+                b.device_power.clear();
+            }
+        }
         Kind::VisualMin => {
             let r = icons_only_reg();
             let k = reg_key(t.id, &r);
@@ -3026,7 +3121,7 @@ fn revert_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff => revert_extra(t, b)?,
         Kind::DefenderProcess => {
             restore_list(&mut b.defender_proc_added, |_| false, |p| ps(&format!("Remove-MpPreference -ExclusionProcess '{}'", p.replace('\'', "''"))).map(|_| ()))?;
         }

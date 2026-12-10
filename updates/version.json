@@ -1,6 +1,6 @@
 {
-  "version": "0.50.0",
-  "sha256": "104190c4d41c65e90bb7b87c99c0a3955e0f4689d4daf98e304fdfdf0d553c6d",
+  "version": "0.51.0",
+  "sha256": "c8ddac3ec3d49d82b3b9fdc3f2bec5daf125d7efd3afa8e655d18eebeba392ff",
   "file": "FloppaBoost.exe",
-  "notes": "Optional: solid black desktop, absolute-minimum visual effects"
+  "notes": "Device power saving off, Fast Startup off; optional Store auto-update off and 8.3 names off"
 }
