@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "optional: Windows no longer swaps your graphics driver (AMD's recommended setting); Energy-Efficient Ethernet off now also covers Power Saving Mode, Gigabit Lite and System Idle Power Saver.";
+pub const WHATS_NEW: &str = "new: USB 3 link power saving off and SATA link power saving off. Removed the shader cache cleanup tweak (AMD and NVIDIA keep their own DX12 shader cache, so it did next to nothing); if you had it on, your original setting was restored.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

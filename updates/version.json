@@ -1,6 +1,6 @@
 {
-  "version": "0.29.0",
-  "sha256": "89282cb0dafc0f89167854a7b144b4e76c84069f26cd68025cccf22fa2c8cb57",
+  "version": "0.30.0",
+  "sha256": "db28139ffd223e77d8693746c7e4f80086d44bcd84622232ce0c963780d4c84d",
   "file": "FloppaBoost.exe",
-  "notes": "Optional: Windows doesn't swap your graphics driver; more NIC power savers off"
+  "notes": "USB 3 and SATA link power saving off; shader cache tweak removed (original restored)"
 }

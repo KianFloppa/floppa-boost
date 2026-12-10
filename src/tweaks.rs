@@ -322,6 +322,28 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", name: "PowerThrottlingOff", on: d(1), default_off: Val::Missing, when_missing: d(0) }]),
         },
         Tweak {
+            id: "usb3_lpm_off",
+            name: "USB 3 link power saving off (plugged in)",
+            desc: "USB 3 connections can drop into low-power link states (U1/U2) between data transfers and need a moment to wake up again. This keeps the links of your mouse, keyboard, headset and USB drives fully awake. Only changes the plugged-in setting of your active power plan.",
+            category: Category::Power,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::PowerSetting { sub: "2a737441-1930-4402-8d77-b2bebba308a3", settings: &["d4e98f31-5ffe-4ce1-be31-1b38b384c009"], on: 0, default_off: 1 },
+        },
+        Tweak {
+            id: "sata_lpm_off",
+            name: "SATA link power saving off (plugged in)",
+            desc: "SSDs and hard disks connected by SATA cable can put their link to sleep between reads (HIPM/DIPM) and need a moment to wake it, which can show up as small hitches while a game streams the map from that drive. This keeps the link active. No effect on NVMe (M.2 PCIe) drives. Only changes the plugged-in setting of your active power plan.",
+            category: Category::Power,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::PowerSetting { sub: "0012ee47-9041-4b5d-9b77-535fba8b1442", settings: &["0b2d69d7-a2a1-449c-9680-f91c70521c60"], on: 0, default_off: 1 },
+        },
+        Tweak {
             id: "usb_suspend_off",
             name: "USB selective suspend off (plugged in)",
             desc: "Windows stops putting idle USB devices to sleep, so your mouse, keyboard and headset never need a wake-up moment. Only changes the plugged-in setting of your active power plan; battery stays as it is.",
@@ -530,17 +552,6 @@ pub fn all() -> Vec<Tweak> {
             recommended: false,
             detect: None,
             kind: Kind::ServiceOff("SysMain"),
-        },
-        Tweak {
-            id: "shader_cache_keep",
-            name: "Keep the DirectX shader cache during automatic cleanup",
-            desc: "Windows' automatic maintenance cleanup (the same list as Disk Cleanup) can include the DirectX shader cache. When it is deleted, THE FINALS has to compile its shaders again and stutters for the first matches. This takes only the shader cache out of the automatic cleanup; you can still delete it by hand in Settings > Storage > Temporary files, and Floppa Boost's own cleanup never touches it.",
-            category: Category::Storage,
-            impact: Impact::Low,
-            restart: false,
-            recommended: true,
-            detect: None,
-            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: SHADER_CACHE_HANDLER, name: "Autorun", on: d(0), default_off: d(1), when_missing: d(1) }]),
         },
         Tweak {
             id: "search_indexing_off",
@@ -841,7 +852,24 @@ fn data_dir() -> PathBuf {
 
 impl Backup {
     pub fn load() -> Self {
-        std::fs::read(data_dir().join("backup.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        let mut b: Self = std::fs::read(data_dir().join("backup.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        b.restore_retired();
+        b
+    }
+
+    /// Tweaks that were removed from Floppa Boost: put the user's original value back once.
+    fn restore_retired(&mut self) {
+        let retired: Vec<String> = self.reg.keys().filter(|k| k.starts_with("shader_cache_keep|")).cloned().collect();
+        if retired.is_empty() {
+            return;
+        }
+        for k in retired {
+            if let Some(old) = self.reg.remove(&k) {
+                let _ = reg::write(Root::HKLM, SHADER_CACHE_HANDLER, "Autorun", &old);
+            }
+        }
+        self.save();
+        log_change("Removed tweak \"Keep the DirectX shader cache during automatic cleanup\": original setting restored");
     }
     pub fn save(&self) {
         let dir = data_dir();
@@ -1329,9 +1357,6 @@ impl Settings {
 const SHADER_CACHE_HANDLER: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\D3D Shader Cache";
 
 pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
-    if t.id == "shader_cache_keep" && !reg::key_exists(Root::HKLM, SHADER_CACHE_HANDLER) {
-        return Some("Windows has no DirectX shader cache cleanup handler on this PC.");
-    }
     if matches!(t.kind, Kind::DefenderExclusion | Kind::DefenderLight) && LEAVE_DEFENDER.load(std::sync::atomic::Ordering::SeqCst) {
         return Some("Skipped: you chose to leave all Windows Defender settings untouched (Boost tab).");
     }
