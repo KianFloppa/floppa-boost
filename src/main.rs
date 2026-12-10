@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: mainboard maker software no longer reinstalled by the firmware, Game Bar tips and controller shortcut off, 4 optional boosts (device maker apps, background benchmark, Chrome background, crash reports). Removed: search indexing pause (Windows blocks that setting).";
+pub const WHATS_NEW: &str = "new: Windows' background workers (update installer, .NET optimizer, updaters) yield to the game, 3 more background tasks off. Optional: game sound stays loud during voice calls, Windows RGB lighting off, more trace sessions off.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

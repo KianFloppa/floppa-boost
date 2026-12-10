@@ -201,6 +201,61 @@ pub fn all() -> Vec<Tweak> {
             ]),
         },
         Tweak {
+            id: "background_workers_low",
+            name: "Windows' background workers yield to the game",
+            desc: "Update installers, the .NET optimizer, the compatibility scanner, the search indexer, System Restore and the Edge / Chrome / Brave / OneDrive updaters can start while you play. Windows now starts them with below-normal CPU priority and low disk priority (Image File Execution Options, the same Windows mechanism as the THE FINALS priority boost), so when they run they wait for the game instead of competing with it. They still do their work, and at full speed when the PC is otherwise idle. Nothing touches the game, Windows Defender or Windows Update itself.",
+            category: Category::Gaming,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\TiWorker.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\TiWorker.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\MoUsoCoreWorker.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\MoUsoCoreWorker.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\mscorsvw.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\mscorsvw.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\ngen.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\ngen.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\ngentask.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\ngentask.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\CompatTelRunner.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\CompatTelRunner.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\DeviceCensus.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\DeviceCensus.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\SearchIndexer.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\SearchIndexer.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\SearchProtocolHost.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\SearchProtocolHost.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\SearchFilterHost.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\SearchFilterHost.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\SrTasks.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\SrTasks.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\MicrosoftEdgeUpdate.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\MicrosoftEdgeUpdate.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\GoogleUpdate.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\GoogleUpdate.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\GoogleUpdater.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\GoogleUpdater.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\BraveUpdate.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\BraveUpdate.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\OneDriveStandaloneUpdater.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\OneDriveStandaloneUpdater.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+            ]),
+        },
+        Tweak {
+            id: "audio_ducking_off",
+            name: "Game sound stays at full volume during voice calls",
+            desc: "When Windows detects a voice call it turns every other sound down by 80 % by default (Sound > Communications), so footsteps and gunfire get quiet whenever a call app counts as a call. This sets it to \"Do nothing\". Not an FPS setting. Optional; may need a sign-out to take effect.",
+            category: Category::Gaming,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKCU, path: r"Software\Microsoft\Multimedia\Audio", name: "UserDuckingPreference", on: d(3), default_off: Val::Missing, when_missing: Val::Missing }]),
+        },
+        Tweak {
             id: "finals_compat_clean",
             name: "Remove old compatibility settings from THE FINALS",
             desc: "Removes \"Disable fullscreen optimizations\", \"Run in compatibility mode for Windows 7/8\", reduced-colour settings and a Fault Tolerant Heap entry (Windows adds that by itself after repeated crashes and it slows the game's memory handling) from the game's exe files. On a DirectX 12 game they block the modern flip-model presentation and can add latency. Other settings like Run as administrator stay. Switching it back restores the old settings.",
@@ -1039,6 +1094,39 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows\Windows Error Reporting", name: "Disabled", on: d(1), default_off: d(0), when_missing: d(0) }]),
         },
         Tweak {
+            id: "trace_sessions_extra_off",
+            name: "More always-on trace sessions off",
+            desc: "Besides the telemetry recorders, Windows starts six more event-trace sessions at every boot that log in the background all the time: network state (LwtNetLog), Wi-Fi, mobile data, app start-up, first-run setup and Store licensing. Each logged event costs a little CPU. This stops them from starting. The sessions Task Manager needs stay on. Optional, because Windows' network troubleshooter and the Wi-Fi report have less history to show afterwards. Needs a restart.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: true,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\WMI\Autologger\LwtNetLog", name: "Start", on: d(0), default_off: d(1), when_missing: d(0) },
+                RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\WMI\Autologger\WiFiSession", name: "Start", on: d(0), default_off: d(1), when_missing: d(0) },
+                RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\WMI\Autologger\Cellcore", name: "Start", on: d(0), default_off: d(1), when_missing: d(0) },
+                RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\WMI\Autologger\AppModel", name: "Start", on: d(0), default_off: d(1), when_missing: d(0) },
+                RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\WMI\Autologger\CloudExperienceHostOobe", name: "Start", on: d(0), default_off: d(1), when_missing: d(0) },
+                RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\WMI\Autologger\DataMarket", name: "Start", on: d(0), default_off: d(1), when_missing: d(0) },
+            ]),
+        },
+        Tweak {
+            id: "extra_tasks_off",
+            name: "Start-up scan, disk-check upload and speech download tasks off",
+            desc: "Three more scheduled background tasks: one scans your start-up entries and nags about them, one uploads disk-check statistics to Microsoft, and one downloads speech-recognition models in the background. None is needed for gaming; voice typing keeps the models it already has.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::TasksOff(&[
+                (r"\Microsoft\Windows\Application Experience\", "StartupAppTask"),
+                (r"\Microsoft\Windows\Autochk\", "Proxy"),
+                (r"\Microsoft\Windows\Speech\", "SpeechModelDownloadTask"),
+            ]),
+        },
+        Tweak {
             id: "ads_off",
             name: "Ads, suggestions and auto-installed apps off",
             desc: "Stops Windows from silently installing promoted apps and games, and removes suggestions in Start, Settings, the lock screen (fun facts), tips notifications, the welcome experience after updates, Microsoft account nags on Start and ads in File Explorer.",
@@ -1173,6 +1261,17 @@ pub fn all() -> Vec<Tweak> {
             recommended: false,
             detect: None,
             kind: Kind::VisualMin,
+        },
+        Tweak {
+            id: "dynamic_lighting_off",
+            name: "Windows doesn't drive RGB lighting",
+            desc: "With Dynamic Lighting on (Settings > Personalization), Windows itself keeps sending lighting effects to supported RGB keyboards, mice and headsets in the background. This switches it off; the devices keep their own lighting or follow their maker's app. Optional: leave it alone if you set your RGB colours in Windows Settings.",
+            category: Category::Visual,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKCU, path: r"Software\Microsoft\Lighting", name: "AmbientLightingEnabled", on: d(0), default_off: d(1), when_missing: d(1) }]),
         },
         Tweak {
             id: "slideshow_paused",
@@ -1358,7 +1457,8 @@ impl Backup {
             || (id == "diagtrack_off" && self.services.contains_key("DiagTrack"))
             || (id == "search_indexing_off" && self.services.contains_key("WSearch"))
             || (id == "sysmain_off" && self.services.contains_key("SysMain"))
-            || (id == "telemetry_tasks_off" && self.tasks.iter().any(|k| !is_diag_task(k) && !is_maint_task(k)))
+            || (id == "telemetry_tasks_off" && self.tasks.iter().any(|k| !is_diag_task(k) && !is_maint_task(k) && !is_extra_task(k)))
+            || (id == "extra_tasks_off" && self.tasks.iter().any(|k| is_extra_task(k)))
             || (id == "maintenance_heavy_off" && self.tasks.iter().any(|k| is_maint_task(k)))
             || (id == "diag_tasks_off" && self.tasks.iter().any(|k| is_diag_task(k)))
             || (id == "defender_light" && self.defender_scan.is_some())
@@ -2322,6 +2422,10 @@ fn sc(args: &[&str]) -> Result<(), String> {
 }
 
 /// tasks of "Background diagnostic tasks off" (the shared task backup list also holds the telemetry tasks)
+fn is_extra_task(key: &str) -> bool {
+    ["StartupAppTask", "\\Autochk\\", "SpeechModelDownloadTask"].iter().any(|p| key.contains(p))
+}
+
 fn is_maint_task(key: &str) -> bool {
     ["MemoryDiagnostic", "WinSAT"].iter().any(|p| key.contains(p))
 }

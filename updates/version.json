@@ -1,6 +1,6 @@
 {
-  "version": "0.53.0",
-  "sha256": "1d90026839c3cb32c7f1462774a09e43b3f1e5399eb6e48954433ce724a018df",
+  "version": "0.54.0",
+  "sha256": "22a3cc0295e62367c615f4432716c07908f675cefe6975df827fb72a73f0cc32",
   "file": "FloppaBoost.exe",
-  "notes": "Mainboard maker software off, Game Bar tips off, 4 optional boosts; search indexing pause removed (Windows blocks it)"
+  "notes": "Background workers yield to the game, 3 more tasks off; optional: no audio ducking, Dynamic Lighting off, more trace sessions off"
 }
