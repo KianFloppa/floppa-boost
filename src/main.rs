@@ -14,7 +14,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: Startup apps tab now also lists the background services of installed programs (RGB, mainboard, audio-effect and updater services) with a switch to stop them starting with Windows. Windows, drivers, AMD, security and anti-cheat services are never listed.";
+pub const WHATS_NEW: &str = "fixed: the restart message no longer stays after a restart and now names what it waits for; Memory Integrity that Windows can't start gets the reason. Overview counts recommended and optional boosts separately. Boosts that a driver refuses on one adapter no longer stay \"can be optimized\". Startup apps: Store apps (Copilot, Teams ...) and program scheduled tasks can be switched off.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

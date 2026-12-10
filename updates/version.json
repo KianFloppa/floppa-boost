@@ -1,6 +1,6 @@
 {
-  "version": "0.58.0",
-  "sha256": "0f6bb156649b905d2a3fdd5c0790c6401ead9c6ec0ebcbc9bad2e155c8c9394b",
+  "version": "0.59.0",
+  "sha256": "67cb5b4ac98a151f06f1845f6dad5bcd59eb5b9188819793d006fed71ed0b829",
   "file": "FloppaBoost.exe",
-  "notes": "Startup tab: background services of installed programs can be set to Manual (never Windows, drivers, AMD, security, anti-cheat)"
+  "notes": "Restart message fixed and explained, Memory Integrity diagnosis, recommended vs optional counts, stuck boosts fixed, Store apps and program tasks in Startup apps"
 }

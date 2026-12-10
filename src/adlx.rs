@@ -36,8 +36,6 @@ struct Setting {
     service_slot: usize,
     /// IsSupported(bool*)
     supported_slot: usize,
-    /// IsEnabled(bool*) or GetMode(int*)
-    get_slot: usize,
     /// SetEnabled(bool) or SetMode(int)
     set_slot: usize,
     /// true: the value is an enum (V-Sync mode 0..3), false: a bool
@@ -46,15 +44,15 @@ struct Setting {
 
 const SETTINGS: [Setting; 5] = [
     // IADLX3DAntiLag: IsSupported 3, IsEnabled 4, SetEnabled 5
-    Setting { name: "antilag", service_slot: 3, supported_slot: 3, get_slot: 4, set_slot: 5, mode: false },
+    Setting { name: "antilag", service_slot: 3, supported_slot: 3, set_slot: 5, mode: false },
     // IADLX3DChill: IsSupported 3, IsEnabled 4, GetFPSRange 5, GetMinFPS 6, GetMaxFPS 7, SetEnabled 8
-    Setting { name: "chill", service_slot: 4, supported_slot: 3, get_slot: 4, set_slot: 8, mode: false },
+    Setting { name: "chill", service_slot: 4, supported_slot: 3, set_slot: 8, mode: false },
     // IADLX3DEnhancedSync: IsSupported 3, IsEnabled 4, SetEnabled 5
-    Setting { name: "esync", service_slot: 7, supported_slot: 3, get_slot: 4, set_slot: 5, mode: false },
+    Setting { name: "esync", service_slot: 7, supported_slot: 3, set_slot: 5, mode: false },
     // IADLX3DWaitForVerticalRefresh: IsSupported 3, IsEnabled 4, GetMode 5, SetMode 6
-    Setting { name: "vsync", service_slot: 8, supported_slot: 3, get_slot: 5, set_slot: 6, mode: true },
+    Setting { name: "vsync", service_slot: 8, supported_slot: 3, set_slot: 6, mode: true },
     // IADLX3DFrameRateTargetControl: IsSupported 3, IsEnabled 4, GetFPSRange 5, GetFPS 6, SetEnabled 7
-    Setting { name: "frtc", service_slot: 9, supported_slot: 3, get_slot: 4, set_slot: 7, mode: false },
+    Setting { name: "frtc", service_slot: 9, supported_slot: 3, set_slot: 7, mode: false },
 ];
 
 unsafe fn slot(obj: P, idx: usize) -> *const c_void {
@@ -87,12 +85,6 @@ unsafe fn get_bool(obj: P, idx: usize) -> Option<bool> {
     let f: unsafe extern "system" fn(P, *mut u8) -> i32 = transmute(slot(obj, idx));
     let mut v: u8 = 0;
     (f(obj, &mut v) == ADLX_OK).then_some(v != 0)
-}
-
-unsafe fn get_i32(obj: P, idx: usize) -> Option<i32> {
-    let f: unsafe extern "system" fn(P, *mut i32) -> i32 = transmute(slot(obj, idx));
-    let mut v: i32 = 0;
-    (f(obj, &mut v) == ADLX_OK).then_some(v)
 }
 
 unsafe fn set_bool(obj: P, idx: usize, v: bool) -> i32 {

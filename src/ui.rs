@@ -30,9 +30,16 @@ pub struct App {
     startup: Vec<StartupApp>,
     /// Startup tab, services section: None = not loaded yet
     bg_services: Option<Vec<startup::BgService>>,
-    bg_rx: Arc<Mutex<Option<Vec<startup::BgService>>>>,
+    bg_tasks: Vec<startup::BgTask>,
+    bg_rx: Arc<Mutex<Option<(Vec<startup::BgService>, Vec<startup::BgTask>)>>>,
     bg_loading: bool,
-    restart_needed: bool,
+    /// what still needs a restart (kept across app starts)
+    restart_state: tweaks::RestartState,
+    /// switched on, but still not active after a real restart (tweak ids or "memory_integrity")
+    stuck: Vec<String>,
+    fast_startup: bool,
+    /// last error per boost, shown on its row until it works
+    errors: std::collections::HashMap<&'static str, String>,
     status: Option<(String, bool, Instant)>,
     restore: Arc<Mutex<Option<Result<String, String>>>>,
     restore_busy: bool,
@@ -79,8 +86,8 @@ pub struct App {
 struct Batch {
     running: bool,
     progress: String,
-    /// finished: new backup + (tweak name, error or empty) + restart needed
-    done: Option<(Backup, Vec<(String, String)>, bool)>,
+    /// finished: new backup + (tweak name, error or empty) + ids of applied boosts that need a restart
+    done: Option<(Backup, Vec<(String, String)>, Vec<String>)>,
 }
 
 #[derive(Default)]
@@ -108,9 +115,13 @@ impl App {
             req: tweaks::requirements(),
             startup: startup::list(),
             bg_services: None,
+            bg_tasks: Vec::new(),
             bg_rx: Arc::new(Mutex::new(None)),
             bg_loading: false,
-            restart_needed: false,
+            restart_state: tweaks::RestartState::load(),
+            stuck: Vec::new(),
+            fast_startup: tweaks::fast_startup_on(),
+            errors: std::collections::HashMap::new(),
             status: None,
             restore: Arc::new(Mutex::new(None)),
             restore_busy: false,
@@ -158,6 +169,78 @@ impl App {
     fn refresh(&mut self) {
         self.state = tweaks::status_all(&self.tweaks, &self.backup, &self.finals);
         self.scanned_at = Instant::now();
+        self.update_restart();
+    }
+
+    /// Memory Integrity is switched on in Windows Security but not running
+    fn mi_waiting(&self) -> bool {
+        self.req.memory_integrity && self.req.memory_integrity_running == Some(false)
+    }
+
+    /// a definite reason why Memory Integrity can't start, so another restart won't help
+    fn mi_blocked(&self) -> Option<&'static str> {
+        if !self.mi_waiting() {
+            return None;
+        }
+        if !checks::hypervisor_present() && !checks::virtualization_in_firmware() {
+            return Some("virtualization is switched off in the BIOS (AMD: \"SVM Mode\", Intel: \"Intel Virtualization Technology\" / VT-x), and Memory Integrity can't run without it. Floppa Boost never changes BIOS settings: switch it on there yourself.");
+        }
+        if self.slow_result.as_ref().and_then(|s| s.hv_launch_off) == Some(true) {
+            return Some("Windows' hypervisor is switched off in the boot settings (hypervisorlaunchtype Off, often left behind by tweak tools). Run \"bcdedit /set hypervisorlaunchtype auto\" as administrator, then restart.");
+        }
+        None
+    }
+
+    fn mi_note(&self) -> String {
+        if let Some(why) = self.mi_blocked() {
+            format!("Windows can't start it: {why}")
+        } else if self.stuck.iter().any(|k| k == "memory_integrity") {
+            "Windows didn't start it after the restart. Usually a driver blocks it: open Core isolation and look at \"Review incompatible drivers\".".into()
+        } else {
+            "restart your PC (Start > Power > Restart)".into()
+        }
+    }
+
+    /// recomputes what waits for a restart and what a restart did not fix
+    fn update_restart(&mut self) {
+        // only with real data: before the first scan (or while Memory Integrity's state is unknown)
+        // nothing looks pending, which would wrongly forget what was seen in earlier Windows starts
+        if !self.first_done || self.state.len() != self.tweaks.len() || (self.req.memory_integrity && self.req.memory_integrity_running.is_none()) {
+            return;
+        }
+        let mut keys: Vec<String> = (0..self.tweaks.len()).filter(|&i| self.state[i] == Status::Pending).map(|i| self.tweaks[i].id.to_string()).collect();
+        if self.mi_waiting() {
+            keys.push("memory_integrity".into());
+        }
+        self.stuck = self.restart_state.update_pending(&keys);
+        if self.mi_blocked().is_some() && !self.stuck.iter().any(|k| k == "memory_integrity") {
+            self.stuck.push("memory_integrity".into());
+        }
+        self.fast_startup = tweaks::fast_startup_on();
+    }
+
+    fn is_stuck(&self, i: usize) -> bool {
+        self.stuck.iter().any(|k| k == self.tweaks[i].id)
+    }
+
+    /// names of everything a restart would finish
+    fn restart_reasons(&self) -> Vec<String> {
+        let changed = self.restart_state.changed_now();
+        let mut v: Vec<String> = (0..self.tweaks.len())
+            .filter(|&i| (self.state.get(i) == Some(&Status::Pending) && !self.is_stuck(i)) || changed.iter().any(|c| c == self.tweaks[i].id))
+            .map(|i| self.tweaks[i].name.to_string())
+            .collect();
+        if self.mi_waiting() && !self.stuck.iter().any(|k| k == "memory_integrity") {
+            v.push("Memory Integrity".into());
+        }
+        v
+    }
+
+    fn stuck_names(&self) -> Vec<String> {
+        self.stuck
+            .iter()
+            .map(|k| if k == "memory_integrity" { "Memory Integrity".to_string() } else { self.tweaks.iter().find(|t| t.id == k).map_or(k.clone(), |t| t.name.to_string()) })
+            .collect()
     }
 
     /// checks every setting in the background, the window stays responsive
@@ -186,7 +269,12 @@ impl App {
     }
 
     fn origin(&self, i: usize) -> Origin {
-        tweaks::origin(&self.tweaks[i], self.state[i], &self.backup)
+        let o = tweaks::origin(&self.tweaks[i], self.state[i], &self.backup);
+        // switched on since the last real restart: Windows only uses it after the next one
+        if matches!(o, Origin::AlreadyOptimized | Origin::ByBoost) && self.tweaks[i].restart && self.restart_state.changed_now().iter().any(|c| c == self.tweaks[i].id) {
+            return Origin::WaitingRestart;
+        }
+        o
     }
 
     /// fast checks now, slow ones (PowerShell) in the background
@@ -234,11 +322,6 @@ impl App {
         }
     }
 
-    fn restart_pending(&self) -> bool {
-        self.state.iter().any(|s| *s == Status::Pending)
-            || (self.req.memory_integrity && self.req.memory_integrity_running == Some(false))
-            || self.restart_needed
-    }
 
     /// short explanation of where an "already optimized" setting came from
     fn origin_note(&self, i: usize) -> String {
@@ -250,6 +333,10 @@ impl App {
                     "Already optimized (changed outside Floppa Boost)".into()
                 }
             }
+            Origin::ByBoost if self.backup.refused_count(self.tweaks[i].id) > 0 => format!(
+                "Optimized by Floppa Boost, except {} that Windows or the driver doesn't allow (left as they are)",
+                self.backup.refused_count(self.tweaks[i].id)
+            ),
             Origin::ByBoost => {
                 let id = self.tweaks[i].id;
                 if (id == "telemetry_level" || id == "diagtrack_off" || id == "telemetry_traces_off") && tweaks::insider_pc() {
@@ -259,7 +346,9 @@ impl App {
                 }
             }
             Origin::CanOptimize => "Can be optimized".into(),
+            Origin::WaitingRestart if self.is_stuck(i) => "Windows has it switched on, but your graphics driver did not activate it after the restart. Floppa Boost can't do more here; it becomes active if a later driver supports it.".into(),
             Origin::WaitingRestart => "Switched on, becomes active after your next restart (no need to switch it on again)".into(),
+            Origin::NotSupported if self.backup.refused_count(self.tweaks[i].id) > 0 => "Windows or the driver refused it on every adapter or device here. \"Try again\" retries once.".into(),
             Origin::NotSupported => tweaks::not_available_reason(&self.tweaks[i]).unwrap_or("Not available on this PC (your graphics card or driver doesn't support it)").into(),
         }
     }
@@ -294,7 +383,7 @@ impl App {
                 }
             }
             let all = tweaks::all();
-            let mut restart = false;
+            let mut restart: Vec<String> = Vec::new();
             for i in ids {
                 let t = &all[i];
                 // a crash inside one boost must never leave "Optimize the rest" running forever
@@ -311,7 +400,7 @@ impl App {
                     Some(Ok(())) => {
                         tweaks::log_change(&format!("ON   {}", t.name));
                         if t.restart && t.id != "hags" {
-                            restart = true;
+                            restart.push(t.id.to_string());
                         }
                         results.push((t.name.to_string(), String::new()));
                     }
@@ -349,13 +438,19 @@ impl App {
             }
 
             let n = self.tweaks.len();
-            let count = |o: Origin| (0..n).filter(|&i| self.origin(i) == o).count();
-            let already = count(Origin::AlreadyOptimized);
-            let by_boost = count(Origin::ByBoost);
-            let waiting = count(Origin::WaitingRestart);
-            let unsupported = count(Origin::NotSupported);
-            let open_n = count(Origin::CanOptimize);
-            let usable = n - unsupported;
+            let origins: Vec<Origin> = (0..n).map(|i| self.origin(i)).collect();
+            let recv: Vec<bool> = self.tweaks.iter().map(|t| t.recommended).collect();
+            let stuckv: Vec<bool> = (0..n).map(|i| self.is_stuck(i)).collect();
+            let rec = |i: usize| recv[i];
+            let waiting_i = |i: usize| origins[i] == Origin::WaitingRestart && !stuckv[i];
+            let already = (0..n).filter(|&i| origins[i] == Origin::AlreadyOptimized).count();
+            let by_boost = (0..n).filter(|&i| origins[i] == Origin::ByBoost).count();
+            let waiting = (0..n).filter(|&i| waiting_i(i)).count();
+            let rec_left = (0..n).filter(|&i| rec(i) && origins[i] == Origin::CanOptimize).count();
+            let opt_left = (0..n).filter(|&i| !rec(i) && origins[i] == Origin::CanOptimize).count();
+            let usable = |want: bool| (0..n).filter(|&i| rec(i) == want && origins[i] != Origin::NotSupported).count();
+            let on = |want: bool| (0..n).filter(|&i| rec(i) == want && matches!(origins[i], Origin::AlreadyOptimized | Origin::ByBoost | Origin::WaitingRestart)).count();
+            let (rec_on, rec_usable, opt_on, opt_usable) = (on(true), usable(true), on(false), usable(false));
 
             ui.horizontal_wrapped(|ui| {
                 stat(ui, already, "already optimized", "before Floppa Boost / by you", ACCENT);
@@ -363,15 +458,16 @@ impl App {
                 if waiting > 0 {
                     stat(ui, waiting, "waiting for restart", "already switched on", AMBER);
                 }
-                stat(ui, open_n, "can be optimized", "see below", if open_n == 0 { Color32::GRAY } else { AMBER });
+                stat(ui, rec_left, "recommended left", "\"Optimize the rest\" does these", if rec_left == 0 { Color32::GRAY } else { AMBER });
+                stat(ui, opt_left, "optional extras off", "only if you want them", Color32::GRAY);
             });
             ui.add_space(4.0);
-            let done = already + by_boost;
-            ui.add(egui::ProgressBar::new(done as f32 / usable.max(1) as f32).text(format!("{done} of {usable} Windows gaming settings active")).fill(Color32::from_rgb(0, 140, 60)));
+            ui.add(egui::ProgressBar::new(rec_on as f32 / rec_usable.max(1) as f32).text(format!("{rec_on} of {rec_usable} recommended boosts on")).fill(Color32::from_rgb(0, 140, 60)));
+            ui.label(RichText::new(format!("Optional extras: {opt_on} of {opt_usable} on. They have a trade-off, so Floppa Boost never switches them on by itself: pick the ones you want (hover a row to read what it does). 100 % of the recommended boosts is the goal, not 100 % of everything.")).small().weak());
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                let rec = (0..n).filter(|&i| self.tweaks[i].recommended && self.state[i] == Status::Off).count();
-                if ui.add_enabled(rec > 0 && !self.busy_ui(), egui::Button::new(RichText::new(format!("Optimize the rest ({rec})")).strong()).fill(Color32::from_rgb(0, 110, 50))).clicked() {
+                let recn = (0..n).filter(|&i| self.tweaks[i].recommended && self.state[i] == Status::Off).count();
+                if ui.add_enabled(recn > 0 && !self.busy_ui(), egui::Button::new(RichText::new(format!("Optimize the rest ({recn})")).strong()).fill(Color32::from_rgb(0, 110, 50))).clicked() {
                     self.optimize_rest(&ctx);
                 }
                 if ui.add_enabled(!self.busy_ui(), egui::Button::new("Scan again")).clicked() {
@@ -382,44 +478,72 @@ impl App {
                     self.say("Scan finished", true);
                 }
             });
-            ui.label(RichText::new("\"Optimize the rest\" makes a Windows restore point first (once a day), then only touches settings that are really off. Anything already active or waiting for a restart is left alone, so you never restart for nothing.").small().weak());
+            ui.label(RichText::new("\"Optimize the rest\" makes a Windows restore point first (once a day), then only switches on recommended boosts that are really off. Anything already active or waiting for a restart is left alone, so you never restart for nothing.").small().weak());
 
             ui.add_space(10.0);
-            for (title, which) in [
-                ("Waiting for restart", Origin::WaitingRestart),
-                ("Can be optimized", Origin::CanOptimize),
-                ("Already optimized before Floppa Boost", Origin::AlreadyOptimized),
-                ("Optimized by Floppa Boost", Origin::ByBoost),
-                ("Not available on this PC", Origin::NotSupported),
-            ] {
-                let items: Vec<usize> = (0..n).filter(|&i| self.origin(i) == which).collect();
+            // (title, explanation, rows, colour, button)
+            #[derive(PartialEq, Clone, Copy)]
+            enum Btn {
+                None,
+                Optimize,
+                Retry,
+            }
+            let sections: Vec<(&str, &str, Vec<usize>, Color32, Btn)> = vec![
+                ("Waiting for restart", "", (0..n).filter(|&i| waiting_i(i)).collect(), AMBER, Btn::None),
+                ("Not active after a restart", "", (0..n).filter(|&i| origins[i] == Origin::WaitingRestart && stuckv[i]).collect(), AMBER, Btn::None),
+                ("Recommended, not on yet", "", (0..n).filter(|&i| rec(i) && origins[i] == Origin::CanOptimize).collect(), AMBER, Btn::Optimize),
+                ("Optional extras (off)", "Each one has a trade-off (hover to read it). Switch on only the ones you want.", (0..n).filter(|&i| !rec(i) && origins[i] == Origin::CanOptimize).collect(), Color32::GRAY, Btn::Optimize),
+                ("Already optimized before Floppa Boost", "", (0..n).filter(|&i| origins[i] == Origin::AlreadyOptimized).collect(), ACCENT, Btn::None),
+                ("Optimized by Floppa Boost", "", (0..n).filter(|&i| origins[i] == Origin::ByBoost).collect(), BLUE, Btn::None),
+                ("Not available on this PC", "", (0..n).filter(|&i| origins[i] == Origin::NotSupported).collect(), Color32::GRAY, Btn::Retry),
+            ];
+            for (title, expl, items, col, btn) in sections {
                 if items.is_empty() {
                     continue;
                 }
-                let col = origin_color(which);
                 ui.label(RichText::new(format!("{title} ({})", items.len())).strong().size(16.0).color(col));
+                if !expl.is_empty() {
+                    ui.label(RichText::new(expl).small().weak());
+                }
                 for i in items {
                     let note = self.origin_note(i);
+                    let err = self.errors.get(self.tweaks[i].id).cloned();
+                    let refused = self.backup.refused_count(self.tweaks[i].id) > 0;
                     let mut go = false;
-                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                    let mut retry = false;
+                    let r = egui::Frame::group(ui.style()).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(self.tweaks[i].name).strong());
                             if !self.tweaks[i].recommended {
                                 ui.label(RichText::new("Optional").small().weak());
                             }
-                            if which == Origin::CanOptimize {
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.add_enabled(!self.busy_ui(), egui::Button::new("Optimize")).clicked() {
-                                        go = true;
-                                    }
-                                });
-                            }
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if btn == Btn::Optimize && ui.add_enabled(!self.busy_ui(), egui::Button::new("Optimize")).clicked() {
+                                    go = true;
+                                }
+                                if btn == Btn::Retry && refused && ui.add_enabled(!self.busy_ui(), egui::Button::new("Try again")).clicked() {
+                                    retry = true;
+                                }
+                            });
                         });
                         ui.label(RichText::new(note).small().color(col));
+                        if let Some(e) = &err {
+                            ui.label(RichText::new(format!("Last try failed: {e}")).small().color(RED));
+                        }
                     });
+                    r.response.on_hover_text(self.tweaks[i].desc);
                     if go {
                         self.set(i, true);
+                    }
+                    if retry {
+                        let id = self.tweaks[i].id;
+                        self.backup.clear_refused(id);
+                        self.backup.save();
+                        self.state[i] = tweaks::status(&self.tweaks[i], &self.backup, &self.finals);
+                        if self.state[i] == Status::Off {
+                            self.set(i, true);
+                        }
                     }
                 }
                 ui.add_space(8.0);
@@ -682,11 +806,13 @@ impl App {
             let mi_running = self.req.memory_integrity_running;
             let (mi_ok, mi_warn, mi_text, mi_tip) = match (self.req.memory_integrity, mi_running) {
                 (_, Some(true)) => (Some(true), false, "Memory Integrity running", ""),
-                (true, Some(false)) => (Some(false), true, "Memory Integrity is switched on but not running yet", "restart your PC"),
+                (true, Some(false)) if self.mi_blocked().is_some() || self.stuck.iter().any(|k| k == "memory_integrity") => (Some(false), true, "Memory Integrity is switched on, but Windows doesn't start it", ""),
+                (true, Some(false)) => (Some(false), true, "Memory Integrity is switched on but not running yet", ""),
                 (true, None) => (Some(true), false, "Memory Integrity switched on", ""),
                 (false, _) => (Some(false), true, "Memory Integrity is off", "Embark's help page (Feb 2026) lists it as required, but your game starts, so it isn't enforced on your PC right now. If you ever get a TFAV024/027 error, turn it on in Core isolation"),
             };
-            check_row(ui, mi_ok, mi_warn, mi_text, mi_tip);
+            let mi_note = if self.mi_waiting() { self.mi_note() } else { mi_tip.to_string() };
+            check_row(ui, mi_ok, mi_warn, mi_text, &mi_note);
             if mi_ok != Some(true) && ui.small_button("Open Core isolation").clicked() {
                 open("windowsdefender://coreisolation");
             }
@@ -743,15 +869,17 @@ impl App {
         match r {
             Ok(()) => {
                 // GPU scheduling reports its real state itself ("waiting for restart");
-                // other restart tweaks can't be checked, so remember it for this session
+                // other restart tweaks can't be checked, so remember it until the next real restart
                 if t.restart && t.id != "hags" {
-                    self.restart_needed = true;
+                    self.restart_state.note_change(t.id);
                 }
+                self.errors.remove(t.id);
                 tweaks::log_change(&format!("{} {}", if on { "ON  " } else { "OFF " }, t.name));
                 let msg = format!("{}: {}", t.name, if on { "on" } else { "back to your original setting" });
                 self.say(msg, true);
             }
             Err(e) => {
+                self.errors.insert(t.id, e.clone());
                 let msg = format!("{}: {e}", t.name);
                 self.say(msg, false);
             }
@@ -761,6 +889,7 @@ impl App {
             self.refresh();
         } else {
             self.state[i] = tweaks::status(&self.tweaks[i], &self.backup, &self.finals);
+            self.update_restart();
         }
     }
 
@@ -844,8 +973,17 @@ impl App {
         if !self.admin {
             ui.colored_label(RED, "Not running as administrator: system-wide tweaks will fail. Right-click FloppaBoost.exe > Run as administrator.");
         }
-        if self.restart_pending() {
-            ui.colored_label(AMBER, "Restart your PC to finish some changes (see \"Waiting for restart\" on the Overview).");
+        let reasons = self.restart_reasons();
+        if !reasons.is_empty() {
+            let list = if reasons.len() > 3 { format!("{} and {} more", reasons[..3].join(", "), reasons.len() - 3) } else { reasons.join(", ") };
+            let fs = if self.fast_startup { " (\"Shut down\" and power on doesn't count while Fast Startup is on)" } else { "" };
+            let up = tweaks::uptime_secs();
+            let ago = if up < 3600 { format!("{} min", up / 60) } else if up < 48 * 3600 { format!("{} h", up / 3600) } else { format!("{} days", up / 86400) };
+            ui.colored_label(AMBER, format!("Restart your PC to finish: {list}. Use Start > Power > Restart{fs}. Last real restart: {ago} ago."));
+        }
+        let stuck = self.stuck_names();
+        if !stuck.is_empty() {
+            ui.colored_label(AMBER, format!("Still not active after a restart: {}. The Overview explains why.", stuck.join(", ")));
         }
     }
 
@@ -922,6 +1060,9 @@ impl App {
                         });
                         let col = origin_color(self.origin(i));
                         ui.label(RichText::new(self.origin_note(i)).small().color(col));
+                        if let Some(e) = self.errors.get(t.id) {
+                            ui.label(RichText::new(format!("Last try failed: {e}")).small().color(RED));
+                        }
                         ui.label(t.desc);
                     });
                     if let Some(on) = flip {
@@ -993,6 +1134,9 @@ impl App {
                 });
             };
             row(ui, "Memory Integrity (Core isolation)", Some(self.req.memory_integrity_running.unwrap_or(self.req.memory_integrity)), "listed as required by Embark");
+            if self.mi_waiting() {
+                ui.label(RichText::new(format!("Switched on in Windows Security but not running: {}", self.mi_note())).small().color(AMBER));
+            }
             if let Some(ts) = self.req.test_signing {
                 row(ui, "Driver signature enforcement", Some(!ts), "required by the Elytra anti-cheat");
             }
@@ -1282,17 +1426,21 @@ impl App {
         let rx = self.bg_rx.clone();
         let ctx = ctx.clone();
         let ours: Vec<String> = self.backup.bg_services.keys().cloned().collect();
+        let ours_t: Vec<String> = self.backup.bg_tasks.clone();
         std::thread::spawn(move || {
             let v = startup::services(&ours);
-            *rx.lock().unwrap() = Some(v);
+            let t = startup::tasks(&ours_t);
+            *rx.lock().unwrap() = Some((v, t));
             ctx.request_repaint();
         });
     }
 
     fn startup_tab(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        if let Some(v) = self.bg_rx.lock().unwrap().take() {
+        let got = self.bg_rx.lock().unwrap().take();
+        if let Some((v, t)) = got {
             self.bg_services = Some(v);
+            self.bg_tasks = t;
             self.bg_loading = false;
         }
         if self.bg_services.is_none() {
@@ -1314,6 +1462,7 @@ impl App {
         let mut msg = None;
         // (index in bg_services, switch on?)
         let mut svc_click: Option<(usize, bool)> = None;
+        let mut task_click: Option<(usize, bool)> = None;
         egui::ScrollArea::vertical().show(ui, |ui| {
             if self.startup.is_empty() {
                 ui.label("No startup apps found.");
@@ -1373,7 +1522,52 @@ impl App {
                     }
                 }
             }
+            ui.add_space(14.0);
+            ui.label(RichText::new("Scheduled tasks of installed programs").strong().size(16.0));
+            ui.label("Updaters and helpers that Windows' Task Scheduler starts at sign-in or on a timer, also while you play. Task Manager doesn't show these. Switching one off disables the task; the program itself keeps working, and the switch turns it back on.");
+            ui.label(RichText::new("Not listed and never changed here: Windows' own tasks, drivers, AMD, NVIDIA, Intel, Realtek, security software and anti-cheat.").weak());
+            ui.add_space(6.0);
+            if self.bg_services.is_none() {
+                ui.label("Reading tasks ...");
+            } else if self.bg_tasks.is_empty() {
+                ui.label("No program tasks found.");
+            }
+            for (i, t) in self.bg_tasks.iter().enumerate() {
+                egui::Frame::group(ui.style()).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        let mut on = t.enabled;
+                        if toggle(ui, &mut on).clicked() {
+                            task_click = Some((i, on));
+                        }
+                        ui.label(RichText::new(&t.name).strong());
+                        ui.label(RichText::new(format!("runs {}", t.when)).small().weak());
+                    });
+                    if let Some((keep, text)) = startup::task_about(t) {
+                        ui.label(RichText::new(text).small().color(if keep { ACCENT } else { BLUE }));
+                    }
+                    let a: String = t.action.chars().take(140).collect();
+                    ui.label(RichText::new(a).small().weak().monospace());
+                });
+            }
         });
+        if let Some((i, on)) = task_click {
+            if let Some(t) = self.bg_tasks.get_mut(i) {
+                match startup::set_task_enabled(&t.key, on) {
+                    Ok(()) => {
+                        t.enabled = on;
+                        if on {
+                            self.backup.bg_tasks.retain(|k| *k != t.key);
+                        } else if !self.backup.bg_tasks.contains(&t.key) {
+                            self.backup.bg_tasks.push(t.key.clone());
+                        }
+                        self.backup.save();
+                        msg = Some((format!("{}: {}", t.name, if on { "runs again" } else { "switched off" }), true));
+                    }
+                    Err(e) => msg = Some((e, false)),
+                }
+            }
+        }
         if let Some((i, on)) = svc_click {
             if let Some(s) = self.bg_services.as_mut().and_then(|l| l.get_mut(i)) {
                 let name = s.name.clone();
@@ -1491,7 +1685,8 @@ impl eframe::App for App {
                 ctx.request_repaint_after(Duration::from_millis(250));
             }
         }
-        if let Some(st) = self.state_rx.lock().unwrap().take() {
+        let new_state = self.state_rx.lock().unwrap().take();
+        if let Some(st) = new_state {
             self.state = st;
             self.checking = false;
             self.scanned_at = Instant::now();
@@ -1500,12 +1695,22 @@ impl eframe::App for App {
                 let on: Vec<bool> = self.state.iter().map(|s| matches!(s, Status::On | Status::Pending)).collect();
                 self.first = FirstScan::load_or_record(&self.tweaks, &on);
             }
+            self.update_restart();
         }
         let batch_done = self.batch.lock().unwrap().done.take();
         if let Some((b, results, restart)) = batch_done {
             self.backup = b;
-            if restart {
-                self.restart_needed = true;
+            for id in &restart {
+                self.restart_state.note_change(id);
+            }
+            for (name, e) in &results {
+                if let Some(t) = self.tweaks.iter().find(|t| t.name == name.as_str()) {
+                    if e.is_empty() {
+                        self.errors.remove(t.id);
+                    } else {
+                        self.errors.insert(t.id, e.clone());
+                    }
+                }
             }
             let fails: Vec<&(String, String)> = results.iter().filter(|r| !r.1.is_empty() && r.0 != "Restore point").collect();
             if fails.is_empty() {
@@ -1532,8 +1737,9 @@ impl eframe::App for App {
             }
             self.slow_result = Some(sl);
         }
-        if self.req.memory_integrity_running.is_none() {
+        if self.req.memory_integrity_running.is_none() && self.slow_result.as_ref().and_then(|s| s.hvci_running).is_some() {
             self.req.memory_integrity_running = self.slow_result.as_ref().and_then(|s| s.hvci_running);
+            self.update_restart();
         }
         let done = self.restore.lock().unwrap().take();
         if let Some(r) = done {

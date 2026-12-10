@@ -124,6 +124,24 @@ pub fn values(root: Root, path: &str) -> Vec<(String, Val)> {
     out
 }
 
+/// names of the subkeys of a key (empty if it doesn't exist)
+pub fn subkeys(root: Root, path: &str) -> Vec<String> {
+    let Some(k) = open(root, path, false) else { return vec![] };
+    let mut out = Vec::new();
+    let mut i = 0u32;
+    loop {
+        let mut name = vec![0u16; 512];
+        let mut len = name.len() as u32;
+        let r = unsafe { RegEnumKeyExW(k.0, i, name.as_mut_ptr(), &mut len, std::ptr::null(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()) };
+        if r != ERROR_SUCCESS {
+            break;
+        }
+        out.push(String::from_utf16_lossy(&name[..len as usize]));
+        i += 1;
+    }
+    out
+}
+
 /// true if the key exists
 pub fn key_exists(root: Root, path: &str) -> bool {
     open(root, path, false).is_some()

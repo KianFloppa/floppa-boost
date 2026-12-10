@@ -1405,6 +1405,11 @@ pub struct Backup {
     pub nic_buffers: Vec<(String, String, String)>,
     /// program services switched to Manual in the Startup tab: service name -> start mode before ("auto" / "delayed-auto")
     pub bg_services: std::collections::HashMap<String, String>,
+    /// program scheduled tasks switched off in the Startup tab ("task path|task name")
+    pub bg_tasks: Vec<String>,
+    /// adapters, devices or tasks that Windows or a driver refused to change: "tweak id|item".
+    /// They are left out of the boost's status, so it doesn't stay "can be optimized" forever.
+    pub refused: Vec<String>,
     /// 0.56.0 only: AMD driver settings before Floppa Boost changed them (tweak id -> old value).
     /// The AMD driver boosts were removed in 0.57.0; entries here are restored once and then dropped.
     pub adlx: std::collections::HashMap<String, i32>,
@@ -1486,6 +1491,24 @@ impl Backup {
                 let _ = std::fs::rename(tmp, dir.join("backup.json"));
             }
         }
+    }
+    pub fn is_refused(&self, id: &str, item: &str) -> bool {
+        let k = format!("{id}|{item}");
+        self.refused.iter().any(|r| *r == k)
+    }
+    fn refuse(&mut self, id: &str, item: &str) {
+        let k = format!("{id}|{item}");
+        if !self.refused.contains(&k) {
+            self.refused.push(k);
+        }
+    }
+    pub fn refused_count(&self, id: &str) -> usize {
+        let p = format!("{id}|");
+        self.refused.iter().filter(|r| r.starts_with(&p)).count()
+    }
+    pub fn clear_refused(&mut self, id: &str) {
+        let p = format!("{id}|");
+        self.refused.retain(|r| !r.starts_with(&p));
     }
     pub fn has(&self, id: &str) -> bool {
         let p = format!("{id}|");
@@ -2256,6 +2279,9 @@ pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
     if matches!(t.kind, Kind::DefenderExclusion | Kind::DefenderLight | Kind::DefenderProcess) && LEAVE_DEFENDER.load(std::sync::atomic::Ordering::SeqCst) {
         return Some("Skipped: you chose to leave all Windows Defender settings untouched (Boost tab).");
     }
+    if matches!(t.kind, Kind::DefenderExclusion | Kind::DefenderLight | Kind::DefenderProcess) && DEFENDER_OFF.load(std::sync::atomic::Ordering::SeqCst) {
+        return Some("Not available: Windows Defender isn't running on this PC (another antivirus is in charge). Add THE FINALS to that antivirus' exclusions instead.");
+    }
     if t.id == "power_mode_best" && active_plan().map_or(false, |p| p != BALANCED_PLAN) {
         return Some("Not needed: Windows only has the power mode slider on the Balanced plan. Your power plan (e.g. Ultimate Performance) already decides the CPU speed, and the CPU boost tweaks above cover the rest.");
     }
@@ -2606,6 +2632,12 @@ fn min_cpu_state_ac() -> Option<u32> {
 }
 
 pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
+    if let Some(items) = item_states(t) {
+        if items.is_empty() && matches!(t.kind, Kind::DevicePowerOff | Kind::TasksOff(_)) {
+            return false;
+        }
+        return items.iter().filter(|(k, _)| !b.is_refused(t.id, k)).all(|(_, done)| *done);
+    }
     if let Some(f) = t.detect {
         return f();
     }
@@ -2677,6 +2709,78 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
             // High performance / Ultimate / any plan that keeps the CPU at 100 % counts as optimized
             ours || min_cpu_state_ac() == Some(100)
         }
+    }
+}
+
+// ---------------- restarts ----------------
+
+/// Unix time (s) when Windows last really started. Shut down with Fast Startup on keeps the same
+/// value, because GetTickCount64 includes the time spent in hibernation: only a real restart changes it.
+pub fn boot_epoch() -> u64 {
+    let up = unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount64() } / 1000;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    now.saturating_sub(up)
+}
+
+/// seconds since Windows really started
+pub fn uptime_secs() -> u64 {
+    unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount64() / 1000 }
+}
+
+/// two boot times from different checks belong to the same Windows start (clock corrections allowed)
+fn same_boot(a: u64, b: u64) -> bool {
+    a.abs_diff(b) <= 600
+}
+
+/// Fast Startup on: "Shut down" then power on does not restart Windows' kernel
+pub fn fast_startup_on() -> bool {
+    reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled") == Val::Dword(1)
+        && reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled") != Val::Dword(0)
+}
+
+/// What still needs a restart, kept across app starts (%APPDATA%\FloppaBoost\restart.json).
+#[derive(Default, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RestartState {
+    /// restart boosts switched on or off: id -> Windows start in which that happened
+    pub changed: BTreeMap<String, u64>,
+    /// settings seen "switched on but not active yet": key -> first Windows start in which that was seen
+    pub pending_seen: BTreeMap<String, u64>,
+}
+
+impl RestartState {
+    pub fn load() -> Self {
+        std::fs::read(data_dir().join("restart.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+    fn save(&self) {
+        let _ = std::fs::create_dir_all(data_dir());
+        if let Ok(j) = serde_json::to_vec_pretty(self) {
+            let _ = std::fs::write(data_dir().join("restart.json"), j);
+        }
+    }
+    pub fn note_change(&mut self, id: &str) {
+        self.changed.insert(id.to_string(), boot_epoch());
+        self.save();
+    }
+    /// boosts changed since the last real restart
+    pub fn changed_now(&self) -> Vec<String> {
+        let now = boot_epoch();
+        self.changed.iter().filter(|(_, e)| same_boot(**e, now)).map(|(k, _)| k.clone()).collect()
+    }
+    /// `keys`: settings that are switched on but not active right now. Returns the ones that were
+    /// already like that in an earlier Windows start, so a restart did not help.
+    pub fn update_pending(&mut self, keys: &[String]) -> Vec<String> {
+        let now = boot_epoch();
+        let before = (self.changed.len(), self.pending_seen.clone());
+        self.pending_seen.retain(|k, _| keys.contains(k));
+        for k in keys {
+            self.pending_seen.entry(k.clone()).or_insert(now);
+        }
+        self.changed.retain(|_, e| same_boot(*e, now));
+        if before.0 != self.changed.len() || before.1 != self.pending_seen {
+            self.save();
+        }
+        keys.iter().filter(|k| self.pending_seen.get(*k).map_or(false, |e| !same_boot(*e, now))).cloned().collect()
     }
 }
 
@@ -2761,7 +2865,74 @@ pub fn status_all(tweaks: &[Tweak], b: &Backup, finals: &Option<PathBuf>) -> Vec
     out.into_inner().unwrap_or_else(|e| e.into_inner()).into_iter().map(|s| s.unwrap_or(Status::Unsupported)).collect()
 }
 
+/// For boosts that change several adapters, devices or tasks: (item, already done) for each item.
+/// None for every other kind of boost.
+fn item_states(t: &Tweak) -> Option<Vec<(String, bool)>> {
+    let props = |v: Vec<EeeProp>| v.into_iter().map(|p| (format!("{}/{}", p.adapter, p.keyword), p.value == p.off)).collect();
+    Some(match &t.kind {
+        Kind::NetPowerSaveOff => net_powersave().into_iter().map(|(n, on)| (n, !on)).collect(),
+        Kind::EeeOff => props(eee_props()),
+        Kind::WifiRoamLow => props(roam_props()),
+        Kind::ChecksumOn => props(checksum_props()),
+        Kind::IntModOff => props(intmod_props()),
+        Kind::NicBuffersMax => props(nic_buffer_props()),
+        Kind::DevicePowerOff => device_power_states().into_iter().map(|(n, on)| (n, !on)).collect(),
+        Kind::RssOn => rss_states(),
+        Kind::TasksOff(list) => task_states(list).into_iter().map(|(k, enabled)| (k, !enabled)).collect(),
+        _ => return None,
+    })
+}
+
+/// Runs `f` for every item. An item that fails is remembered as refused, so the boost reports the
+/// items that worked instead of staying "can be optimized" forever. Error only if nothing worked.
+fn apply_each<T>(b: &mut Backup, id: &str, items: Vec<T>, key: impl Fn(&T) -> String, mut f: impl FnMut(&mut Backup, &T) -> Result<(), String>) -> Result<(), String> {
+    let mut ok = 0usize;
+    let mut first: Option<String> = None;
+    for it in &items {
+        match f(b, it) {
+            Ok(()) => ok += 1,
+            Err(e) => {
+                b.refuse(id, &key(it));
+                first.get_or_insert(e);
+            }
+        }
+    }
+    b.save();
+    match first {
+        Some(e) if ok == 0 => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// adapter advanced properties: backup list of the boost, old value saved before each change
+fn apply_props(b: &mut Backup, t: &Tweak, props: Vec<EeeProp>) -> Result<(), String> {
+    fn list<'a>(b: &'a mut Backup, k: &Kind) -> &'a mut Vec<(String, String, String)> {
+        match k {
+            Kind::EeeOff => &mut b.eee,
+            Kind::WifiRoamLow => &mut b.wifi_roam,
+            Kind::ChecksumOn => &mut b.checksum,
+            Kind::IntModOff => &mut b.intmod,
+            _ => &mut b.nic_buffers,
+        }
+    }
+    let todo: Vec<EeeProp> = props.into_iter().filter(|p| p.value != p.off && !b.is_refused(t.id, &format!("{}/{}", p.adapter, p.keyword))).collect();
+    apply_each(b, t.id, todo, |p| format!("{}/{}", p.adapter, p.keyword), |b, p| {
+        let l = list(b, &t.kind);
+        if !l.iter().any(|(a, k, _)| *a == p.adapter && *k == p.keyword) {
+            l.push((p.adapter.clone(), p.keyword.clone(), p.value.clone()));
+        }
+        b.save();
+        set_adv(&p.adapter, &p.keyword, &p.off)
+    })
+}
+
+/// Defender is not running (another antivirus is in charge). Updated by the status check.
+static DEFENDER_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
+    if matches!(t.kind, Kind::DefenderExclusion | Kind::DefenderLight | Kind::DefenderProcess) {
+        DEFENDER_OFF.store(defender_scan().is_none(), std::sync::atomic::Ordering::SeqCst);
+    }
     if not_available_reason(t).is_some() && !b.has(t.id) {
         return Status::Unsupported;
     }
@@ -2783,6 +2954,12 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
         Kind::TcpAutotune if tcp_autotune().is_none() && b.tcp_autotune_old.is_none() => return Status::Unsupported,
         Kind::TasksOff(list) if task_states(list).is_empty() && b.tasks.is_empty() => return Status::Unsupported,
         _ => {}
+    }
+    if let Some(items) = item_states(t) {
+        // nothing is done and Windows or the driver refused every item: not possible on this PC
+        if !items.is_empty() && items.iter().all(|(k, done)| !*done && b.is_refused(t.id, k)) {
+            return Status::Unsupported;
+        }
     }
     if t.id == "hags" {
         let reg_on = reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode") == Val::Dword(2);
@@ -2992,33 +3169,16 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             set_access([0, 0, 0])?;
         }
         Kind::NetPowerSaveOff => {
-            for (name, on) in net_powersave() {
-                if on {
-                    ps(&format!("$p = Get-NetAdapterPowerManagement -Name '{}'; $p.AllowComputerToTurnOffDevice = 'Disabled'; $p | Set-NetAdapterPowerManagement", name.replace('\'', "''")))?;
-                    if !b.net_powersave.contains(&name) {
-                        b.net_powersave.push(name);
-                        b.save();
-                    }
+            let todo: Vec<String> = net_powersave().into_iter().filter(|(n, on)| *on && !b.is_refused(t.id, n)).map(|(n, _)| n).collect();
+            apply_each(b, t.id, todo, |n| n.clone(), |b, name| {
+                ps(&format!("$p = Get-NetAdapterPowerManagement -Name '{}'; $p.AllowComputerToTurnOffDevice = 'Disabled'; $p | Set-NetAdapterPowerManagement", name.replace('\'', "''")))?;
+                if !b.net_powersave.contains(name) {
+                    b.net_powersave.push(name.clone());
                 }
-            }
+                Ok(())
+            })?;
         }
-        Kind::EeeOff => {
-            for p in eee_props() {
-                if p.value == p.off {
-                    continue;
-                }
-                if !b.eee.iter().any(|(a, k, _)| *a == p.adapter && *k == p.keyword) {
-                    b.eee.push((p.adapter.clone(), p.keyword.clone(), p.value.clone()));
-                    b.save();
-                }
-                ps(&format!(
-                    "Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'",
-                    p.adapter.replace('\'', "''"),
-                    p.keyword.replace('\'', "''"),
-                    p.off
-                ))?;
-            }
-        }
+        Kind::EeeOff => apply_props(b, t, eee_props())?,
         Kind::QosFinals => {
             if b.qos_nla.is_none() {
                 b.qos_nla = Some(reg::read(Root::HKLM, QOS_KEY, "Do not use NLA"));
@@ -3042,8 +3202,14 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             }
             b.save();
             let out = ps(&format!("{DEVICE_POWER_QUERY} | Where-Object Enable | ForEach-Object {{ $n = $_.InstanceName; try {{ Set-CimInstance -InputObject $_ -Property @{{ Enable = $false }} -ErrorAction Stop; 'ok|' + $n }} catch {{ 'err|' + $n }} }}"))?;
-            let failed = out.lines().filter(|l| l.trim().starts_with("err|")).count();
             let done = out.lines().filter(|l| l.trim().starts_with("ok|")).count();
+            let mut failed = 0;
+            for n in out.lines().filter_map(|l| l.trim().strip_prefix("err|")) {
+                // some devices don't allow it (their driver decides): leave them out from now on
+                b.refuse(t.id, n);
+                failed += 1;
+            }
+            b.save();
             if done == 0 && failed > 0 {
                 return Err("Windows refused to change the device power settings".into());
             }
@@ -3078,69 +3244,23 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
                 reg::write(r.root, r.path, r.name, &r.on)?;
             }
         }
-        Kind::NicBuffersMax => {
-            for p in nic_buffer_props() {
-                if p.value == p.off {
-                    continue;
-                }
-                if !b.nic_buffers.iter().any(|(a, k, _)| *a == p.adapter && *k == p.keyword) {
-                    b.nic_buffers.push((p.adapter.clone(), p.keyword.clone(), p.value.clone()));
-                    b.save();
-                }
-                set_adv(&p.adapter, &p.keyword, &p.off)?;
-            }
-        }
-        Kind::IntModOff => {
-            for p in intmod_props() {
-                if p.value == p.off {
-                    continue;
-                }
-                if !b.intmod.iter().any(|(a, k, _)| *a == p.adapter && *k == p.keyword) {
-                    b.intmod.push((p.adapter.clone(), p.keyword.clone(), p.value.clone()));
-                    b.save();
-                }
-                ps(&format!("Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'", p.adapter.replace('\'', "''"), p.keyword.replace('\'', "''"), p.off))?;
-            }
-        }
-        Kind::ChecksumOn => {
-            for p in checksum_props() {
-                if p.value == p.off {
-                    continue;
-                }
-                if !b.checksum.iter().any(|(a, k, _)| *a == p.adapter && *k == p.keyword) {
-                    b.checksum.push((p.adapter.clone(), p.keyword.clone(), p.value.clone()));
-                    b.save();
-                }
-                ps(&format!("Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'", p.adapter.replace('\'', "''"), p.keyword.replace('\'', "''"), p.off))?;
-            }
-        }
-        Kind::WifiRoamLow => {
-            for p in roam_props() {
-                if p.value == p.off {
-                    continue;
-                }
-                if !b.wifi_roam.iter().any(|(a, k, _)| *a == p.adapter && *k == p.keyword) {
-                    b.wifi_roam.push((p.adapter.clone(), p.keyword.clone(), p.value.clone()));
-                    b.save();
-                }
-                ps(&format!("Set-NetAdapterAdvancedProperty -Name '{}' -RegistryKeyword '{}' -RegistryValue '{}'", p.adapter.replace('\'', "''"), p.keyword.replace('\'', "''"), p.off))?;
-            }
-        }
+        Kind::NicBuffersMax => apply_props(b, t, nic_buffer_props())?,
+        Kind::IntModOff => apply_props(b, t, intmod_props())?,
+        Kind::ChecksumOn => apply_props(b, t, checksum_props())?,
+        Kind::WifiRoamLow => apply_props(b, t, roam_props())?,
         Kind::RssOn => {
-            for (name, on) in rss_states() {
-                if on {
-                    continue;
-                }
+            let todo: Vec<String> = rss_states().into_iter().filter(|(n, on)| !*on && !b.is_refused(t.id, n)).map(|(n, _)| n).collect();
+            apply_each(b, t.id, todo, |n| n.clone(), |b, name| {
                 if name == "*global*" {
                     ps("Set-NetOffloadGlobalSetting -ReceiveSideScaling Enabled")?;
                 } else {
                     ps(&format!("Enable-NetAdapterRss -Name '{}'", name.replace('\'', "''")))?;
                 }
-                if !b.rss.contains(&name) {
-                    b.rss.push(name);
-                    b.save();
+                if !b.rss.contains(name) {
+                    b.rss.push(name.clone());
                 }
-            }
+                Ok(())
+            })?;
         }
         Kind::TcpAutotune => {
             let cur = tcp_autotune().ok_or("Windows didn't report the TCP auto-tuning level")?;
@@ -3175,17 +3295,15 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             let _ = sc(&["stop", name]); // may already be stopped
         }
         Kind::TasksOff(list) => {
-            for (key, enabled) in task_states(list) {
-                if !enabled {
-                    continue;
-                }
+            let todo: Vec<String> = task_states(list).into_iter().filter(|(k, enabled)| *enabled && !b.is_refused(t.id, k)).map(|(k, _)| k).collect();
+            apply_each(b, t.id, todo, |k| k.clone(), |b, key| {
                 let (path, name) = key.split_once('|').unwrap_or(("", ""));
                 ps(&format!("Disable-ScheduledTask -TaskPath '{}' -TaskName '{}' | Out-Null", path.replace('\'', "''"), name.replace('\'', "''")))?;
-                if !b.tasks.contains(&key) {
-                    b.tasks.push(key);
-                    b.save();
+                if !b.tasks.contains(key) {
+                    b.tasks.push(key.clone());
                 }
-            }
+                Ok(())
+            })?;
         }
         Kind::TrimOn => {
             if b.trim_old.is_none() {
@@ -3392,6 +3510,10 @@ pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(),
     cache_clear();
     let before = b.clone();
     let r = revert_inner(t, b, finals);
+    if r.is_ok() {
+        b.clear_refused(t.id);
+        b.save();
+    }
     if r.is_err() {
         // keep what was restored so far for the list-type backups, and put every other
         // original value back into the backup, so a failed switch-back never forgets anything
@@ -3406,6 +3528,7 @@ pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(),
         b.tasks = partial.tasks;
         b.defender_added = partial.defender_added;
         b.defender_proc_added = partial.defender_proc_added;
+        b.refused = partial.refused;
         b.save();
     }
     cache_clear();

@@ -142,6 +142,8 @@ pub struct Slow {
     pub cpu_load: Option<f64>,
     /// Memory Integrity actually running (None = could not ask Windows)
     pub hvci_running: Option<bool>,
+    /// boot setting "hypervisorlaunchtype Off" (None = could not read it)
+    pub hv_launch_off: Option<bool>,
     /// drive letter -> "SSD" / "HDD"
     pub media: Vec<(char, String)>,
     /// apps using the graphics card right now: (name, % of one GPU engine, summed)
@@ -193,6 +195,7 @@ pub fn slow_checks(letters: &[char]) -> Slow {
 "#);
     let out = crate::run::ps(&script, 30);
     let mut s = Slow::default();
+    s.hv_launch_off = hypervisor_launch_off();
     let mut lanes: Vec<(String, u32, String, Option<u32>, Option<u32>)> = Vec::new();
     s.fps_apps = fps_apps();
     let mut x3d_svc = None;
@@ -483,6 +486,39 @@ fn ntqsi() -> Option<NtQsi> {
         let f = GetProcAddress(h, b"NtQuerySystemInformation\0".as_ptr())?;
         Some(std::mem::transmute(f))
     }
+}
+
+// ---------------- why Memory Integrity may not start (read only, nothing is changed) ----------------
+
+/// Windows' hypervisor is running (CPUID leaf 1, ECX bit 31). Memory Integrity needs it.
+pub fn hypervisor_present() -> bool {
+    #[allow(unused_unsafe)]
+    let r = unsafe { std::arch::x86_64::__cpuid(1) };
+    r.ecx & (1 << 31) != 0
+}
+
+/// Virtualization is switched on in the BIOS / UEFI (AMD SVM Mode, Intel VT-x).
+/// Only meaningful while Windows' hypervisor is not running.
+pub fn virtualization_in_firmware() -> bool {
+    // PF_VIRT_FIRMWARE_ENABLED
+    unsafe { windows_sys::Win32::System::Threading::IsProcessorFeaturePresent(21) != 0 }
+}
+
+/// Reads the boot setting "hypervisorlaunchtype" of the running Windows (bcdedit, read only).
+/// Some(true) = Off (Memory Integrity can't start), Some(false) = Auto or not set (Windows default).
+pub fn hypervisor_launch_off() -> Option<bool> {
+    let o = crate::run::run("bcdedit.exe", &["/enum", "{current}"], 15).ok()?;
+    if !o.ok {
+        return None;
+    }
+    for line in o.stdout.lines() {
+        let mut it = line.split_whitespace();
+        if it.next().map_or(false, |k| k.eq_ignore_ascii_case("hypervisorlaunchtype")) {
+            return Some(it.next().map_or(false, |v| v.eq_ignore_ascii_case("off")));
+        }
+    }
+    // the element names are the same in every Windows language; a missing line means the default (Auto)
+    o.stdout.to_lowercase().contains("{current}").then_some(false)
 }
 
 /// SystemCodeIntegrityInformation (class 103): the same source Windows itself uses.
