@@ -57,8 +57,6 @@ pub struct App {
     game_compressed: (usize, usize),
     /// game folder decompression: None = idle, Some(None) = running, Some(Some(result)) = finished
     decompress_job: Arc<Mutex<Option<Option<Result<(), String>>>>>,
-    /// "Maximum performance" confirmation open
-    max_confirm: bool,
     /// shader cache reset: None = idle, Some(None) = running, Some(Some(result)) = finished
     shader_job: Arc<Mutex<Option<Option<Result<(u64, u64), String>>>>>,
     drivers: Vec<checks::Driver>,
@@ -85,31 +83,6 @@ pub struct App {
     batch: Arc<Mutex<Batch>>,
     settings: tweaks::Settings,
 }
-
-/// "Maximum performance": optional boosts that lower background load or latency, with what each
-/// costs. Left out on purpose: VRR (no effect for THE FINALS), Auto HDR and the look-changing ones
-/// (black desktop, plain fonts, RGB), "keep the graphics driver", and boosts that only save disk space.
-const MAX_PRESET: &[(&str, &str)] = &[
-    ("finals_priority", "THE FINALS gets the CPU before background apps"),
-    ("defender_process", "Defender doesn't scan files that THE FINALS' own processes open"),
-    ("launcher_helpers_low", "Steam / Epic web helpers wait for the game (their overlay browser can open slower)"),
-    ("intmod_off", "lowest network latency, a little more CPU work per packet"),
-    ("nic_buffers_max", "a few MB of RAM; the connection drops for a second while it is applied"),
-    ("background_apps_off", "Store apps can't refresh or notify in the background"),
-    ("sysmain_off", "programs you use often start a little slower"),
-    ("search_indexing_off", "searching files in the Start menu gets slower"),
-    ("store_autoupdate_off", "update Store apps yourself in the Microsoft Store"),
-    ("maintenance_heavy_off", "no automatic RAM test in the background"),
-    ("trace_sessions_extra_off", "Windows' network troubleshooter has less history (needs a restart)"),
-    ("device_apps_auto_off", "maker apps for new mice / headsets have to be installed by hand"),
-    ("chrome_background_off", "Chrome shows \"Managed by your organisation\""),
-    ("brave_background_off", "Brave shows \"Managed by your organisation\""),
-    ("last_access_off", "files no longer record when they were last opened (needs a restart)"),
-    ("visual_fx_performance", "plainer desktop: no shadows, no fades"),
-    ("animations_off", "windows open and close instantly, no animation"),
-    ("transparency_off", "solid taskbar and Start menu"),
-    ("slideshow_paused", "a wallpaper slideshow stops changing"),
-];
 
 #[derive(Default)]
 struct Batch {
@@ -166,7 +139,6 @@ impl App {
             monitor_igpu: None,
             game_compressed: (0, 0),
             decompress_job: Arc::new(Mutex::new(None)),
-            max_confirm: false,
             shader_job: Arc::new(Mutex::new(None)),
             drivers: vec![],
             disks: vec![],
@@ -392,17 +364,6 @@ impl App {
         self.run_batch(ctx, ids);
     }
 
-    /// optional boosts in "Maximum performance" that are still off: (index, what you give up)
-    fn max_items(&self) -> Vec<(usize, &'static str)> {
-        MAX_PRESET
-            .iter()
-            .filter_map(|(id, cost)| {
-                let i = self.tweaks.iter().position(|t| t.id == *id)?;
-                (self.state[i] == Status::Off).then_some((i, *cost))
-            })
-            .collect()
-    }
-
     fn run_batch(&mut self, ctx: &egui::Context, ids: Vec<usize>) {
         if ids.is_empty() {
             return;
@@ -516,14 +477,6 @@ impl App {
                 if ui.add_enabled(recn > 0 && !self.busy_ui(), egui::Button::new(RichText::new(format!("Optimize the rest ({recn})")).strong()).fill(Color32::from_rgb(0, 110, 50))).clicked() {
                     self.optimize_rest(&ctx);
                 }
-                let maxn = self.max_items().len();
-                if ui
-                    .add_enabled(maxn > 0 && !self.busy_ui(), egui::Button::new(format!("Maximum performance (+{maxn} optional)")))
-                    .on_hover_text("Also switches on the optional boosts that lower background load or latency. Shows what each one costs first.")
-                    .clicked()
-                {
-                    self.max_confirm = true;
-                }
                 if ui.add_enabled(!self.busy_ui(), egui::Button::new("Scan again")).clicked() {
                     self.refresh_async(&ctx);
                     self.req = tweaks::requirements();
@@ -532,27 +485,6 @@ impl App {
                     self.say("Scan finished", true);
                 }
             });
-            if self.max_confirm {
-                let items = self.max_items();
-                egui::Frame::group(ui.style()).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.label(RichText::new("Maximum performance: these optional boosts get switched on").strong().color(AMBER));
-                    ui.label(RichText::new("Each one trades something small for less background work or lower latency. Every one can be switched back off on the Boost tab, with your old value restored.").small().weak());
-                    for (i, cost) in &items {
-                        ui.label(format!("{}  -  {cost}", self.tweaks[*i].name));
-                    }
-                    ui.horizontal(|ui| {
-                        if ui.add_enabled(!items.is_empty() && !self.busy_ui(), egui::Button::new(RichText::new("Switch these on").strong()).fill(Color32::from_rgb(0, 110, 50))).clicked() {
-                            let ids: Vec<usize> = items.iter().map(|(i, _)| *i).collect();
-                            self.max_confirm = false;
-                            self.run_batch(&ctx, ids);
-                        }
-                        if ui.button("Cancel").clicked() {
-                            self.max_confirm = false;
-                        }
-                    });
-                });
-            }
             ui.label(RichText::new("\"Optimize the rest\" makes a Windows restore point first (once a day), then only switches on recommended boosts that are really off. Anything already active or waiting for a restart is left alone, so you never restart for nothing.").small().weak());
 
             ui.add_space(10.0);

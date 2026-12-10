@@ -1,6 +1,6 @@
 {
-  "version": "0.60.0",
-  "sha256": "2af9c940f217071cde4e722fd6ad47f70fd94d9ab46dd39e3a4614e2ec921674",
+  "version": "0.61.0",
+  "sha256": "487e1c7b0c92d0a02215594b31ee83ecfc633a50207ae81f7675cbdfcf01c362",
   "file": "FloppaBoost.exe",
-  "notes": "Maximum performance button for optional boosts, unpack compressed game files"
+  "notes": "Removed the Maximum performance preset"
 }

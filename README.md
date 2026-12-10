@@ -116,6 +116,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.61.0** (2026-12-10): **Removed** the "Maximum performance" button from 0.60.0 at the user's request (no presets). Boosts that it switched on stay on and can be switched off one by one on the Boost tab.
 - **0.60.0** (2026-12-10): "Maximum performance (+N optional)" button on the Overview: lists the optional boosts that lower background load or latency together with what each one costs, then switches them on in one run (same batch as "Optimize the rest"; every one can be switched back off). Left out on purpose: VRR, Auto HDR, black desktop / plain fonts / RGB, "keep the graphics driver", disk-space-only boosts, crash reports. THE FINALS' compressed game files: the read-only check now has an "Unpack the game files" button (`compact /u /s /a /i`, refuses while the game runs).
 - **0.59.0** (2026-12-10): Fixes from a user report (NVIDIA PC stuck at "66 of 90" with a restart message that stayed after restarting).
   - **Restart message:** names exactly what waits; restart boosts are remembered across app starts until the next real restart (`%APPDATA%\FloppaBoost\restart.json`, boot time from `GetTickCount64`, so a Fast Startup "Shut down" doesn't count and the message says so); shows when Windows was last really restarted. Anything still not active after a real restart moves to "Not active after a restart" with the reason instead of asking for another restart.

@@ -14,7 +14,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: \"Maximum performance\" button on the Overview switches on every optional boost that lowers background load or latency, after showing what each one costs. If THE FINALS' files are compressed, the Overview can now unpack them.";
+pub const WHATS_NEW: &str = "Removed the \"Maximum performance\" button again: no presets, every boost is switched on by itself. The unpack button for compressed THE FINALS files stays.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)
