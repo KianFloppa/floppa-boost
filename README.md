@@ -116,6 +116,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.31.0** (2026-12-10): New: NVMe SSD deep sleep off (Primary + Secondary NVMe Power State Transition Latency Tolerance fc95af4d… / dbc9e238… = 0 ms on AC, as in Windows' Performance scheme). Repository made public under the MIT license.
 - **0.30.0** (2026-12-10): New: USB 3 link power saving off (power setting 2a737441…/d4e98f31…, AC = Off) and SATA link power saving off (0012ee47…/0b2d69d7… HIPM/DIPM, AC = Active). Removed "Keep the DirectX shader cache during automatic cleanup": AMD and NVIDIA store DX12 shaders in their own driver caches, which Windows cleanup doesn't touch, so it had next to no effect; users who had it on get their original Autorun value restored automatically.
 - **0.29.0** (2026-12-10): New (optional): Windows doesn't swap your graphics driver (Device installation settings = No: `Device Metadata\PreventDeviceMetadataFromNetwork` = 1 and `DriverSearching\SearchOrderConfig` = 0), per AMD support article GPU-KB205. Energy-Efficient Ethernet off now also turns off Realtek PowerSavingMode / GigaLite and Intel SipsEnabled (System Idle Power Saver) when the driver offers them.
 - **0.28.0** (2026-12-10) (removed again in 0.30.0): New: keep the DirectX shader cache during Windows' automatic cleanup (`HKLM\...\Explorer\VolumeCaches\D3D Shader Cache\Autorun` = 0; only skipped when the handler key doesn't exist). Manual cleanup still works.
@@ -149,3 +150,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 - **0.3.0** (2026-12-10): GPU scheduling state is now read from the graphics kernel. New **Waiting for restart** and **Not available on this PC** states. "Optimize the rest" never re-applies active or pending settings. Memory Integrity "on but not running yet" is detected. New PC checks: disk space and SSD/HDD, refresh rate, GPU driver age, page file. New optional above-normal priority for Discovery.exe (THE FINALS) through Image File Execution Options.
 - **0.2.0** (2026-12-10): New **Overview** main page with a system check (already optimized before Floppa Boost / optimized by Floppa Boost / can be optimized). The Boost tab shows the same origin on every switch. Detection now follows Windows' real defaults (Game Mode, Game DVR, mouse, power throttling, Windows Update sharing). Any 100 % CPU power plan counts as optimized. Fixed a power plan GUID parser crash on German Windows. Game DVR impact lowered to Medium, since background recording is off by default.
 - **0.1.0** (2026-12-10): First version.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Floppa Boost is open source: every tweak, its registry key or command, and the research behind it are in this repository.

@@ -333,6 +333,17 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::PowerSetting { sub: "2a737441-1930-4402-8d77-b2bebba308a3", settings: &["d4e98f31-5ffe-4ce1-be31-1b38b384c009"], on: 0, default_off: 1 },
         },
         Tweak {
+            id: "nvme_power_off",
+            name: "NVMe SSD deep sleep off (plugged in)",
+            desc: "M.2 NVMe SSDs drop into non-operational power states after a short idle time and need up to several milliseconds to wake, which can show up as hitches when the game loads map data. This sets the power state transition latency tolerance to 0 ms (the value Windows' own Performance plan uses), so the SSD stays in its working states. Only changes the plugged-in setting of your active power plan.",
+            category: Category::Power,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::PowerSetting { sub: "0012ee47-9041-4b5d-9b77-535fba8b1442", settings: &["fc95af4d-40e7-4b6d-835a-56d131dbc80e", "dbc9e238-6de9-49e3-92cd-8c2b4946b472"], on: 0, default_off: 100 },
+        },
+        Tweak {
             id: "sata_lpm_off",
             name: "SATA link power saving off (plugged in)",
             desc: "SSDs and hard disks connected by SATA cable can put their link to sleep between reads (HIPM/DIPM) and need a moment to wake it, which can show up as small hitches while a game streams the map from that drive. This keeps the link active. No effect on NVMe (M.2 PCIe) drives. Only changes the plugged-in setting of your active power plan.",

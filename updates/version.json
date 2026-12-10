@@ -1,6 +1,6 @@
 {
-  "version": "0.30.0",
-  "sha256": "db28139ffd223e77d8693746c7e4f80086d44bcd84622232ce0c963780d4c84d",
+  "version": "0.31.0",
+  "sha256": "6010e0f82290a6a31bcc66c1a301c2a3b03666dc6d9f6d4f502c9e7787efaf3b",
   "file": "FloppaBoost.exe",
-  "notes": "USB 3 and SATA link power saving off; shader cache tweak removed (original restored)"
+  "notes": "NVMe SSD deep sleep off (plugged in)"
 }
