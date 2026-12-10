@@ -1,6 +1,6 @@
 {
-  "version": "0.28.0",
-  "sha256": "95ff67039982884322bc9e2e0950e1313e0cb9f3c7998418635d88a5fae41a41",
+  "version": "0.29.0",
+  "sha256": "89282cb0dafc0f89167854a7b144b4e76c84069f26cd68025cccf22fa2c8cb57",
   "file": "FloppaBoost.exe",
-  "notes": "Keep DirectX shader cache during automatic cleanup"
+  "notes": "Optional: Windows doesn't swap your graphics driver; more NIC power savers off"
 }

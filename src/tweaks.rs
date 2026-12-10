@@ -176,6 +176,20 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::CompatClean,
         },
         Tweak {
+            id: "keep_gpu_driver",
+            name: "Windows doesn't swap your graphics driver",
+            desc: "Windows Update sometimes replaces the AMD (or NVIDIA) driver you installed with an older one, which breaks AMD Software and can cost FPS. This sets \"Device installation settings\" to No, as AMD's support article recommends. Windows then stops downloading drivers and device apps automatically for your hardware; you update the graphics driver yourself from AMD/NVIDIA. Windows security updates are not affected. Optional.",
+            category: Category::Gaming,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows\CurrentVersion\Device Metadata", name: "PreventDeviceMetadataFromNetwork", on: d(1), default_off: d(0), when_missing: d(0) },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows\CurrentVersion\DriverSearching", name: "SearchOrderConfig", on: d(0), default_off: d(1), when_missing: d(1) },
+            ]),
+        },
+        Tweak {
             id: "finals_gpu",
             name: "THE FINALS on the high-performance GPU",
             desc: "Tells Windows to always run THE FINALS on your strongest graphics card. Matters most on laptops with two GPUs. Harmless on desktops.",
@@ -385,7 +399,7 @@ pub fn all() -> Vec<Tweak> {
         Tweak {
             id: "eee_off",
             name: "Energy-Efficient Ethernet off",
-            desc: "Wired network only. EEE lets the network chip nap between packets; Intel's own guide says waking up can add a little latency. Also covers \"Green Ethernet\" settings of the driver. Your connection drops for a second while it is applied.",
+            desc: "Wired network only. EEE lets the network chip nap between packets; Intel's own guide says waking up can add a little latency. Also covers the driver's other link power savers: Realtek \"Green Ethernet\", \"Power Saving Mode\" and \"Gigabit Lite\", Intel \"System Idle Power Saver\". Your connection drops for a second while it is applied.",
             category: Category::Network,
             impact: Impact::Low,
             restart: false,
@@ -1356,7 +1370,7 @@ pub struct EeeProp {
 /// EEE / Green Ethernet style properties on wired adapters, with the value that means "off"
 fn eee_props() -> Vec<EeeProp> {
     // ValidRegistryValues + ValidDisplayValues tell which raw value is shown as "Disabled"/"Off"
-    let script = "Get-NetAdapter -Physical | Where-Object { $_.MediaType -eq '802.3' } | ForEach-Object { $a = $_.Name; Get-NetAdapterAdvancedProperty -Name $a -AllProperties -ErrorAction SilentlyContinue | Where-Object { $_.RegistryKeyword -match '^\\*?EEE$|AdvancedEEE|GreenEthernet|EnableGreenEthernet|^\\*?EnableEEE$' -or $_.DisplayName -match 'Energy.?Efficient|Green Ethernet' } | ForEach-Object { $off = ''; for ($i = 0; $i -lt $_.ValidDisplayValues.Count; $i++) { if ($_.ValidDisplayValues[$i] -match '^(Disabled?|Off|Aus|Deaktiviert)$') { $off = $_.ValidRegistryValues[$i] } }; if ($off -ne '') { $a + '|' + $_.RegistryKeyword + '|' + ($_.RegistryValue -join ',') + '|' + $off } } }";
+    let script = "Get-NetAdapter -Physical | Where-Object { $_.MediaType -eq '802.3' } | ForEach-Object { $a = $_.Name; Get-NetAdapterAdvancedProperty -Name $a -AllProperties -ErrorAction SilentlyContinue | Where-Object { $_.RegistryKeyword -match '^\\*?EEE$|AdvancedEEE|GreenEthernet|EnableGreenEthernet|^\\*?EnableEEE$|^PowerSavingMode$|^GigaLite$|^SipsEnabled$|^AutoPowerSaveModeEnabled$' -or $_.DisplayName -match 'Energy.?Efficient|Green Ethernet|Power Saving Mode|Gigabit Lite|System Idle Power Saver' } | ForEach-Object { $off = ''; for ($i = 0; $i -lt $_.ValidDisplayValues.Count; $i++) { if ($_.ValidDisplayValues[$i] -match '^(Disabled?|Off|Aus|Deaktiviert)$') { $off = $_.ValidRegistryValues[$i] } }; if ($off -ne '') { $a + '|' + $_.RegistryKeyword + '|' + ($_.RegistryValue -join ',') + '|' + $off } } }";
     ps(script)
         .unwrap_or_default()
         .lines()

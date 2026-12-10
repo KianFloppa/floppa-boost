@@ -116,6 +116,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.29.0** (2026-12-10): New (optional): Windows doesn't swap your graphics driver (Device installation settings = No: `Device Metadata\PreventDeviceMetadataFromNetwork` = 1 and `DriverSearching\SearchOrderConfig` = 0), per AMD support article GPU-KB205. Energy-Efficient Ethernet off now also turns off Realtek PowerSavingMode / GigaLite and Intel SipsEnabled (System Idle Power Saver) when the driver offers them.
 - **0.28.0** (2026-12-10): New: keep the DirectX shader cache during Windows' automatic cleanup (`HKLM\...\Explorer\VolumeCaches\D3D Shader Cache\Autorun` = 0; only skipped when the handler key doesn't exist). Manual cleanup still works.
 - **0.27.0** (2026-12-10): New: Location services off (optional; `CapabilityAccessManager\ConsentStore\location` Value = Deny, the Settings switch). New check: only Wi-Fi connected (`Get-NetAdapter -Physical`, NdisPhysicalMedium 9 = 802.11).
 - **0.26.0** (2026-12-10): PCIe lane check for all GPU vendors: `Get-PnpDeviceProperty` DEVPKEY_PciDevice_CurrentLinkWidth / MaxLinkWidth, walking up through same-vendor bridges (AMD Radeon cards have an internal PCIe switch, so the outermost AMD device is the real slot link; the CPU root port is ignored so x8 cards don't show a false warning). nvidia-smi stays as fallback. Intel GPUs skipped (Intel root ports share the vendor id).

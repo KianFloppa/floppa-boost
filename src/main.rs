@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "Windows' automatic cleanup no longer deletes the DirectX shader cache, so THE FINALS doesn't have to rebuild shaders (and stutter) after maintenance.";
+pub const WHATS_NEW: &str = "optional: Windows no longer swaps your graphics driver (AMD's recommended setting); Energy-Efficient Ethernet off now also covers Power Saving Mode, Gigabit Lite and System Idle Power Saver.";
 
 fn main() -> eframe::Result<()> {
     unsafe {
