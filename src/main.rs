@@ -14,7 +14,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "Removed the \"Maximum performance\" button again: no presets, every boost is switched on by itself. The unpack button for compressed THE FINALS files stays.";
+pub const WHATS_NEW: &str = "new: Bluetooth Swift Pair listening off, app inventory scanning off, Program Compatibility Assistant off, Microsoft Office telemetry tasks off.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

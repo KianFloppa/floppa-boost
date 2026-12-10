@@ -1,0 +1,162 @@
+[
+ {
+  "version": "0.62.0",
+  "date": "2026-12-10",
+  "notes": "Bluetooth Swift Pair listening off, app inventory scanning off, Program Compatibility Assistant off, Microsoft Office telemetry tasks off."
+ },
+ {
+  "version": "0.61.0",
+  "date": "2026-12-10",
+  "notes": "Removed the \"Maximum performance\" button again: every boost is switched on by itself."
+ },
+ {
+  "version": "0.60.0",
+  "date": "2026-12-10",
+  "notes": "If THE FINALS' game files are compressed, the Overview can unpack them (game closed)."
+ },
+ {
+  "version": "0.59.0",
+  "date": "2026-12-10",
+  "notes": "Restart message fixed: it names what it waits for, tells a real restart apart from a Fast Startup shutdown, and explains why Memory Integrity may not start. The Overview counts recommended and optional boosts separately. Boosts no longer stay \"can be optimized\" when a driver refuses one adapter or device. Startup apps now also shows Store apps and the scheduled tasks of your programs."
+ },
+ {
+  "version": "0.58.0",
+  "date": "2026-12-10",
+  "notes": "Startup apps lists the background services of installed programs (RGB, mainboard, audio effects, updaters) with a switch."
+ },
+ {
+  "version": "0.57.0",
+  "date": "2026-12-10",
+  "notes": "Removed the AMD graphics driver boosts; anything 0.56.0 changed was put back."
+ },
+ {
+  "version": "0.55.0",
+  "date": "2026-12-10",
+  "notes": "Button to put your monitor on its highest refresh rate, with 15 seconds to confirm. Game launcher helpers wait for the game. Brave no longer keeps running after you close it (optional)."
+ },
+ {
+  "version": "0.54.0",
+  "date": "2026-12-10",
+  "notes": "Windows' background workers (update installer, .NET optimizer, updaters) wait for the game. Three more background tasks off. Windows RGB lighting and more trace sessions off (optional)."
+ },
+ {
+  "version": "0.53.0",
+  "date": "2026-12-10",
+  "notes": "Mainboard maker software is no longer reinstalled by the firmware. Game Bar tips off. Device maker apps, background benchmark, Chrome background mode and crash reports off (optional)."
+ },
+ {
+  "version": "0.52.0",
+  "date": "2026-12-10",
+  "notes": "Telemetry trace sessions off. Network buffers at maximum (optional)."
+ },
+ {
+  "version": "0.51.0",
+  "date": "2026-12-10",
+  "notes": "Device power saving off, Fast Startup off, Store apps don't update by themselves (optional), no short 8.3 file names (optional)."
+ },
+ {
+  "version": "0.50.0",
+  "date": "2026-12-10",
+  "notes": "Solid black desktop and absolute-minimum visual effects (both optional)."
+ },
+ {
+  "version": "0.49.0",
+  "date": "2026-12-10",
+  "notes": "Clean up works correctly on Windows in every language."
+ },
+ {
+  "version": "0.48.0",
+  "date": "2026-12-10",
+  "notes": "Telemetry boosts are skipped on Windows Insider PCs. Energy saver is switched off before the power plan changes."
+ },
+ {
+  "version": "0.47.0",
+  "date": "2026-12-10",
+  "notes": "Energy saver off."
+ },
+ {
+  "version": "0.46.0",
+  "date": "2026-12-10",
+  "notes": "Visual effects boosts rebuilt so they never overlap."
+ },
+ {
+  "version": "0.45.0",
+  "date": "2026-12-10",
+  "notes": "Fixes: switching one boost back no longer touches another one's settings, and a failed switch-back keeps your backup."
+ },
+ {
+  "version": "0.44.0",
+  "date": "2026-12-10",
+  "notes": "Faster app: all boosts are checked at the same time."
+ },
+ {
+  "version": "0.43.0",
+  "date": "2026-12-10",
+  "notes": "Network interrupt moderation off for the lowest network latency (optional)."
+ },
+ {
+  "version": "0.42.0",
+  "date": "2026-12-10",
+  "notes": "Visual effects performance mode (optional)."
+ },
+ {
+  "version": "0.41.0",
+  "date": "2026-12-10",
+  "notes": "Fault Tolerant Heap off."
+ },
+ {
+  "version": "0.40.0",
+  "date": "2026-12-10",
+  "notes": "Graphics power settings at maximum. New \"Clear shader caches\" button."
+ },
+ {
+  "version": "0.39.0",
+  "date": "2026-12-10",
+  "notes": "Variable refresh rate and Auto HDR off (both optional)."
+ },
+ {
+  "version": "0.38.0",
+  "date": "2026-12-10",
+  "notes": "Network checksum offloads on."
+ },
+ {
+  "version": "0.37.0",
+  "date": "2026-12-10",
+  "notes": "Defender skips files that THE FINALS opens (optional)."
+ },
+ {
+  "version": "0.36.0",
+  "date": "2026-12-10",
+  "notes": "Full CPU speed on latency hints."
+ },
+ {
+  "version": "0.35.0",
+  "date": "2026-12-10",
+  "notes": "Maximum processor state 100 %, no CPU frequency cap, active cooling."
+ },
+ {
+  "version": "0.34.0",
+  "date": "2026-12-10",
+  "notes": "THE FINALS network traffic marked high priority."
+ },
+ {
+  "version": "0.30.0 to 0.32.0",
+  "date": "2026-12-10",
+  "notes": "USB 3, SATA and NVMe power saving off, CPU throttle states off, device idle policy on performance, Wi-Fi roaming lowest."
+ },
+ {
+  "version": "0.20.0 to 0.29.0",
+  "date": "2026-12-10",
+  "notes": "TCP auto-tuning, SysMain (optional), old compatibility flags removed from THE FINALS, update downloads limited to 25 %, location off (optional)."
+ },
+ {
+  "version": "0.10.0 to 0.19.0",
+  "date": "2026-12-10",
+  "notes": "CPU and network boosts, telemetry and ads section, widgets and Edge background off, lighter Defender scans, open source."
+ },
+ {
+  "version": "0.1.0 to 0.9.0",
+  "date": "2026-12-10",
+  "notes": "First versions: Overview, Boost, Clean up and THE FINALS tabs, and the app updates itself."
+ }
+]

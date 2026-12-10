@@ -1,6 +1,7 @@
 {
-  "version": "0.61.0",
-  "sha256": "487e1c7b0c92d0a02215594b31ee83ecfc633a50207ae81f7675cbdfcf01c362",
+  "version": "0.62.0",
+  "sha256": "470ed34690de1a43abdd2b2cdd1c924d59f2b461c61b83bd0fbe10f6076f0d5a",
   "file": "FloppaBoost.exe",
-  "notes": "Removed the Maximum performance preset"
+  "notes": "Bluetooth Swift Pair listening off, app inventory scanning off, Program Compatibility Assistant off, Microsoft Office telemetry tasks off.",
+  "date": "2026-12-10"
 }

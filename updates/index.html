@@ -100,6 +100,17 @@
   .ticks b { display: block; }
   .ticks span { color: var(--muted); font-size: 16px; }
 
+  /* patch notes */
+  .notes { list-style: none; margin: 0; padding: 0; max-width: 820px; }
+  .notes li { display: grid; grid-template-columns: 170px 1fr; gap: 24px; padding: 18px 0; border-top: 1px solid var(--line); }
+  .notes .ver { font: 600 18px/1.3 var(--display); }
+  .notes .ver small { display: block; font: 400 14px/1.4 var(--body); color: var(--muted); margin-top: 2px; }
+  .notes p { margin: 0; color: #c9ced4; }
+  .notes li:first-child .ver { color: var(--on); }
+  details.older { max-width: 820px; margin-top: 8px; }
+  details.older summary { cursor: pointer; padding: 14px 0; color: var(--muted); font-weight: 700; border-top: 1px solid var(--line); }
+  details.older summary:hover { color: var(--text); }
+
   /* support */
   .support { display: grid; grid-template-columns: 1.3fr 1fr; gap: 40px; align-items: center; }
   .patreon { display: inline-block; padding: 15px 26px; border: 2px solid var(--text); border-radius: 10px; font: 700 19px/1 var(--display); text-decoration: none; }
@@ -112,6 +123,7 @@
     .hero, .two, .support { grid-template-columns: 1fr; gap: 36px; }
     .areas { grid-template-columns: 1fr 1fr; }
     .heads-up { padding: 26px 22px; }
+    .notes li { grid-template-columns: 1fr; gap: 4px; }
   }
   @media (max-width: 560px) {
     body { font-size: 16px; }
@@ -141,9 +153,9 @@
   <div class="wrap hero">
     <div>
       <h1>Windows, tuned for THE&nbsp;FINALS.</h1>
-      <p class="lede">Floppa Boost switches off what Windows does behind your game's back: power saving, background tasks, telemetry, network adapters napping mid-fight. <span id="count">93</span> settings, each one a switch you can flip back. You get more frames, steadier frame times and less input lag; how much depends on how your PC was set up before.</p>
+      <p class="lede">Floppa Boost switches off what Windows does behind your game's back: power saving, background tasks, telemetry, network adapters napping mid-fight. <span id="count">97</span> settings, each one a switch you can flip back. You get more frames, steadier frame times and less input lag; how much depends on how your PC was set up before.</p>
       <a class="download" href="FloppaBoost.exe" download>Download FloppaBoost.exe</a>
-      <p class="meta">Version 0.61.0 for Windows 11. Free, open source, and it updates itself.</p>
+      <p class="meta">Version 0.62.0 for Windows 11, last updated <span id="updated">10 December 2026</span>. Free, open source, and it updates itself. <a href="#patch-notes">Patch notes</a></p>
       <a class="heads-up-link" href="#heads-up">Your antivirus will probably warn you. Here's why that's expected.</a>
     </div>
 
@@ -230,6 +242,15 @@
     </div>
   </section>
 
+  <section id="patch-notes">
+    <div class="wrap">
+      <h2>Patch notes</h2>
+      <p class="intro">The app checks for a new version when it starts and every 30 minutes, then updates and restarts itself.</p>
+      <ul class="notes" id="notes"><li><div class="ver">Loading</div><p>Reading the patch notes...</p></li></ul>
+      <details class="older" id="older-box" hidden><summary>Older versions</summary><ul class="notes" id="older"></ul></details>
+    </div>
+  </section>
+
   <section>
     <div class="wrap support">
       <div>
@@ -254,6 +275,42 @@
     .then(function (r) { return r.json(); })
     .then(function (v) { document.getElementById("sha").textContent = v.sha256 + "  (version " + v.version + ")"; })
     .catch(function () { document.getElementById("sha").textContent = "listed in version.json next to the download"; });
+
+  // patch notes, newest first, from the same folder the app updates from
+  (function () {
+    var months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    function day(iso) {
+      var p = (iso || "").split("-");
+      return p.length === 3 ? (+p[2]) + " " + months[+p[1] - 1] + " " + p[0] : "";
+    }
+    function item(e) {
+      var li = document.createElement("li");
+      var v = document.createElement("div");
+      v.className = "ver";
+      v.textContent = "Version " + e.version;
+      var d = document.createElement("small");
+      d.textContent = day(e.date);
+      v.appendChild(d);
+      var p = document.createElement("p");
+      p.textContent = e.notes;
+      li.appendChild(v);
+      li.appendChild(p);
+      return li;
+    }
+    fetch("changelog.json", { cache: "no-store" })
+      .then(function (r) { return r.json(); })
+      .then(function (log) {
+        var list = document.getElementById("notes");
+        var older = document.getElementById("older");
+        list.textContent = "";
+        log.forEach(function (e, i) { (i < 6 ? list : older).appendChild(item(e)); });
+        if (log.length > 6) document.getElementById("older-box").hidden = false;
+        if (log[0] && log[0].date) document.getElementById("updated").textContent = day(log[0].date);
+      })
+      .catch(function () {
+        document.getElementById("notes").innerHTML = "<li><div class=\"ver\">Patch notes</div><p>Every change is listed in the changelog on <a href=\"https://github.com/KianFloppa/floppa-boost#changelog\">GitHub</a>.</p></li>";
+      });
+  })();
 
   // the switches flip on once, like "Optimize the rest" in the app
   (function () {
