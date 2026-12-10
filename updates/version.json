@@ -1,6 +1,6 @@
 {
-  "version": "0.7.0",
-  "sha256": "5de7679532a706056a75f923096d76201b98ddc335fdb54cc7ca115104ff81ec",
+  "version": "0.8.0",
+  "sha256": "b5268958302db1228a74b75d0cf3e3da4a458ff56b96caf1886ee70d129aef20",
   "file": "FloppaBoost.exe",
-  "notes": "Self-update from floppaboost.pages.dev"
+  "notes": "Fixed hidden power settings (USB selective suspend), Defender exclusion for THE FINALS, optional animations/transparency off"
 }

@@ -22,6 +22,7 @@ pub enum Category {
     Input,
     Network,
     Storage,
+    Visual,
 }
 
 impl Category {
@@ -32,6 +33,7 @@ impl Category {
             Category::Input => "Mouse and keyboard",
             Category::Network => "Network",
             Category::Storage => "Storage",
+            Category::Visual => "Desktop look (optional)",
         }
     }
 }
@@ -60,6 +62,10 @@ pub enum Kind {
     AccessKeys,
     /// hiberfil.sys (powercfg /h off|on)
     HibernateOff,
+    /// Microsoft Defender exclusion for THE FINALS + Easy Anti-Cheat folders (Embark's recommendation)
+    DefenderExclusion,
+    /// window / menu animations (SPI_SETCLIENTAREAANIMATION + SPI_SETANIMATION)
+    AnimationsOff,
 }
 
 pub struct Tweak {
@@ -144,6 +150,17 @@ pub fn all() -> Vec<Tweak> {
             recommended: true,
             detect: None,
             kind: Kind::GpuPrefFinals,
+        },
+        Tweak {
+            id: "defender_exclusion",
+            name: "THE FINALS + anti-cheat excluded from Defender scans",
+            desc: "Embark's own help page tells players to add THE FINALS and Easy Anti-Cheat to the antivirus exceptions. Windows Defender then stops scanning the game files while the game streams the map, which avoids stutter. Only these game folders; the rest of the PC stays protected. (Only works if Windows Defender is your antivirus.)",
+            category: Category::Gaming,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::DefenderExclusion,
         },
         Tweak {
             id: "windowed_opt",
@@ -282,6 +299,28 @@ pub fn all() -> Vec<Tweak> {
             detect: None,
             kind: Kind::Reg(vec![RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy", name: "01", on: d(1), default_off: d(0), when_missing: d(0) }]),
         },
+        Tweak {
+            id: "animations_off",
+            name: "Windows animations off",
+            desc: "No window and menu animations: Alt+Tab and opening or minimizing windows feel instant. Purely visual, no effect on in-game FPS. Optional.",
+            category: Category::Visual,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::AnimationsOff,
+        },
+        Tweak {
+            id: "transparency_off",
+            name: "Transparency effects off",
+            desc: "Solid taskbar, Start menu and window backgrounds. Saves a little GPU work on the desktop, mostly noticeable on weaker graphics. Optional.",
+            category: Category::Visual,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", name: "EnableTransparency", on: d(0), default_off: d(1), when_missing: d(1) }]),
+        },
     ]
 }
 
@@ -308,6 +347,10 @@ pub struct Backup {
     pub access: Option<[u32; 3]>,
     /// hibernation was on before Floppa Boost switched it off
     pub hibernate_was_on: Option<bool>,
+    /// Defender exclusions Floppa Boost added (only these are removed again)
+    pub defender_added: Vec<String>,
+    /// animations were on before (client area, window)
+    pub animations: Option<(bool, bool)>,
 }
 
 fn data_dir() -> PathBuf {
@@ -337,6 +380,8 @@ impl Backup {
             || self.power_settings.contains_key(id)
             || (id == "access_shortcuts_off" && self.access.is_some())
             || (id == "hibernate_off" && self.hibernate_was_on.is_some())
+            || (id == "defender_exclusion" && !self.defender_added.is_empty())
+            || (id == "animations_off" && self.animations.is_some())
     }
 }
 
@@ -518,9 +563,11 @@ fn find_guid(text: &str) -> Option<String> {
     None
 }
 
-/// plugged-in index of one setting in the active plan
+/// plugged-in index of one setting in the active plan.
+/// /qh (query hidden) instead of /query: Windows hides some settings (e.g. USB selective suspend)
+/// and /query can't read them.
 fn power_setting_ac(sub: &str, setting: &str) -> Option<u32> {
-    let out = powercfg(&["/query", "SCHEME_CURRENT", sub, setting]).ok()?;
+    let out = powercfg(&["/qh", "SCHEME_CURRENT", sub, setting]).ok()?;
     let hex: Vec<u32> = out
         .split_whitespace()
         .filter_map(|w| w.strip_prefix("0x").and_then(|h| u32::from_str_radix(h, 16).ok()))
@@ -584,6 +631,80 @@ fn set_access(want: [u32; 3]) -> Result<(), String> {
     }
 }
 
+fn ps(cmd: &str) -> Result<String, String> {
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", cmd])
+        .creation_flags(0x0800_0000)
+        .output()
+        .map_err(|e| e.to_string())?;
+    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+    if out.status.success() && err.is_empty() {
+        Ok(String::from_utf8_lossy(&out.stdout).to_string())
+    } else {
+        Err(if err.is_empty() { "Windows Defender didn't accept it (is another antivirus active?)".into() } else { err.lines().next().unwrap_or("").to_string() })
+    }
+}
+
+/// THE FINALS folder + Easy Anti-Cheat / Elytra service folders that exist
+fn defender_targets(finals: &std::path::Path) -> Vec<String> {
+    let mut v = vec![finals.to_string_lossy().into_owned()];
+    let pf86 = std::env::var("ProgramFiles(x86)").unwrap_or_else(|_| r"C:\Program Files (x86)".into());
+    for extra in [format!(r"{pf86}\EasyAntiCheat_EOS"), format!(r"{pf86}\EasyAntiCheat")] {
+        if std::path::Path::new(&extra).is_dir() {
+            v.push(extra);
+        }
+    }
+    v
+}
+
+/// current Defender path exclusions (registry first, PowerShell if the registry is hidden from admins)
+fn defender_exclusions() -> Vec<String> {
+    let v: Vec<String> = reg::values(Root::HKLM, r"SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths").into_iter().map(|(n, _)| n).collect();
+    if !v.is_empty() {
+        return v;
+    }
+    ps("(Get-MpPreference).ExclusionPath -join \"`n\"")
+        .map(|o| o.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with("N/A")).collect())
+        .unwrap_or_default()
+}
+
+const SPI_GETCLIENTAREAANIMATION: u32 = 0x1042;
+const SPI_SETCLIENTAREAANIMATION: u32 = 0x1043;
+const SPI_GETANIMATION: u32 = 0x0048;
+const SPI_SETANIMATION: u32 = 0x0049;
+
+#[repr(C)]
+struct AnimInfo {
+    size: u32,
+    min_animate: i32,
+}
+
+/// (menu/content animations, window minimize/maximize animation)
+fn animations() -> Option<(bool, bool)> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::SystemParametersInfoW;
+    unsafe {
+        let mut ca: i32 = 0;
+        let mut ai = AnimInfo { size: 8, min_animate: 0 };
+        if SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &mut ca as *mut i32 as *mut _, 0) == 0
+            || SystemParametersInfoW(SPI_GETANIMATION, 8, &mut ai as *mut AnimInfo as *mut _, 0) == 0
+        {
+            return None;
+        }
+        Some((ca != 0, ai.min_animate != 0))
+    }
+}
+
+fn set_animations(client: bool, window: bool) -> Result<(), String> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPIF_SENDCHANGE, SPIF_UPDATEINIFILE};
+    unsafe {
+        let f = SPIF_UPDATEINIFILE | SPIF_SENDCHANGE;
+        let mut ai = AnimInfo { size: 8, min_animate: window as i32 };
+        let ok = SystemParametersInfoW(SPI_SETCLIENTAREAANIMATION, 0, client as usize as *mut _, f) != 0
+            && SystemParametersInfoW(SPI_SETANIMATION, 8, &mut ai as *mut AnimInfo as *mut _, f) != 0;
+        if ok { Ok(()) } else { Err("Windows refused the animation change".into()) }
+    }
+}
+
 fn hibernate_on() -> Option<bool> {
     match reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled") {
         Val::Dword(v) => Some(v != 0),
@@ -619,7 +740,7 @@ fn delivery_ok() -> bool {
 
 /// Minimum processor state (plugged in) of the active plan, in %. Language independent.
 fn min_cpu_state_ac() -> Option<u32> {
-    let out = powercfg(&["/query", "SCHEME_CURRENT", "SUB_PROCESSOR", "PROCTHROTTLEMIN"]).ok()?;
+    let out = powercfg(&["/qh", "SCHEME_CURRENT", "SUB_PROCESSOR", "PROCTHROTTLEMIN"]).ok()?;
     let hex: Vec<u32> = out
         .split_whitespace()
         .filter_map(|w| w.strip_prefix("0x").and_then(|h| u32::from_str_radix(h, 16).ok()))
@@ -645,6 +766,14 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::PowerSetting { sub, setting, on } => power_setting_ac(sub, setting) == Some(*on),
         Kind::AccessKeys => access_flags().map_or(false, |f| f.iter().all(|x| x & HOTKEYACTIVE == 0)),
         Kind::HibernateOff => hibernate_on() == Some(false),
+        Kind::DefenderExclusion => match finals {
+            Some(f) => {
+                let have = defender_exclusions();
+                defender_targets(f).iter().all(|t| have.iter().any(|h| h.trim_end_matches('\\').eq_ignore_ascii_case(t.trim_end_matches('\\'))))
+            }
+            None => false,
+        },
+        Kind::AnimationsOff => animations() == Some((false, false)),
         Kind::PowerPlan => {
             let ours = matches!((&b.power_ours, active_plan()), (Some(o), Some(a)) if *o == a);
             // High performance / Ultimate / any plan that keeps the CPU at 100 % counts as optimized
@@ -799,7 +928,19 @@ pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), 
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::AccessKeys | Kind::HibernateOff => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff => apply_extra(t, b)?,
+        Kind::DefenderExclusion => {
+            let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
+            let have = defender_exclusions();
+            for target in defender_targets(f) {
+                if have.iter().any(|h| h.trim_end_matches('\\').eq_ignore_ascii_case(target.trim_end_matches('\\'))) {
+                    continue; // already excluded by you: leave it, and never remove it later
+                }
+                ps(&format!("Add-MpPreference -ExclusionPath '{}'", target.replace('\'', "''")))?;
+                b.defender_added.push(target);
+                b.save();
+            }
+        }
         Kind::PowerPlan => {
             let prev = active_plan().ok_or("could not read the active power plan")?;
             let ours = match &b.power_ours {
@@ -842,6 +983,13 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             }
             set_access([0, 0, 0])?;
         }
+        Kind::AnimationsOff => {
+            if b.animations.is_none() {
+                b.animations = Some(animations().unwrap_or((true, true)));
+                b.save();
+            }
+            set_animations(false, false)?;
+        }
         Kind::HibernateOff => {
             if b.hibernate_was_on.is_none() {
                 b.hibernate_was_on = Some(hibernate_on().unwrap_or(true));
@@ -867,6 +1015,10 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             // Windows default: all three shortcuts on
             let old = b.access.take().unwrap_or([HOTKEYACTIVE; 3]);
             set_access(old)?;
+        }
+        Kind::AnimationsOff => {
+            let (a, w) = b.animations.take().unwrap_or((true, true));
+            set_animations(a, w)?;
         }
         Kind::HibernateOff => {
             if b.hibernate_was_on.take().unwrap_or(true) {
@@ -911,7 +1063,12 @@ pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(),
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::AccessKeys | Kind::HibernateOff => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff => revert_extra(t, b)?,
+        Kind::DefenderExclusion => {
+            for p in std::mem::take(&mut b.defender_added) {
+                ps(&format!("Remove-MpPreference -ExclusionPath '{}'", p.replace('\'', "''")))?;
+            }
+        }
         Kind::PowerPlan => {
             // back to Balanced if we never saw the old plan
             let prev = b.power_prev.clone().unwrap_or_else(|| "381b4222-f694-41f0-9685-ff5bb260df2e".into());

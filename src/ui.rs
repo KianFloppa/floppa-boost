@@ -494,7 +494,7 @@ impl App {
         ui.add_space(6.0);
 
         egui::ScrollArea::vertical().show(ui, |ui| {
-            let cats = [tweaks::Category::Gaming, tweaks::Category::Power, tweaks::Category::Input, tweaks::Category::Network, tweaks::Category::Storage];
+            let cats = [tweaks::Category::Gaming, tweaks::Category::Power, tweaks::Category::Input, tweaks::Category::Network, tweaks::Category::Storage, tweaks::Category::Visual];
             for cat in cats {
                 ui.label(RichText::new(cat.title()).strong().size(16.0).color(ACCENT));
                 for i in 0..self.tweaks.len() {

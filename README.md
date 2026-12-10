@@ -48,8 +48,11 @@ It also shows a progress bar, your Windows version, THE FINALS readiness (Memory
 | Sticky Keys / Filter Keys pop-up off | Medium | |
 | Hibernation off, frees disk space (optional, desktops) | Medium | |
 | Storage Sense on (optional) | Small | |
+| Windows animations off (optional) | Small | |
+| Transparency effects off (optional) | Small | |
 | No Windows Update uploads to other PCs | Medium | |
 | THE FINALS: above-normal CPU priority (optional) | Small | |
+| THE FINALS + Easy Anti-Cheat excluded from Defender scans (Embark's recommendation) | Medium | |
 
 The tab also has **Apply all recommended**, **Create restore point** and **Revert everything** buttons.
 
@@ -90,6 +93,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.8.0** (2026-12-10): Fixed: power settings that Windows hides (e.g. USB selective suspend) couldn't be read or changed; they now use `powercfg /qh`. New: Defender exclusion for THE FINALS and Easy Anti-Cheat (Embark recommends it; only exclusions Floppa Boost added are ever removed). New optional desktop tweaks: animations off, transparency off.
 - **0.7.0** (2026-12-10): Self-update from floppaboost.pages.dev (hash-checked, automatic restart). Download page. `release.sh` added.
 - **0.6.0** (2026-12-10): New **Clean up** tab (temp files, old Windows Update files through DISM, Delivery Optimization cache, error reports, old logs, thumbnail cache, optional crash dumps; sizes measured first, confirm before deleting). New optional Storage tweaks: Hibernation off (removes hiberfil.sys) and Storage Sense on.
 - **0.5.1** (2026-12-10): Removed the in-game settings guide from THE FINALS tab.

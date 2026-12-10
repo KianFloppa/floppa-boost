@@ -135,3 +135,9 @@ Checked on the user's PC (Steam, default path `C:\Program Files (x86)\Steam\stea
 - **Excluded on purpose:** DirectX/NVIDIA/AMD/Steam shader caches (rebuilding them causes stutter in THE FINALS), Recycle Bin and Downloads (personal files), Windows.old (rollback), Prefetch (deleting slows app starts, a known myth).
 - **Hibernation off:** `powercfg /hibernate off` deletes hiberfil.sys (up to about 40 % of RAM by default) and disables Fast Startup. Optional, desktops only; revert runs `powercfg /hibernate on` if it was on before.
 - **Storage Sense:** `HKCU\...\StorageSense\Parameters\StoragePolicy` value `01` = 1.
+
+## v0.8.0 (2026-12-10)
+- **Hidden power settings:** USB selective suspend is hidden on many PCs (Microsoft Q&A 5547158), and `powercfg /query` doesn't list hidden settings, so v0.5-0.7 couldn't read or change it (seen on the user's PC: it stayed "can be optimized"). Fix: `powercfg /qh` (query including hidden settings).
+- **Defender exclusion:** Embark Help Center "System Integrity Violation" (2026-02-16): "ensure you add THE FINALS and Easy Anti-Cheat to your antivirus exceptions list". Floppa Boost adds the game folder plus `%ProgramFiles(x86)%\EasyAntiCheat_EOS` / `EasyAntiCheat` if they exist (`Add-MpPreference -ExclusionPath`). It records exactly which paths it added and only removes those on revert; exclusions you set yourself are never touched.
+- **Animations:** SPI_SETCLIENTAREAANIMATION (0x1043) and SPI_SETANIMATION (0x0049), same as Settings > Accessibility > Visual effects > Animation effects. Applied live.
+- **Transparency:** `HKCU\...\Themes\Personalize\EnableTransparency` = 0.
