@@ -373,7 +373,7 @@ pub fn all() -> Vec<Tweak> {
 
 // ---------------- backup ----------------
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Backup {
     /// "tweak|root|path|name" -> original value
@@ -1295,4 +1295,40 @@ pub fn create_restore_point() -> Result<String, String> {
     } else {
         Ok("Restore point created.".into())
     }
+}
+
+
+// ---------------- change history ----------------
+
+fn now_stamp() -> String {
+    use windows_sys::Win32::System::SystemInformation::GetLocalTime;
+    let mut st = unsafe { std::mem::zeroed() };
+    unsafe { GetLocalTime(&mut st) };
+    format!("{:04}-{:02}-{:02} {:02}:{:02}", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute)
+}
+
+/// appends one line to %APPDATA%\FloppaBoost\history.log
+pub fn log_change(line: &str) {
+    use std::io::Write;
+    let _ = std::fs::create_dir_all(data_dir());
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(data_dir().join("history.log")) {
+        let _ = writeln!(f, "{}  {}", now_stamp(), line);
+    }
+}
+
+/// newest first
+pub fn history(n: usize) -> Vec<String> {
+    std::fs::read_to_string(data_dir().join("history.log"))
+        .map(|t| t.lines().rev().take(n).map(|l| l.to_string()).collect())
+        .unwrap_or_default()
+}
+
+/// true if Floppa Boost already made a restore point today
+pub fn restore_point_today() -> bool {
+    std::fs::read_to_string(data_dir().join("last_restore_point.txt")).map(|d| d.trim() == today()).unwrap_or(false)
+}
+
+pub fn mark_restore_point() {
+    let _ = std::fs::create_dir_all(data_dir());
+    let _ = std::fs::write(data_dir().join("last_restore_point.txt"), today());
 }

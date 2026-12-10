@@ -12,7 +12,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new CPU boosts (boost mode Aggressive, energy preference Performance, core parking off, power mode Best performance), CPU and battery checks, AMD X3D detection.";
+pub const WHATS_NEW: &str = "no more freezing while checking or optimizing, a restore point is made automatically before Optimize the rest, and a Recent changes list on the Overview.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

@@ -56,6 +56,20 @@ pub struct App {
     /// "Check for updates" pressed
     check_now: Arc<std::sync::atomic::AtomicBool>,
     after_update: bool,
+    /// background status check
+    state_rx: Arc<Mutex<Option<Vec<Status>>>>,
+    checking: bool,
+    first_done: bool,
+    /// background "Optimize the rest"
+    batch: Arc<Mutex<Batch>>,
+}
+
+#[derive(Default)]
+struct Batch {
+    running: bool,
+    progress: String,
+    /// finished: new backup + (tweak name, error or empty) + restart needed
+    done: Option<(Backup, Vec<(String, String)>, bool)>,
 }
 
 #[derive(Default)]
@@ -108,18 +122,43 @@ impl App {
             busy: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             check_now: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             after_update: std::env::args().any(|a| a == "--after-update"),
+            state_rx: Arc::new(Mutex::new(None)),
+            checking: false,
+            first_done: false,
+            batch: Arc::new(Mutex::new(Batch::default())),
         };
+        app.state = vec![Status::Off; app.tweaks.len()];
         app.start_update(&cc.egui_ctx);
-        app.refresh();
-        let on: Vec<bool> = app.state.iter().map(|s| matches!(s, Status::On | Status::Pending)).collect();
-        app.first = FirstScan::load_or_record(&app.tweaks, &on);
+        app.refresh_async(&cc.egui_ctx);
         app.system_checks(&cc.egui_ctx);
         app
     }
 
+    /// checks every setting right now (short wait), used right after a change
     fn refresh(&mut self) {
         self.state = self.tweaks.iter().map(|t| tweaks::status(t, &self.backup, &self.finals)).collect();
         self.scanned_at = Instant::now();
+    }
+
+    /// checks every setting in the background, the window stays responsive
+    fn refresh_async(&mut self, ctx: &egui::Context) {
+        if self.checking {
+            return;
+        }
+        self.checking = true;
+        let slot = self.state_rx.clone();
+        let b = self.backup.clone();
+        let f = self.finals.clone();
+        let c = ctx.clone();
+        std::thread::spawn(move || {
+            let st: Vec<Status> = tweaks::all().iter().map(|t| tweaks::status(t, &b, &f)).collect();
+            *slot.lock().unwrap() = Some(st);
+            c.request_repaint();
+        });
+    }
+
+    fn busy_ui(&self) -> bool {
+        self.checking || self.batch.lock().unwrap().running
     }
 
     fn on(&self, i: usize) -> bool {
@@ -196,25 +235,59 @@ impl App {
         }
     }
 
-    fn optimize_rest(&mut self) {
-        // only what is really off: never re-applies something already active or waiting for a restart
-        let todo: Vec<usize> = (0..self.tweaks.len()).filter(|&i| self.tweaks[i].recommended && self.state[i] == Status::Off).collect();
-        let mut fails = 0;
-        for i in todo {
-            // a power plan switch earlier in this loop may already have covered it
-            if self.state[i] != Status::Off {
-                continue;
-            }
-            self.set(i, true);
-            if !self.on(i) {
-                fails += 1;
-            }
+    /// "Optimize the rest" in the background: restore point first (once a day), then every
+    /// recommended tweak that is really off. Each one is re-checked right before it is applied,
+    /// so a power plan switch earlier in the run never causes a double change.
+    fn optimize_rest(&mut self, ctx: &egui::Context) {
+        let ids: Vec<usize> = (0..self.tweaks.len()).filter(|&i| self.tweaks[i].recommended && self.state[i] == Status::Off).collect();
+        if ids.is_empty() {
+            return;
         }
-        if fails == 0 {
-            self.say("All recommended tweaks are on. Your old settings are backed up.", true);
-        } else {
-            self.say(format!("{fails} tweak(s) could not be applied, see the status line"), false);
-        }
+        let job = self.batch.clone();
+        *job.lock().unwrap() = Batch { running: true, progress: "starting...".into(), done: None };
+        let mut b = self.backup.clone();
+        let f = self.finals.clone();
+        let c = ctx.clone();
+        std::thread::spawn(move || {
+            let prog = |p: String| {
+                job.lock().unwrap().progress = p;
+                c.request_repaint();
+            };
+            let mut results = Vec::new();
+            if !tweaks::restore_point_today() {
+                prog("creating a Windows restore point first (safety net)...".into());
+                match tweaks::create_restore_point() {
+                    Ok(_) => {
+                        tweaks::mark_restore_point();
+                        tweaks::log_change("Restore point created before optimizing");
+                    }
+                    Err(e) => results.push(("Restore point".to_string(), format!("skipped: {e}"))),
+                }
+            }
+            let all = tweaks::all();
+            let mut restart = false;
+            for i in ids {
+                let t = &all[i];
+                if tweaks::status(t, &b, &f) != Status::Off {
+                    continue;
+                }
+                prog(format!("{}...", t.name));
+                match tweaks::apply(t, &mut b, &f) {
+                    Ok(()) => {
+                        tweaks::log_change(&format!("ON   {}", t.name));
+                        if t.restart && t.id != "hags" {
+                            restart = true;
+                        }
+                        results.push((t.name.to_string(), String::new()));
+                    }
+                    Err(e) => results.push((t.name.to_string(), e)),
+                }
+            }
+            let mut j = job.lock().unwrap();
+            j.running = false;
+            j.done = Some((b, results, restart));
+            c.request_repaint();
+        });
     }
 
     fn overview_tab(&mut self, ui: &mut egui::Ui) {
@@ -223,6 +296,22 @@ impl App {
             ui.label(RichText::new("System check").strong().size(20.0).color(ACCENT));
             ui.label(RichText::new(format!("{}   |   first scan {}   |   checked {} s ago", self.win.version, self.first.date, self.scanned_at.elapsed().as_secs())).weak());
             ui.add_space(6.0);
+            if self.checking && !self.first_done {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Spinner::new());
+                    ui.label("Checking your PC...");
+                });
+                return;
+            }
+            {
+                let bj = self.batch.lock().unwrap();
+                if bj.running {
+                    ui.horizontal(|ui| {
+                        ui.add(egui::Spinner::new());
+                        ui.colored_label(BLUE, format!("Optimizing: {}", bj.progress));
+                    });
+                }
+            }
 
             let n = self.tweaks.len();
             let count = |o: Origin| (0..n).filter(|&i| self.origin(i) == o).count();
@@ -247,18 +336,18 @@ impl App {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 let rec = (0..n).filter(|&i| self.tweaks[i].recommended && self.state[i] == Status::Off).count();
-                if ui.add_enabled(rec > 0, egui::Button::new(RichText::new(format!("Optimize the rest ({rec})")).strong()).fill(Color32::from_rgb(0, 110, 50))).clicked() {
-                    self.optimize_rest();
+                if ui.add_enabled(rec > 0 && !self.busy_ui(), egui::Button::new(RichText::new(format!("Optimize the rest ({rec})")).strong()).fill(Color32::from_rgb(0, 110, 50))).clicked() {
+                    self.optimize_rest(&ctx);
                 }
-                if ui.button("Scan again").clicked() {
-                    self.refresh();
+                if ui.add_enabled(!self.busy_ui(), egui::Button::new("Scan again")).clicked() {
+                    self.refresh_async(&ctx);
                     self.req = tweaks::requirements();
                     self.startup = startup::list();
                     self.system_checks(&ctx);
                     self.say("Scan finished", true);
                 }
             });
-            ui.label(RichText::new("\"Optimize the rest\" only touches settings that are really off. Anything already active or waiting for a restart is left alone, so you never restart for nothing.").small().weak());
+            ui.label(RichText::new("\"Optimize the rest\" makes a Windows restore point first (once a day), then only touches settings that are really off. Anything already active or waiting for a restart is left alone, so you never restart for nothing.").small().weak());
 
             ui.add_space(10.0);
             for (title, which) in [
@@ -286,7 +375,7 @@ impl App {
                             }
                             if which == Origin::CanOptimize {
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.button("Optimize").clicked() {
+                                    if ui.add_enabled(!self.busy_ui(), egui::Button::new("Optimize")).clicked() {
                                         go = true;
                                     }
                                 });
@@ -400,6 +489,16 @@ impl App {
                     self.tab = Tab::Startup;
                 }
             });
+
+            let hist = tweaks::history(12);
+            if !hist.is_empty() {
+                ui.add_space(10.0);
+                ui.label(RichText::new("Recent changes").strong().size(16.0).color(ACCENT));
+                for line in hist {
+                    ui.label(RichText::new(line).small().monospace());
+                }
+                ui.label(RichText::new("Full list: %APPDATA%\\FloppaBoost\\history.log").small().weak());
+            }
         });
     }
 
@@ -417,6 +516,7 @@ impl App {
                 if t.restart && t.id != "hags" {
                     self.restart_needed = true;
                 }
+                tweaks::log_change(&format!("{} {}", if on { "ON  " } else { "OFF " }, t.name));
                 let msg = format!("{}: {}", t.name, if on { "on" } else { "back to your original setting" });
                 self.say(msg, true);
             }
@@ -495,6 +595,21 @@ impl App {
                 });
             }
         }
+        {
+            let bj = self.batch.lock().unwrap();
+            if bj.running && self.tab != Tab::Overview {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Spinner::new());
+                    ui.colored_label(BLUE, format!("Optimizing: {}", bj.progress));
+                });
+            }
+        }
+        if self.checking && !self.first_done && self.tab == Tab::Boost {
+            ui.horizontal(|ui| {
+                ui.add(egui::Spinner::new());
+                ui.label("Checking your PC...");
+            });
+        }
         if !self.admin {
             ui.colored_label(RED, "Not running as administrator: system-wide tweaks will fail. Right-click FloppaBoost.exe > Run as administrator.");
         }
@@ -507,8 +622,8 @@ impl App {
         ui.horizontal(|ui| {
             let todo: Vec<usize> = (0..self.tweaks.len()).filter(|&i| self.tweaks[i].recommended && self.state[i] == Status::Off).collect();
             let label = if todo.is_empty() { "All recommended tweaks are on".to_string() } else { format!("Apply all recommended ({})", todo.len()) };
-            if ui.add_enabled(!todo.is_empty(), egui::Button::new(RichText::new(label).strong()).fill(Color32::from_rgb(0, 110, 50))).clicked() {
-                self.optimize_rest();
+            if ui.add_enabled(!todo.is_empty() && !self.busy_ui(), egui::Button::new(RichText::new(label).strong()).fill(Color32::from_rgb(0, 110, 50))).clicked() {
+                self.optimize_rest(&ui.ctx().clone());
             }
             let rp = if self.restore_busy { "Creating restore point..." } else { "Create restore point" };
             if ui.add_enabled(!self.restore_busy, egui::Button::new(rp)).clicked() {
@@ -548,7 +663,7 @@ impl App {
                         let t = &self.tweaks[i];
                         ui.horizontal(|ui| {
                             let mut on = self.on(i);
-                            let supported = self.state[i] != Status::Unsupported;
+                            let supported = self.state[i] != Status::Unsupported && !self.busy_ui();
                             if ui.add_enabled_ui(supported, |ui| toggle(ui, &mut on)).inner.clicked() && supported {
                                 flip = Some(on);
                             }
@@ -986,11 +1101,35 @@ fn toggle(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
 impl eframe::App for App {
     fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = root.ctx().clone();
+        if let Some(st) = self.state_rx.lock().unwrap().take() {
+            self.state = st;
+            self.checking = false;
+            self.scanned_at = Instant::now();
+            if !self.first_done {
+                self.first_done = true;
+                let on: Vec<bool> = self.state.iter().map(|s| matches!(s, Status::On | Status::Pending)).collect();
+                self.first = FirstScan::load_or_record(&self.tweaks, &on);
+            }
+        }
+        let batch_done = self.batch.lock().unwrap().done.take();
+        if let Some((b, results, restart)) = batch_done {
+            self.backup = b;
+            if restart {
+                self.restart_needed = true;
+            }
+            let fails: Vec<&(String, String)> = results.iter().filter(|r| !r.1.is_empty() && r.0 != "Restore point").collect();
+            if fails.is_empty() {
+                self.say("All recommended tweaks are on. Your old settings are backed up.", true);
+            } else {
+                self.say(format!("{} could not be applied: {}", fails[0].0, fails[0].1), false);
+            }
+            self.refresh_async(&ctx);
+        }
         {
-            let running = self.clean_job.lock().unwrap().running;
+            let running = self.clean_job.lock().unwrap().running || self.batch.lock().unwrap().running;
             self.busy.store(running || self.restore_busy, std::sync::atomic::Ordering::SeqCst);
             // keep the UI ticking while waiting for an update restart / checking
-            if matches!(*self.upd.lock().unwrap(), crate::update::State::Checking | crate::update::State::Downloading(_) | crate::update::State::Ready(_)) {
+            if self.busy_ui() || matches!(*self.upd.lock().unwrap(), crate::update::State::Checking | crate::update::State::Downloading(_) | crate::update::State::Ready(_)) {
                 ctx.request_repaint_after(Duration::from_secs(1));
             }
         }

@@ -1,6 +1,6 @@
 {
-  "version": "0.10.0",
-  "sha256": "7c2101fa2d3ffb64654e7b62613f4817a907a7e4ef75693e3fcc068c68a4cb15",
+  "version": "0.11.0",
+  "sha256": "bcdc4d88716f6ec79e32faf47d654f63284291c223b3151e23322af7cd535038",
   "file": "FloppaBoost.exe",
-  "notes": "CPU boosts: power mode Best performance, boost mode Aggressive, energy preference Performance, core parking off; CPU and battery checks; AMD X3D detection"
+  "notes": "No freezing while checking or optimizing, automatic restore point before Optimize the rest, Recent changes list"
 }
