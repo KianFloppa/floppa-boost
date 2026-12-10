@@ -1,6 +1,6 @@
 {
-  "version": "0.19.0",
-  "sha256": "bebeba8a1bc9454135e6a0a0467a165a32a2b18524f2a8d7d028be07d8165757",
+  "version": "0.20.0",
+  "sha256": "4a072c7ae01997a1e7edf0030a4cac83a9aa7f35925c8a7ecde4aa2b9697b32d",
   "file": "FloppaBoost.exe",
-  "notes": "Hardware checks: monitor on motherboard graphics, CPU power/heat limit, NVIDIA PCIe lanes"
+  "notes": "Checks: AMD 3D V-Cache optimizer + Xbox Game Bar on dual-chiplet X3D CPUs, known FPS-costing apps"
 }

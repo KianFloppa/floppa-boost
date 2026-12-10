@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new hardware checks: monitor plugged into the motherboard instead of the graphics card, CPU held back by power or heat limits, NVIDIA card running with fewer PCIe lanes than it supports.";
+pub const WHATS_NEW: &str = "new checks: AMD 3D V-Cache optimizer and Xbox Game Bar on dual-chiplet X3D CPUs, and known FPS-costing apps (Wallpaper Engine, Lively, Overwolf) with what to change.";
 
 fn main() -> eframe::Result<()> {
     unsafe {

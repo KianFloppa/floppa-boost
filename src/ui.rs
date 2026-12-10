@@ -504,6 +504,21 @@ impl App {
                     }
                 }
             }
+            if let Some(sl) = &self.slow_result {
+                if let Some((svc, gamebar)) = &sl.x3d {
+                    if svc == "Running" {
+                        check_row(ui, Some(true), false, "AMD 3D V-Cache optimizer is running (games use the V-Cache cores)", "");
+                    } else {
+                        check_row(ui, Some(false), false, &format!("AMD 3D V-Cache optimizer: {}", if svc == "Missing" { "not installed" } else { svc.as_str() }), "your dual-chiplet X3D CPU needs it to put games on the V-Cache cores: install the newest AMD chipset driver from amd.com and restart");
+                    }
+                    if !gamebar {
+                        check_row(ui, Some(false), false, "Xbox Game Bar is not installed", "AMD's X3D game detection relies on it: install Xbox Game Bar from the Microsoft Store (no account needed)");
+                    }
+                }
+                for (name, advice) in &sl.fps_apps {
+                    check_row(ui, Some(false), true, &format!("{name} is running"), advice);
+                }
+            }
             let gpu = self.slow_result.as_ref().map(|s| s.gpu.clone()).unwrap_or_default();
             if !gpu.is_empty() {
                 let total: u32 = gpu.iter().map(|g| g.1).sum();

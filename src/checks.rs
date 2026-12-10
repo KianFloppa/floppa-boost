@@ -150,6 +150,10 @@ pub struct Slow {
     pub cpu_limit: Option<u32>,
     /// NVIDIA GPU PCIe lanes: (gpu name, current width, max width)
     pub pcie: Option<(String, u32, u32)>,
+    /// dual-CCD X3D only: (V-Cache optimizer service state, Xbox Game Bar installed)
+    pub x3d: Option<(String, bool)>,
+    /// running apps known to cost FPS: (process, advice)
+    pub fps_apps: Vec<(String, &'static str)>,
 }
 
 pub fn slow_checks(letters: &[char]) -> Slow {
@@ -163,8 +167,16 @@ pub fn slow_checks(letters: &[char]) -> Slow {
             "try {{ $p = Get-Partition -DriveLetter {l} -ErrorAction Stop; $d = Get-PhysicalDisk | Where-Object {{ $_.DeviceId -eq [string]$p.DiskNumber }}; 'media{l}=' + $d.MediaType }} catch {{}}\n"
         ));
     }
+    let x3d = crate::tweaks::dual_ccd_x3d();
+    if x3d {
+        script.push_str("try { 'x3dsvc=' + (Get-Service amd3dvcacheSvc -ErrorAction Stop).Status } catch { 'x3dsvc=Missing' }\n");
+        script.push_str("'gamebar=' + [int]([bool](Get-AppxPackage Microsoft.XboxGamingOverlay -ErrorAction SilentlyContinue))\n");
+    }
     let out = crate::run::ps(&script, 30);
     let mut s = Slow::default();
+    s.fps_apps = fps_apps();
+    let mut x3d_svc = None;
+    let mut gamebar = None;
     s.cpu_load = cpu_load();
     s.heavy = heavy_apps();
     s.gpu = gpu_apps();
@@ -178,6 +190,10 @@ pub fn slow_checks(letters: &[char]) -> Slow {
                     let gen = match p[1] { 26 => 4, 34 => 5, _ => 0 };
                     s.ram = Some((p[0], gen, p[2], p[3]));
                 }
+            } else if let Some(v) = line.strip_prefix("x3dsvc=") {
+                x3d_svc = Some(v.trim().to_string());
+            } else if let Some(v) = line.strip_prefix("gamebar=") {
+                gamebar = Some(v.trim() == "1");
             } else if let Some(v) = line.strip_prefix("plimit=") {
                 // 0 = no sample yet; above 100 = turbo headroom reported by some CPUs
                 s.cpu_limit = v.trim().parse::<u32>().ok().filter(|v| *v > 0);
@@ -194,7 +210,30 @@ pub fn slow_checks(letters: &[char]) -> Slow {
             }
         }
     }
+    if x3d {
+        s.x3d = Some((x3d_svc.unwrap_or_else(|| "Unknown".into()), gamebar.unwrap_or(true)));
+    }
     s
+}
+
+/// Running apps that are known to cost FPS in games, with what to do about them.
+/// Reads the process list only (tasklist); nothing is opened or touched.
+pub fn fps_apps() -> Vec<(String, &'static str)> {
+    const KNOWN: &[(&str, &str, &str)] = &[
+        ("wallpaper32.exe", "Wallpaper Engine", "animated wallpaper keeps using the GPU: in its settings set \"Other application fullscreen\" and \"Other application focused\" to Pause"),
+        ("wallpaper64.exe", "Wallpaper Engine", "animated wallpaper keeps using the GPU: in its settings set \"Other application fullscreen\" and \"Other application focused\" to Pause"),
+        ("lively.exe", "Lively Wallpaper", "animated wallpaper: set it to pause while a fullscreen app or game runs"),
+        ("overwolf.exe", "Overwolf", "injects overlays and apps alongside games: close it before playing unless you use one of its apps"),
+    ];
+    let Ok(o) = crate::run::run("tasklist", &["/fo", "csv", "/nh"], 10) else { return vec![] };
+    let names: Vec<String> = o.stdout.lines().filter_map(|l| l.split(',').next()).map(|n| n.trim_matches('"').to_lowercase()).collect();
+    let mut v: Vec<(String, &'static str)> = Vec::new();
+    for (exe, label, advice) in KNOWN {
+        if names.iter().any(|n| n == exe) && !v.iter().any(|(l, _)| l == label) {
+            v.push((label.to_string(), advice));
+        }
+    }
+    v
 }
 
 // ---------------- monitor refresh rate ----------------
