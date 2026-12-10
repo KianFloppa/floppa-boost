@@ -1,6 +1,6 @@
 {
-  "version": "0.40.0",
-  "sha256": "c1c34697a2f88433352723dd8ea8d9690b198fe55add9111a5d9fe28642c2052",
+  "version": "0.41.0",
+  "sha256": "313a522ee7686adf20e66c29ed57edc159058e277b5555c2eb1031759c576434",
   "file": "FloppaBoost.exe",
-  "notes": "Graphics power settings max performance; Clear shader caches button (Embark stutter fix)"
+  "notes": "Fault Tolerant Heap off; remove FTH entry from THE FINALS"
 }

@@ -177,7 +177,7 @@ pub fn all() -> Vec<Tweak> {
         Tweak {
             id: "finals_compat_clean",
             name: "Remove old compatibility settings from THE FINALS",
-            desc: "Removes \"Disable fullscreen optimizations\", \"Run in compatibility mode for Windows 7/8\" and reduced-colour settings from the game's exe files if someone set them (old guides recommend this). On a DirectX 12 game they block the modern flip-model presentation and can add latency. Other settings like Run as administrator stay. Switching it back restores the old settings.",
+            desc: "Removes \"Disable fullscreen optimizations\", \"Run in compatibility mode for Windows 7/8\", reduced-colour settings and a Fault Tolerant Heap entry (Windows adds that by itself after repeated crashes and it slows the game's memory handling) from the game's exe files. On a DirectX 12 game they block the modern flip-model presentation and can add latency. Other settings like Run as administrator stay. Switching it back restores the old settings.",
             category: Category::Gaming,
             impact: Impact::Low,
             restart: false,
@@ -198,6 +198,17 @@ pub fn all() -> Vec<Tweak> {
                 RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows\CurrentVersion\Device Metadata", name: "PreventDeviceMetadataFromNetwork", on: d(1), default_off: d(0), when_missing: d(0) },
                 RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows\CurrentVersion\DriverSearching", name: "SearchOrderConfig", on: d(0), default_off: d(1), when_missing: d(1) },
             ]),
+        },
+        Tweak {
+            id: "fth_off",
+            name: "Fault Tolerant Heap off",
+            desc: "When a program crashes a few times, Windows quietly switches it to the Fault Tolerant Heap, a much slower memory manager meant to hide bugs, and keeps it there. A game that crashed after an update or driver change can stay slowed down this way. This turns the feature off (Microsoft's documented switch); the THE FINALS compatibility cleanup removes an existing entry from the game. Needs a restart.",
+            category: Category::Gaming,
+            impact: Impact::Medium,
+            restart: true,
+            recommended: true,
+            detect: None,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\FTH", name: "Enabled", on: d(0), default_off: d(1), when_missing: d(1) }]),
         },
         Tweak {
             id: "finals_gpu",
@@ -1158,7 +1169,7 @@ const COMPAT_KEY: &str = r"Software\Microsoft\Windows NT\CurrentVersion\AppCompa
 /// compatibility flags that hurt or do nothing on a modern DX12 game
 fn harmful_compat(flag: &str) -> bool {
     let f = flag.to_uppercase();
-    f.starts_with("WIN") || f.starts_with("VISTA") || f.starts_with("NT4") || f == "DISABLEDXMAXIMIZEDWINDOWEDMODE" || f == "256COLOR" || f == "16BITCOLOR" || f == "640X480" || f == "DISABLETHEMES"
+    f.starts_with("WIN") || f.starts_with("VISTA") || f.starts_with("NT4") || f == "DISABLEDXMAXIMIZEDWINDOWEDMODE" || f == "256COLOR" || f == "16BITCOLOR" || f == "640X480" || f == "DISABLETHEMES" || f == "FAULTTOLERANTHEAP"
 }
 
 /// entries for exes in THE FINALS' folder that carry harmful flags: (root, value name, old data, data without those flags)
