@@ -716,6 +716,23 @@ pub fn all() -> Vec<Tweak> {
             ]),
         },
         Tweak {
+            id: "diag_tasks_off",
+            name: "Background diagnostic tasks off",
+            desc: "Turns off scheduled tasks that wake up in the background to collect diagnostics: Power Efficiency Diagnostics (runs a power trace of the whole PC), the disk diagnostic data collector, the compatibility telemetry backup task and the offline Maps updater. Windows Update, Defender and disk maintenance (TRIM) keep running. Switching it back turns the tasks on again.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::TasksOff(&[
+                (r"\Microsoft\Windows\Power Efficiency Diagnostics\", "AnalyzeSystem"),
+                (r"\Microsoft\Windows\DiskDiagnostic\", "Microsoft-Windows-DiskDiagnosticDataCollector"),
+                (r"\Microsoft\Windows\Application Experience\", "MareBackup"),
+                (r"\Microsoft\Windows\Maps\", "MapsUpdateTask"),
+                (r"\Microsoft\Windows\Maps\", "MapsToastTask"),
+            ]),
+        },
+        Tweak {
             id: "ads_off",
             name: "Ads, suggestions and auto-installed apps off",
             desc: "Stops Windows from silently installing promoted apps and games, and removes suggestions in Start, Settings, the lock screen (fun facts), tips notifications, the welcome experience after updates, Microsoft account nags on Start and ads in File Explorer.",
@@ -1990,8 +2007,10 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             }
             reg::write(Root::HKLM, QOS_KEY, "Do not use NLA", &Val::Str("1".into()))?;
             let mut cmd = String::from("Get-NetQosPolicy -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'Floppa Boost THE FINALS*' } | Remove-NetQosPolicy -Confirm:$false -ErrorAction SilentlyContinue; ");
+            // policy names may not contain \ ( ) / # * [ ]
             for exe in ["Discovery.exe", "Discovery-d.exe", "Discovery-e.exe"] {
-                cmd.push_str(&format!("New-NetQosPolicy -Name 'Floppa Boost THE FINALS ({exe})' -AppPathNameMatchCondition '{exe}' -IPProtocolMatchCondition Both -NetworkProfile All -DSCPAction 46 -ErrorAction Stop | Out-Null; "));
+                let label = exe.trim_end_matches(".exe");
+                cmd.push_str(&format!("New-NetQosPolicy -Name 'Floppa Boost THE FINALS {label}' -AppPathNameMatchCondition '{exe}' -IPProtocolMatchCondition Both -NetworkProfile All -DSCPAction 46 -ErrorAction Stop | Out-Null; "));
             }
             ps(&cmd)?;
         }

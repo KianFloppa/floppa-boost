@@ -260,3 +260,8 @@ Checked on the user's PC (Steam, default path `C:\Program Files (x86)\Steam\stea
 ## v0.33.0 (2026-12-10)
 - **DSCP marking:** Cisco "Enable DSCP QoS Tagging on Windows Machines" (Windows 10/11): Windows sends DSCP 0 unless an app marks its own traffic; for policy-based QoS to tag traffic add the DWORD/value "Do not use NLA" = 1 under HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\QoS and restart, then create a policy with DSCP 46 for the application. Microsoft Teams' own QoS guidance uses DSCP 46 (EF) for audio. New-NetQosPolicy (NetQos module) creates the same policy from PowerShell (-AppPathNameMatchCondition, -DSCPAction, -NetworkProfile All).
 - Effect depends on the network: Wi-Fi WMM maps DSCP to access categories (EF lands in a higher-priority queue than best effort) and many routers' gaming/QoS modes honour DSCP; ISPs commonly reset DSCP on the internet path, so the benefit is on the local network under load. No change to the game process (OS packet marking only).
+
+## v0.34.0 (2026-12-10)
+- **Bug (user report):** New-NetQosPolicy rejects names containing \ ( ) / # * [ ]. The NLA value had already been set and backed up, so re-applying after the update works; revert still restores it.
+- **Diagnostic tasks:** Power Efficiency Diagnostics\AnalyzeSystem (power-efficiency trace during maintenance), DiskDiagnostic\Microsoft-Windows-DiskDiagnosticDataCollector (disk diagnostic data for Microsoft), Application Experience\MareBackup (compatibility telemetry), Maps\MapsUpdateTask / MapsToastTask (offline maps). None are needed for updates, security or TRIM.
+- **Rejected:** NTFS memoryusage 2 (Microsoft's fsutil docs warn it might reduce overall system performance), AMD driver registry edits (comparable to driver profile editors Embark bans).

@@ -1,6 +1,6 @@
 {
-  "version": "0.33.0",
-  "sha256": "c85af53217c42b9ceb5f7f7726dc6850f84c4753ab71b70eb842afde06216ac4",
+  "version": "0.34.0",
+  "sha256": "12a49f3b25f2c2cd09302e94ca30739f0e4fd9dbaafec0867a8a45e428af75ce",
   "file": "FloppaBoost.exe",
-  "notes": "THE FINALS network traffic marked high priority (DSCP 46)"
+  "notes": "Fix DSCP 46 rule names; background diagnostic tasks off"
 }

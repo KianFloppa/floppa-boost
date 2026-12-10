@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: THE FINALS network traffic marked high priority (DSCP 46), so routers with QoS or Wi-Fi WMM send game packets first.";
+pub const WHATS_NEW: &str = "fixed: the DSCP 46 boost for THE FINALS failed because of brackets in its rule names. New: background diagnostic tasks off.";
 
 fn main() -> eframe::Result<()> {
     unsafe {
