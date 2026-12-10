@@ -15,7 +15,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: Windows stops collecting extra diagnostic logs and full memory dumps in the background. More updaters (Windows Update scanners, Office, Adobe, Dropbox, Opera, Firefox) and launchers (EA app, Battle.net, Ubisoft Connect, GOG Galaxy) wait for the game.";
+pub const WHATS_NEW: &str = "new: unused Windows services that start with every boot can be switched off (Maps download service, AutoPlay, Print Spooler, mail sync, link tracking). The Microsoft Ink Handwriting entries can be removed for good. Startup and apps tab: remove preinstalled apps like News, Weather, Clipchamp or Teams. Start search no longer searches cloud content.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

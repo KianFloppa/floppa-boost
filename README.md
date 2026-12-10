@@ -120,7 +120,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
-### Next release (waiting for approval)
+### 0.64.0 (2026-12-11)
 - New: Windows services that start with every boot but aren't needed on a gaming PC, each switchable back: Downloaded Maps Manager (recommended), AutoPlay detection, Print Spooler, Mail and calendar sync, Distributed Link Tracking (optional). Microsoft marks them OK to disable.
 - Start search boost: also stops Cloud content search (OneDrive, Outlook, work account).
 - Switching a service back restores "Automatic (delayed start)" exactly.
