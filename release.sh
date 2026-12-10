@@ -16,4 +16,7 @@ v, sha, notes = sys.argv[1:4]
 json.dump({"version": v, "sha256": sha, "file": "FloppaBoost.exe", "notes": notes}, open("updates/version.json", "w"), indent=2)
 PY
 sed -i "s/Version [0-9.]*/Version $VER/" updates/index.html
+# number of boosts on the website
+COUNT=$(grep -c '^            id: "' src/tweaks.rs)
+sed -i "s#<span id=\"count\">[0-9]*</span>#<span id=\"count\">$COUNT</span>#" updates/index.html
 echo "released $VER  sha256 $SHA"
