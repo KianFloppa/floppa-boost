@@ -1,0 +1,481 @@
+//! Every tweak: what it changes, how to detect it, and how to undo it exactly.
+//! Before the first change, the original value is saved to %APPDATA%\FloppaBoost\backup.json,
+//! so "off" always restores YOUR old value, not a guessed default.
+
+use crate::reg::{self, Root, Val};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::os::windows::process::CommandExt;
+use std::path::PathBuf;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Impact {
+    High,
+    Medium,
+    Low,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Category {
+    Gaming,
+    Power,
+    Input,
+    Network,
+}
+
+impl Category {
+    pub fn title(self) -> &'static str {
+        match self {
+            Category::Gaming => "Gaming and graphics",
+            Category::Power => "Power and CPU",
+            Category::Input => "Mouse",
+            Category::Network => "Network",
+        }
+    }
+}
+
+pub struct RegSet {
+    pub root: Root,
+    pub path: &'static str,
+    pub name: &'static str,
+    pub on: Val,
+    /// used to switch off only if no backup exists (e.g. after a Windows reinstall)
+    pub default_off: Val,
+}
+
+pub enum Kind {
+    Reg(Vec<RegSet>),
+    /// one "Key=Value;" entry inside HKCU\Software\Microsoft\DirectX\UserGpuPreferences\DirectXUserGlobalSettings
+    DxGlobal { key: &'static str, on: &'static str, off: &'static str },
+    /// "High performance" GPU for THE FINALS (Windows Settings > Graphics)
+    GpuPrefFinals,
+    PowerPlan,
+}
+
+pub struct Tweak {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub desc: &'static str,
+    pub category: Category,
+    pub impact: Impact,
+    pub restart: bool,
+    pub recommended: bool,
+    pub kind: Kind,
+}
+
+fn d(v: u32) -> Val {
+    Val::Dword(v)
+}
+fn s(v: &str) -> Val {
+    Val::Str(v.into())
+}
+
+const DX_KEY: &str = r"Software\Microsoft\DirectX\UserGpuPreferences";
+const MOUSE: &str = r"Control Panel\Mouse";
+
+pub fn all() -> Vec<Tweak> {
+    vec![
+        Tweak {
+            id: "game_mode",
+            name: "Game Mode",
+            desc: "Windows gives the game priority and pauses Windows Update installs and driver installs while you play.",
+            category: Category::Gaming,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: true,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\GameBar", name: "AutoGameModeEnabled", on: d(1), default_off: d(0) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\GameBar", name: "AllowAutoGameMode", on: d(1), default_off: d(0) },
+            ]),
+        },
+        Tweak {
+            id: "hags",
+            name: "Hardware-accelerated GPU scheduling",
+            desc: "Your graphics card manages its own memory and queue. Lower latency, needed for DLSS Frame Generation. Needs a restart.",
+            category: Category::Gaming,
+            impact: Impact::Medium,
+            restart: true,
+            recommended: true,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", name: "HwSchMode", on: d(2), default_off: d(1) }]),
+        },
+        Tweak {
+            id: "game_dvr_off",
+            name: "Background recording off (Game DVR)",
+            desc: "Stops Xbox Game Bar from constantly recording the last minutes of gameplay in the background. Saves GPU and disk work. Your own recorder (OBS, ShadowPlay) is not affected.",
+            category: Category::Gaming,
+            impact: Impact::High,
+            restart: false,
+            recommended: true,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKCU, path: r"System\GameConfigStore", name: "GameDVR_Enabled", on: d(0), default_off: d(1) },
+                RegSet { root: Root::HKCU, path: r"Software\Microsoft\Windows\CurrentVersion\GameDVR", name: "AppCaptureEnabled", on: d(0), default_off: d(1) },
+            ]),
+        },
+        Tweak {
+            id: "finals_gpu",
+            name: "THE FINALS on the high-performance GPU",
+            desc: "Tells Windows to always run THE FINALS on your strongest graphics card. Matters most on laptops with two GPUs. Harmless on desktops.",
+            category: Category::Gaming,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: true,
+            kind: Kind::GpuPrefFinals,
+        },
+        Tweak {
+            id: "windowed_opt",
+            name: "Optimizations for windowed games",
+            desc: "Faster, lower-latency presentation for DirectX 11 games in borderless or windowed mode. THE FINALS runs on DirectX 12 by default, so this only matters if you launch it with -dx11, and for other games.",
+            category: Category::Gaming,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            kind: Kind::DxGlobal { key: "SwapEffectUpgradeEnable", on: "1", off: "0" },
+        },
+        Tweak {
+            id: "power_plan",
+            name: "Ultimate Performance power plan",
+            desc: "CPU always ready at full speed, no power-saving delays. Uses more power: on a laptop, only use it while plugged in. Turning it off switches back to your previous plan.",
+            category: Category::Power,
+            impact: Impact::High,
+            restart: false,
+            recommended: true,
+            kind: Kind::PowerPlan,
+        },
+        Tweak {
+            id: "power_throttling_off",
+            name: "Power throttling off",
+            desc: "Stops Windows from slowing down background apps on efficiency cores (Discord, voice chat, recording). Mostly matters on laptops and Intel 12th gen or newer. Restart recommended.",
+            category: Category::Power,
+            impact: Impact::Low,
+            restart: true,
+            recommended: true,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", name: "PowerThrottlingOff", on: d(1), default_off: Val::Missing }]),
+        },
+        Tweak {
+            id: "mouse_accel_off",
+            name: "Mouse acceleration off (Enhance pointer precision)",
+            desc: "Same distance on your desk = same distance on screen, in menus and on the desktop. THE FINALS aims with raw input, so in-game aim was never affected.",
+            category: Category::Input,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKCU, path: MOUSE, name: "MouseSpeed", on: s("0"), default_off: s("1") },
+                RegSet { root: Root::HKCU, path: MOUSE, name: "MouseThreshold1", on: s("0"), default_off: s("6") },
+                RegSet { root: Root::HKCU, path: MOUSE, name: "MouseThreshold2", on: s("0"), default_off: s("10") },
+            ]),
+        },
+        Tweak {
+            id: "delivery_opt_off",
+            name: "No Windows Update uploads to other PCs",
+            desc: "Windows can upload updates to other people's PCs over the internet, which uses your upload bandwidth and can raise your ping. This turns it off. Updates still download normally.",
+            category: Category::Network,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: true,
+            kind: Kind::Reg(vec![RegSet {
+                root: Root::HKU,
+                path: r"S-1-5-20\Software\Microsoft\Windows\CurrentVersion\DeliveryOptimization\Settings",
+                name: "DownloadMode",
+                on: d(0),
+                default_off: Val::Missing,
+            }]),
+        },
+    ]
+}
+
+// ---------------- backup ----------------
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Backup {
+    /// "tweak|root|path|name" -> original value
+    pub reg: BTreeMap<String, Val>,
+    /// tweak id -> original "Key=Value" entry value (None = entry did not exist)
+    pub dx: BTreeMap<String, Option<String>>,
+    /// (exe path, original value)
+    pub gpu: Option<(String, Val)>,
+    /// previous active power plan GUID
+    pub power_prev: Option<String>,
+    /// GUID of the plan Floppa Boost created
+    pub power_ours: Option<String>,
+}
+
+fn data_dir() -> PathBuf {
+    std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| ".".into()).join("FloppaBoost")
+}
+
+impl Backup {
+    pub fn load() -> Self {
+        std::fs::read(data_dir().join("backup.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+    pub fn save(&self) {
+        let dir = data_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        if let Ok(j) = serde_json::to_vec_pretty(self) {
+            let tmp = dir.join("backup.tmp");
+            if std::fs::write(&tmp, j).is_ok() {
+                let _ = std::fs::rename(tmp, dir.join("backup.json"));
+            }
+        }
+    }
+    pub fn has(&self, id: &str) -> bool {
+        let p = format!("{id}|");
+        self.reg.keys().any(|k| k.starts_with(&p))
+            || self.dx.contains_key(id)
+            || (id == "finals_gpu" && self.gpu.is_some())
+            || (id == "power_plan" && self.power_prev.is_some())
+    }
+}
+
+fn reg_key(id: &str, r: &RegSet) -> String {
+    format!("{id}|{:?}|{}|{}", r.root, r.path, r.name)
+}
+
+// ---------------- DirectX global settings string ----------------
+
+fn dx_get() -> Vec<(String, String)> {
+    match reg::read(Root::HKCU, DX_KEY, "DirectXUserGlobalSettings") {
+        Val::Str(s) => s
+            .split(';')
+            .filter(|p| !p.trim().is_empty())
+            .map(|p| {
+                let mut it = p.splitn(2, '=');
+                (it.next().unwrap_or("").to_string(), it.next().unwrap_or("").to_string())
+            })
+            .collect(),
+        _ => vec![],
+    }
+}
+
+fn dx_set(key: &str, val: Option<&str>) -> Result<(), String> {
+    let mut parts = dx_get();
+    parts.retain(|(k, _)| k != key);
+    if let Some(v) = val {
+        parts.push((key.to_string(), v.to_string()));
+    }
+    let s: String = parts.iter().map(|(k, v)| format!("{k}={v};")).collect();
+    reg::write(Root::HKCU, DX_KEY, "DirectXUserGlobalSettings", &if s.is_empty() { Val::Missing } else { Val::Str(s) })
+}
+
+// ---------------- THE FINALS location ----------------
+
+/// Finds THE FINALS' game exe through Steam's library list.
+pub fn find_finals() -> Option<String> {
+    let steam = match reg::read(Root::HKCU, r"Software\Valve\Steam", "SteamPath") {
+        Val::Str(s) => PathBuf::from(s.replace('/', "\\")),
+        _ => return None,
+    };
+    let mut libs = vec![steam.clone()];
+    if let Ok(vdf) = std::fs::read_to_string(steam.join("steamapps").join("libraryfolders.vdf")) {
+        for line in vdf.lines() {
+            let t = line.trim();
+            if t.starts_with("\"path\"") {
+                if let Some(p) = t.split('"').nth(3) {
+                    libs.push(PathBuf::from(p.replace("\\\\", "\\")));
+                }
+            }
+        }
+    }
+    for lib in libs {
+        let exe = lib.join(r"steamapps\common\THE FINALS\Discovery\Binaries\Win64\Discovery.exe");
+        if exe.is_file() {
+            return Some(exe.to_string_lossy().into_owned());
+        }
+    }
+    None
+}
+
+// ---------------- power plans ----------------
+
+const ULTIMATE: &str = "e9a42b02-d5df-448d-aa00-03f14749eb61";
+
+fn powercfg(args: &[&str]) -> Result<String, String> {
+    let out = std::process::Command::new("powercfg")
+        .args(args)
+        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+        .output()
+        .map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    if out.status.success() { Ok(text) } else { Err(format!("powercfg {}: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim())) }
+}
+
+fn find_guid(text: &str) -> Option<String> {
+    // 8-4-4-4-12 hex, searched on bytes so localized output (umlauts etc.) can't break it
+    let b = text.as_bytes();
+    if b.len() < 36 {
+        return None;
+    }
+    for i in 0..=b.len() - 36 {
+        let c = &b[i..i + 36];
+        if c.iter().enumerate().all(|(j, ch)| if [8, 13, 18, 23].contains(&j) { *ch == b'-' } else { ch.is_ascii_hexdigit() }) {
+            return Some(String::from_utf8_lossy(c).to_lowercase());
+        }
+    }
+    None
+}
+
+fn active_plan() -> Option<String> {
+    powercfg(&["/getactivescheme"]).ok().and_then(|t| find_guid(&t))
+}
+
+fn plan_exists(guid: &str) -> bool {
+    powercfg(&["/list"]).map(|t| t.to_lowercase().contains(guid)).unwrap_or(false)
+}
+
+// ---------------- state / apply / revert ----------------
+
+pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<String>) -> bool {
+    match &t.kind {
+        Kind::Reg(sets) => sets.iter().all(|r| reg::read(r.root, r.path, r.name) == r.on),
+        Kind::DxGlobal { key, on, .. } => dx_get().iter().any(|(k, v)| k == key && v == on),
+        Kind::GpuPrefFinals => match finals {
+            Some(p) => matches!(reg::read(Root::HKCU, DX_KEY, p), Val::Str(s) if s.contains("GpuPreference=2")),
+            None => false,
+        },
+        Kind::PowerPlan => match (&b.power_ours, active_plan()) {
+            (Some(ours), Some(act)) => *ours == act,
+            _ => false,
+        },
+    }
+}
+
+pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<String>) -> Result<(), String> {
+    match &t.kind {
+        Kind::Reg(sets) => {
+            for r in sets {
+                b.reg.entry(reg_key(t.id, r)).or_insert_with(|| reg::read(r.root, r.path, r.name));
+            }
+            b.save();
+            for r in sets {
+                reg::write(r.root, r.path, r.name, &r.on)?;
+            }
+        }
+        Kind::DxGlobal { key, on, .. } => {
+            if !b.dx.contains_key(t.id) {
+                let old = dx_get().into_iter().find(|(k, _)| k == key).map(|(_, v)| v);
+                b.dx.insert(t.id.to_string(), old);
+                b.save();
+            }
+            dx_set(key, Some(on))?;
+        }
+        Kind::GpuPrefFinals => {
+            let p = finals.as_ref().ok_or("THE FINALS was not found. Enter its path in THE FINALS tab.")?;
+            if b.gpu.as_ref().map_or(true, |(bp, _)| bp != p) {
+                b.gpu = Some((p.clone(), reg::read(Root::HKCU, DX_KEY, p)));
+                b.save();
+            }
+            reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
+        }
+        Kind::PowerPlan => {
+            let prev = active_plan().ok_or("could not read the active power plan")?;
+            let ours = match &b.power_ours {
+                Some(g) if plan_exists(g) => g.clone(),
+                _ => {
+                    let out = powercfg(&["/duplicatescheme", ULTIMATE])?;
+                    let g = find_guid(&out).ok_or("Windows did not create the plan (this PC may only allow the Balanced plan)")?;
+                    let _ = powercfg(&["/changename", &g, "Floppa Boost (Ultimate Performance)"]);
+                    g
+                }
+            };
+            if prev != ours && b.power_prev.is_none() {
+                b.power_prev = Some(prev);
+            }
+            b.power_ours = Some(ours.clone());
+            b.save();
+            powercfg(&["/setactive", &ours])?;
+        }
+    }
+    after_change(t);
+    Ok(())
+}
+
+pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<String>) -> Result<(), String> {
+    match &t.kind {
+        Kind::Reg(sets) => {
+            for r in sets {
+                let k = reg_key(t.id, r);
+                let v = b.reg.get(&k).cloned().unwrap_or_else(|| r.default_off.clone());
+                reg::write(r.root, r.path, r.name, &v)?;
+                b.reg.remove(&k);
+            }
+        }
+        Kind::DxGlobal { key, off, .. } => {
+            match b.dx.get(t.id) {
+                Some(old) => dx_set(key, old.as_deref())?,
+                None => dx_set(key, Some(off))?,
+            }
+            b.dx.remove(t.id);
+        }
+        Kind::GpuPrefFinals => {
+            if let Some((p, old)) = b.gpu.take() {
+                reg::write(Root::HKCU, DX_KEY, &p, &old)?;
+            } else if let Some(p) = finals {
+                reg::write(Root::HKCU, DX_KEY, p, &Val::Missing)?;
+            }
+        }
+        Kind::PowerPlan => {
+            // back to Balanced if we never saw the old plan
+            let prev = b.power_prev.clone().unwrap_or_else(|| "381b4222-f694-41f0-9685-ff5bb260df2e".into());
+            powercfg(&["/setactive", &prev])?;
+            if let Some(ours) = b.power_ours.take() {
+                let _ = powercfg(&["/delete", &ours]);
+            }
+            b.power_prev = None;
+        }
+    }
+    b.save();
+    after_change(t);
+    Ok(())
+}
+
+/// Some settings need a nudge to take effect without signing out.
+fn after_change(t: &Tweak) {
+    if t.id == "mouse_accel_off" {
+        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+        let num = |n: &str| match reg::read(Root::HKCU, MOUSE, n) {
+            Val::Str(s) => s.trim().parse::<i32>().unwrap_or(0),
+            _ => 0,
+        };
+        let mut p = [num("MouseThreshold1"), num("MouseThreshold2"), num("MouseSpeed")];
+        unsafe { SystemParametersInfoW(SPI_SETMOUSE, 0, p.as_mut_ptr() as *mut _, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE) };
+    }
+}
+
+// ---------------- THE FINALS requirements (read only) ----------------
+
+pub struct Requirements {
+    pub secure_boot: Option<bool>,
+    pub memory_integrity: bool,
+}
+
+pub fn requirements() -> Requirements {
+    let sb = match reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\SecureBoot\State", "UEFISecureBootEnabled") {
+        Val::Dword(v) => Some(v == 1),
+        _ => None, // legacy BIOS / unsupported
+    };
+    let hvci = reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity", "Enabled") == Val::Dword(1);
+    Requirements { secure_boot: sb, memory_integrity: hvci }
+}
+
+// ---------------- restore point ----------------
+
+pub fn create_restore_point() -> Result<String, String> {
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command",
+            "Enable-ComputerRestore -Drive \"$env:SystemDrive\\\" -ErrorAction SilentlyContinue; Checkpoint-Computer -Description 'Floppa Boost' -RestorePointType MODIFY_SETTINGS -WarningVariable w 3>$null; if ($w) { 'WARN: ' + $w }"])
+        .creation_flags(0x0800_0000)
+        .output()
+        .map_err(|e| e.to_string())?;
+    let so = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let se = String::from_utf8_lossy(&out.stderr).trim().to_string();
+    if !out.status.success() || !se.is_empty() {
+        return Err(if se.is_empty() { "Windows could not create a restore point".into() } else { se.lines().next().unwrap_or("").to_string() });
+    }
+    if so.starts_with("WARN") {
+        // Windows allows only one restore point per 24 h by default
+        Ok("Windows skipped it: a restore point was already made in the last 24 hours, so that one still protects you.".into())
+    } else {
+        Ok("Restore point created.".into())
+    }
+}
