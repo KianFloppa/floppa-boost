@@ -281,3 +281,9 @@ Checked on the user's PC (Steam, default path `C:\Program Files (x86)\Steam\stea
 
 ## v0.38.0 (2026-12-10)
 - **Checksum offloads:** Microsoft Learn "Using registry values to enable and disable task offloading" / "Enumeration keywords": standardized keywords *IPChecksumOffloadIPv4, *TCPChecksumOffloadIPv4/IPv6, *UDPChecksumOffloadIPv4/IPv6 (and grouped *TCPUDPChecksumOffloadIPv4/IPv6) with values 0 Disabled, 1 Tx Enabled, 2 Rx Enabled, 3 (Default) Rx & Tx Enabled. Offloading moves checksum work from the CPU to the NIC. Set to 3 (or the highest supported value). Large Send Offload left alone (TCP send only; THE FINALS gameplay is UDP).
+
+## v0.39.0 (2026-12-10): 2026 Windows gaming features
+- **Xbox Mode** (KB5083631, rolled out to PCs April/May 2026): full-screen controller-first shell replacing Explorer while active; Settings > Gaming > Xbox mode, Win+F11. LTT Labs (2026-06-14, Ryzen 5 9600X, 16 GB, RTX 5060 Ti) measured no FPS advantage over the desktop in Cyberpunk 2077, F1 24, Forza and Doom: The Dark Ages, and 600-1,200 MB less committed memory at idle. Blog claims of +23 % in CS2 are unverified. Not added: no gain on a 32 GB PC, and it's a UI mode rather than a setting.
+- **Auto SR:** Copilot+ PCs / handhelds with NPU only (Ryzen 5 7500F has none). **Advanced Shader Delivery:** Microsoft Store / Xbox PC app games so far; Steam and Epic "expected soon".
+- **Variable refresh rate (Windows):** Graphics > Advanced graphics settings; lets games without native VRR use the monitor's VRR (needs a VRR monitor and driver). Guides in 2026 still list VRR on among the settings that measurably help. Stored as VRROptimizeEnable in DirectXUserGlobalSettings.
+- **Auto HDR:** tone-mapping pass per frame for SDR DX11/DX12 games; only active with Windows HDR on. ElevenForum documents AutoHDREnable in DirectXUserGlobalSettings. Optional off.

@@ -116,6 +116,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+- **0.39.0** (2026-12-10): New: Windows variable refresh rate on (`DirectXUserGlobalSettings` VRROptimizeEnable=1), Auto HDR off (optional, AutoHDREnable=0; missing key = off). Checked and not added: Xbox Mode (LTT Labs measured no FPS gain, only 0.6-1.2 GB less committed memory at idle), Auto SR (Copilot+ PCs with NPU only), Advanced Shader Delivery (Store / Xbox app games only so far).
 - **0.38.0** (2026-12-10): New: network checksum offloads on (standardized NDIS keywords *IPChecksumOffloadIPv4, *TCP/UDP/TCPUDPChecksumOffloadIPv4/6 set to 3 = Rx & Tx Enabled, or the highest value the driver offers; old values backed up).
 - **0.37.0** (2026-12-10): New (optional): Defender process exclusions for THE FINALS' exes by full path (`Add-MpPreference -ExclusionProcess`), so files the game opens outside its folder skip real-time scanning. Respects "Leave all Windows Defender settings untouched"; only exclusions Floppa Boost added are removed on revert.
 - **0.36.0** (2026-12-10): New: full CPU speed on latency hints (LATENCYHINTPERF / LATENCYHINTPERF1 619b7505-003b-4e82-b7a6-4dd29c300971/72 = 100 % on AC).

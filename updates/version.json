@@ -1,6 +1,6 @@
 {
-  "version": "0.38.0",
-  "sha256": "e325f35ed9321d462e080f038238eeef65815d31156536d399fb8a9199553428",
+  "version": "0.39.0",
+  "sha256": "d5e3106b1ba8bac1c32eac1f547c08ee9dd5185a393ea6b5d8a6a843e889dba2",
   "file": "FloppaBoost.exe",
-  "notes": "Network checksum offloads on"
+  "notes": "Windows VRR on, optional Auto HDR off"
 }

@@ -253,6 +253,28 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\PriorityControl", name: "Win32PrioritySeparation", on: d(0x26), default_off: d(2), when_missing: d(2) }]),
         },
         Tweak {
+            id: "vrr_windows",
+            name: "Variable refresh rate (Windows) on",
+            desc: "Windows' own variable refresh rate switch (Settings > Display > Graphics > Advanced graphics settings). With a FreeSync or G-Sync monitor, games that don't support VRR themselves still get tear-free, stutter-free frame pacing. Games with their own VRR support are not affected. Does nothing on a monitor without VRR.",
+            category: Category::Gaming,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::DxGlobal { key: "VRROptimizeEnable", on: "1", off: "0" },
+        },
+        Tweak {
+            id: "auto_hdr_off",
+            name: "Auto HDR off",
+            desc: "Auto HDR converts SDR games to HDR with an extra processing pass on every frame. If you play in SDR, or the game has its own HDR (THE FINALS does), it only costs GPU time. Only matters if Windows HDR is on. Optional.",
+            category: Category::Gaming,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: Some(auto_hdr_off),
+            kind: Kind::DxGlobal { key: "AutoHDREnable", on: "0", off: "1" },
+        },
+        Tweak {
             id: "windowed_opt",
             name: "Optimizations for windowed games",
             desc: "Faster, lower-latency presentation for DirectX 11 games in borderless or windowed mode. THE FINALS runs on DirectX 12 by default, so this only matters if you launch it with -dx11, and for other games.",
@@ -1070,6 +1092,11 @@ fn reg_key(id: &str, r: &RegSet) -> String {
 }
 
 // ---------------- DirectX global settings string ----------------
+
+/// Auto HDR counts as off when the key is missing (Windows default) or set to 0
+fn auto_hdr_off() -> bool {
+    !dx_get().iter().any(|(k, v)| k == "AutoHDREnable" && v.trim() != "0")
+}
 
 fn dx_get() -> Vec<(String, String)> {
     match reg::read(Root::HKCU, DX_KEY, "DirectXUserGlobalSettings") {

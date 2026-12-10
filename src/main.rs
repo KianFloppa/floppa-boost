@@ -13,7 +13,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: network checksum offloads back on, so the network chip does packet checks instead of your CPU.";
+pub const WHATS_NEW: &str = "new: Windows variable refresh rate on, and optional Auto HDR off.";
 
 fn main() -> eframe::Result<()> {
     unsafe {
