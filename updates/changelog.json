@@ -1,5 +1,10 @@
 [
  {
+  "version": "0.67.0",
+  "date": "2026-12-11",
+  "notes": "Switch off Windows parts a gaming PC doesn't need: office and kiosk services, the file sharing server, IP Helper and the phone connection services. Remove old Windows features you don't use: the legacy Media Player, printing and server extras, Internet Explorer mode, Steps Recorder, VBScript, WMIC and more. Turn off drive encryption for faster SSD writes, or reserved storage for about 7 GB of space. OneDrive can now be removed in Startup and apps. All of it is optional and can be switched back."
+ },
+ {
   "version": "0.66.0",
   "date": "2026-12-11",
   "notes": "Every boost was checked against the others. A scheduled task that two boosts both switched now belongs to one, so switching one back can't undo the other. Fast Startup off and the slideshow pause show Not needed when they can't do anything on your PC. Power throttling off is now optional: it works against the game and is only useful for apps like OBS recording in the background."
