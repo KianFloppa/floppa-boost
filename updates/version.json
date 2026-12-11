@@ -1,7 +1,7 @@
 {
-  "version": "0.64.0",
-  "sha256": "53cc1ebfd8360fb7fcc8bfd5f9c466c14885fb95a36a69d0afd01ea1d6d53edd",
+  "version": "0.65.0",
+  "sha256": "444fb81838dc78b3982538e6effd9559a9da9fe05e81d7add67aebca1170176f",
   "file": "FloppaBoost.exe",
-  "notes": "Unused Windows services that start with every boot can be switched off: Maps download service, AutoPlay, Print Spooler, mail and calendar sync, link tracking. The Microsoft Ink Handwriting entries in Installed apps can be removed for good. The Startup tab is now Startup and apps: remove preinstalled apps like News, Weather, Clipchamp, Teams or Copilot one by one and reinstall them from the Store. Start search no longer searches your cloud content.",
+  "notes": "Windows AI Fabric service can be switched off, freeing the memory its local AI models can hold, and so can the Program Compatibility Assistant service. Cross Device Experience Host (Mobile devices) can be removed in Startup and apps. The background workers boost no longer touches Office, Adobe, Dropbox, Opera and Firefox updaters; their old settings are put back.",
   "date": "2026-12-11"
 }

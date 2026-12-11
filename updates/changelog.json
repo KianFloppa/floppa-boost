@@ -1,5 +1,10 @@
 [
  {
+  "version": "0.65.0",
+  "date": "2026-12-11",
+  "notes": "Windows AI Fabric service can be switched off, freeing the memory its local AI models can hold, and so can the Program Compatibility Assistant service. Cross Device Experience Host (Mobile devices) can be removed in Startup and apps. The background workers boost no longer touches Office, Adobe, Dropbox, Opera and Firefox updaters; their old settings are put back."
+ },
+ {
   "version": "0.64.0",
   "date": "2026-12-11",
   "notes": "Unused Windows services that start with every boot can be switched off: Maps download service, AutoPlay, Print Spooler, mail and calendar sync, link tracking. The Microsoft Ink Handwriting entries in Installed apps can be removed for good. The Startup tab is now Startup and apps: remove preinstalled apps like News, Weather, Clipchamp, Teams or Copilot one by one and reinstall them from the Store. Start search no longer searches your cloud content."
