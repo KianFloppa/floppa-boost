@@ -1,0 +1,565 @@
+#!/usr/bin/env python3
+"""Builds the Floppa Boost website (https://floppaboost.pages.dev) into updates/.
+
+Everything on the site comes from the app's own data, so it can't go stale:
+  - the boosts on /features/ are read from src/tweaks.rs (name, description, category, recommended, restart)
+  - version, date, SHA-256 and size come from updates/version.json and updates/FloppaBoost.exe
+  - the patch notes come from updates/changelog.json (written by release.sh)
+It also writes sitemap.xml (lastmod = the day a page really changed, kept in tools/site_lastmod.json),
+robots.txt, llms.txt, feed.xml, security.txt, 404.html and the share picture assets/og.png.
+Page scripts and the stylesheet are copied from tools/site/ into updates/assets/.
+
+Never moves /version.json or /FloppaBoost.exe: every installed copy updates itself from those two addresses.
+Contact: the site points to the contact page on floppaland.com and the legal imprint (both list the address).
+Usage: python3 tools/build_site.py   (release.sh runs it)
+"""
+import datetime
+import hashlib
+import html
+import io
+import json
+import pathlib
+import re
+import zoneinfo
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+OUT = ROOT / "updates"
+SRC = ROOT / "tools" / "site"
+HOST = "https://floppaboost.pages.dev"
+GITHUB = "https://github.com/KianFloppa/floppa-boost"
+PATREON = "https://patreon.com/kianfloppa"
+IMPRINT = "https://mein.online-impressum.de/kianfloppa/"
+CONTACT = "https://floppaland.com/contact/"
+DISCORD = "https://discord.gg/eMkAEEGpPB"
+BING = "9A0A752A0233CA00ADC194C65C154B3F"  # same Bing Webmaster code on every KianFloppa site (INDEXING.md)
+INDEXNOW_KEY = "5f0b8c1e93a64d2c8e7a41b6d0f3c972"
+TODAY = datetime.datetime.now(zoneinfo.ZoneInfo("Europe/Berlin")).date()
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+
+e = html.escape
+
+
+def nice_date(iso):
+    y, m, d = (int(x) for x in iso.split("-"))
+    return f"{d} {MONTHS[m - 1]} {y}"
+
+
+# ---------------------------------------------------------------- data from the app
+
+def rust_str(s):
+    return s.replace('\\"', '"').replace("\\\\", "\\")
+
+
+def boosts():
+    src = (ROOT / "src" / "tweaks.rs").read_text(encoding="utf-8")
+    body = src[: src.index("// ---------------- backup ----------------")]
+    titles = dict(re.findall(r'Category::(\w+) => "([^"]+)"', src))
+    out = []
+    for m in re.finditer(r'Tweak \{\s*id: "([^"]+)",\s*name: "((?:[^"\\]|\\.)*)",\s*desc: "((?:[^"\\]|\\.)*)",\s*'
+                         r'category: Category::(\w+),\s*impact: Impact::(\w+),\s*restart: (\w+),\s*recommended: (\w+)', body):
+        out.append({"id": m.group(1), "name": rust_str(m.group(2)), "desc": rust_str(m.group(3)), "cat": m.group(4),
+                    "cat_title": titles.get(m.group(4), m.group(4)), "restart": m.group(6) == "true", "rec": m.group(7) == "true"})
+    return out
+
+
+BOOSTS = boosts()
+VERSION = json.loads((OUT / "version.json").read_text(encoding="utf-8"))
+LOG = json.loads((OUT / "changelog.json").read_text(encoding="utf-8"))
+EXE_MB = (OUT / "FloppaBoost.exe").stat().st_size / 1_000_000
+N = len(BOOSTS)
+N_REC = sum(b["rec"] for b in BOOSTS)
+VER = VERSION["version"]
+UPDATED = nice_date(VERSION.get("date") or LOG[0]["date"])
+SIZE = f"{EXE_MB:.1f} MB"
+
+
+def asset_v(name):
+    """cache-busting ?v= from the file's content"""
+    return hashlib.sha256((OUT / "assets" / name).read_bytes()).hexdigest()[:10]
+
+
+# ---------------------------------------------------------------- page frame
+
+NAV = [("/features/", "Features"), ("/safety/", "Safety"), ("/patch-notes/", "Patch notes"), ("/stats/", "Stats")]
+
+
+def header(path):
+    links = "".join(f'<a href="{h}"{" aria-current=\"page\"" if path == h else ""}>{t}</a>' for h, t in NAV)
+    dl_cur = ' aria-current="page"' if path == "/download/" else ""
+    return f"""<header class="top"><div class="wrap">
+<a class="brand" href="/"><img src="/icon.png" alt="" width="32" height="32">FLOPPA <span>BOOST</span></a>
+<nav aria-label="Main">{links}</nav>
+<a class="top-dl" href="/download/"{dl_cur}>Download</a>
+</div></header>"""
+
+
+FOOTER = f"""<footer class="foot"><div class="wrap">
+<nav class="f-links" aria-label="Legal and more"><a href="{IMPRINT}" rel="noopener">Legal imprint</a><a href="/privacy/">Privacy policy</a><a href="/legal/">Terms and license</a><a href="/contact/">Contact</a><a href="{GITHUB}" rel="noopener">Source code</a><a href="{PATREON}" rel="noopener">Patreon</a></nav>
+<p class="f-sites"><span>My sites:</span><a href="https://kianfloppa.pages.dev" rel="noopener">KianFloppa</a><a href="https://floppaland.com" rel="noopener">Floppaland</a><a href="https://floppamining.com" rel="noopener">Floppa Mining</a><a href="https://felony.floppaland.com" rel="noopener">Floppa Felony</a><a href="/">Floppa Boost</a></p>
+<p>The only official download address is floppaboost.pages.dev. A copy of Floppa Boost from anywhere else is not from me.</p>
+<p>&copy; 2026 KianFloppa. Not affiliated with Embark Studios or Microsoft. THE FINALS is a trademark of Embark Studios AB, Windows a trademark of Microsoft.</p>
+</div></footer>"""
+
+
+def breadcrumbs(path, name):
+    return {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "Floppa Boost", "item": HOST + "/"},
+        {"@type": "ListItem", "position": 2, "name": name, "item": HOST + path}]}
+
+
+PAGES = {}  # path -> html
+
+
+def page(path, title, desc, main, crumb=None, ld=None, scripts=(), noindex=False, extra_head=""):
+    assert len(title) <= 70, title
+    assert 50 <= len(desc) <= 160, (path, len(desc))
+    canonical = HOST + path
+    lds = list(ld or [])
+    if crumb:
+        lds.append(breadcrumbs(path, crumb))
+    ld_html = "".join(f'<script type="application/ld+json">{json.dumps(x, ensure_ascii=False)}</script>\n' for x in lds)
+    js = "".join(f'<script src="/assets/{s}?v={asset_v(s)}" defer></script>\n' for s in scripts)
+    robots = '<meta name="robots" content="noindex">\n' if noindex else ""
+    PAGES[path] = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{e(title)}</title>
+<meta name="description" content="{e(desc)}">
+{robots}<link rel="canonical" href="{canonical}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Floppa Boost">
+<meta property="og:title" content="{e(title)}">
+<meta property="og:description" content="{e(desc)}">
+<meta property="og:url" content="{canonical}">
+<meta property="og:image" content="{HOST}/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Floppa Boost: Windows, tuned for THE FINALS">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#1a1d21">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="alternate" type="application/rss+xml" title="Floppa Boost patch notes" href="/feed.xml">
+<link rel="preload" href="/fonts/chakra-petch-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/site.css?v={asset_v('site.css')}">
+{extra_head}{ld_html}<script src="/assets/live.js?v={asset_v('live.js')}" defer></script>
+{js}</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+{header(path)}
+<main id="main">
+{main}
+</main>
+{FOOTER}
+</body>
+</html>
+"""
+
+
+# ---------------------------------------------------------------- pages
+
+AUTHOR = {"@type": "Person", "name": "KianFloppa", "url": "https://kianfloppa.pages.dev/"}
+APP_LD = {
+    "@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Floppa Boost",
+    "description": f"Free, open-source Windows 11 tweak app for THE FINALS: {N} settings that cost frames, stutter or input lag, each one a switch you can flip back.",
+    "applicationCategory": "UtilitiesApplication", "operatingSystem": "Windows 11", "softwareVersion": VER,
+    "datePublished": "2026-12-10", "dateModified": VERSION.get("date", ""), "downloadUrl": HOST + "/download/",
+    "fileSize": SIZE, "license": "https://opensource.org/license/mit", "isAccessibleForFree": True,
+    "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "author": AUTHOR,
+    "url": HOST + "/", "image": HOST + "/assets/og.png", "sameAs": [GITHUB],
+}
+SITE_LD = {"@context": "https://schema.org", "@type": "WebSite", "name": "Floppa Boost", "url": HOST + "/", "author": AUTHOR}
+
+MOCK_ROWS = ["Game Mode", "Hardware-accelerated GPU scheduling", "Ultimate Performance power plan", "CPU core parking off",
+             "Game Bar recording off", "Network adapter never switched off to save power", "THE FINALS traffic marked high priority",
+             "Telemetry service off"]
+
+
+def home():
+    rows = "".join(f'<li><span class="switch"></span><span class="row-name">{e(r)}<span class="row-state">Can be optimized</span></span></li>' for r in MOCK_ROWS)
+    main = f"""<div class="wrap hero">
+<div class="hero-text">
+<h1>Windows, tuned for THE&nbsp;FINALS.</h1>
+<p class="lede">Floppa Boost switches off what Windows does behind your game's back: power saving, background tasks, telemetry, network adapters napping mid-fight. {N} settings, each one a switch you can flip back.</p>
+<a class="btn-dl" href="/download/">Download for Windows 11</a>
+<p class="meta">Free and open source. Version {VER}, updated {UPDATED}. How much it helps depends on how your PC was set up before.</p>
+</div>
+<div class="app" aria-label="Preview of the Floppa Boost app">
+<div class="app-bar"><img src="/icon.png" alt="" width="18" height="18">Floppa Boost</div>
+<ul class="app-rows" id="rows">{rows}</ul>
+<div class="app-foot"><div class="bar"><i id="bar"></i></div><div class="bar-label" id="bar-label">0 of 8 recommended boosts on</div></div>
+</div>
+</div>
+<div class="wrap"><div class="facts">
+<a class="fact" href="/features/"><b>Every switch reversible</b><span>{N} switches, {N_REC} recommended with one click. The old value is saved first; flip a switch back and it returns.</span></a>
+<a class="fact" href="/safety/"><b>Hands off the game</b><span>Only Windows settings. The anti-cheat's Memory Integrity and Secure Boot, Defender and Windows Update stay on.</span></a>
+<a class="fact" href="/patch-notes/"><b>Updates itself</b><span>It checks for a new version when it starts and every 30 minutes. {len(LOG)} versions so far.</span></a>
+</div></div>
+<div class="wrap"><div class="support">
+<p><b>Free, no ads, no account.</b> Made by KianFloppa, who also makes the Floppa games. If it got you a few more frames, support the next updates.</p>
+<a class="btn-line" href="{PATREON}" rel="noopener">Support on Patreon</a>
+</div></div>"""
+    page("/", "Floppa Boost: Windows tuned for THE FINALS",
+         f"Free, open-source Windows 11 tweak app for THE FINALS: {N} settings that cost frames, stutter or input lag, each one a switch you can flip back.",
+         main, ld=[SITE_LD, APP_LD], scripts=["home.js"],
+         extra_head=f'<meta name="msvalidate.01" content="{BING}">\n')
+
+
+def download():
+    main = f"""<div class="wrap narrow">
+<h1>Download Floppa Boost</h1>
+<div class="dl-card">
+<a class="btn-dl" href="/FloppaBoost.exe" download>Download FloppaBoost.exe</a>
+<p class="meta">Version {VER}, {SIZE}, updated {UPDATED}. For Windows 11 (64-bit). One file, no installer: start it and it updates itself.</p>
+</div>
+<div class="warn">
+<h2>Expect a virus warning and an admin prompt</h2>
+<p>Floppa Boost changes a lot of Windows at once: power plans, services, scheduled tasks, network adapters, Defender settings. That is exactly what antivirus programs watch for. It also isn't code-signed yet, because a signing certificate costs money every year. So your browser, Windows SmartScreen and some antivirus programs will flag it. It's a false alarm, and every line of the code is <a href="{GITHUB}" rel="noopener">public on GitHub</a>.</p>
+<ol class="steps">
+<li>Your browser says the file isn't commonly downloaded: choose <b>Keep</b>.</li>
+<li>Windows says <b>Windows protected your PC</b>: click <b>More info</b>, then <b>Run anyway</b>.</li>
+<li>Windows asks whether the app may make changes: click <b>Yes</b>.</li>
+</ol>
+</div>
+<h2 class="sub">Stuck? Pick what you see</h2>
+<details><summary>Your browser blocked the download</summary>
+<p><b>Chrome</b> ("suspicious", "dangerous" or "not commonly downloaded"): press Ctrl+J to open your downloads, open the menu next to FloppaBoost.exe, choose <b>Keep</b> (it may say <b>Download suspicious file</b> or <b>Keep dangerous file</b>) and confirm.</p>
+<p><b>Edge</b>: open the downloads (Ctrl+J), open the menu next to the file, choose <b>Keep</b>, then <b>Show more</b> and <b>Keep anyway</b>.</p>
+<p><b>Firefox</b> ("This file may harm your computer" or "not commonly downloaded"): open the downloads list at the top right, right-click the file and choose <b>Allow Download</b>.</p>
+<p>Only keep the file if you downloaded it from floppaboost.pages.dev.</p>
+</details>
+<details><summary>Windows blocked it</summary>
+<p><b>Windows protected your PC</b> (SmartScreen): click <b>More info</b>, then <b>Run anyway</b>. It shows because the app is new and not signed yet.</p>
+<p><b>Smart App Control</b> blocked it: Floppa Boost can't start while Smart App Control is on. Please don't switch Smart App Control off just for this: Windows can't switch it back on later without a reset.</p>
+</details>
+<details><summary>Your antivirus removed it</summary>
+<p><b>Microsoft Defender</b>: open Windows Security, go to <b>Virus &amp; threat protection</b>, then <b>Protection history</b>, open the entry for FloppaBoost.exe and choose <b>Restore</b> or <b>Allow on device</b>.</p>
+<p>Other antivirus programs have a quarantine list with a restore button. Restore the file and add it as an exception there.</p>
+</details>
+<details><summary>Why it needs administrator rights</summary>
+<p>Almost every setting it changes lives in a protected part of Windows: the power plan, system services, network adapter options, Defender. Without administrator rights those switches simply fail, so the app asks once when it starts.</p>
+<p>Floppa Boost saves your old value before it changes any setting, and "Optimize the rest" makes a Windows restore point first. Flip a switch back and your exact old setting returns. More on the <a href="/safety/">safety page</a>.</p>
+</details>
+<details id="check"><summary>Check that you got the real file</summary>
+<p>Open a command window in your Downloads folder and run <code>certutil -hashfile FloppaBoost.exe SHA256</code>. The result must be exactly this (version {VER}):</p>
+<p><code class="hash">{VERSION["sha256"]}</code></p>
+<p>The app's own updater checks the same value before it installs an update.</p>
+</details>
+<p class="small">Everything the app changes, with the reason, is on the <a href="/features/">features page</a>. Every version is in the <a href="/patch-notes/">patch notes</a>.</p>
+</div>"""
+    page("/download/", "Download – Floppa Boost",
+         f"Download Floppa Boost {VER} for Windows 11, free and open source, and what to click when your browser, SmartScreen or antivirus warns you.",
+         main, crumb="Download")
+
+
+CAT_ORDER = ["Gaming", "Power", "Network", "Input", "Storage", "Privacy", "Visual"]
+CAT_TEXT = {
+    "Gaming": "Game Mode, GPU scheduling, windowed-game optimizations, THE FINALS on the fast GPU with high CPU and network priority, Game Bar recording off.",
+    "Power": "Ultimate Performance plan, no core parking, no CPU frequency cap or throttling, USB, PCI Express and SSD power saving off.",
+    "Network": "Adapters never nap to save power, Energy-Efficient Ethernet off, game traffic marked high priority, background downloads capped.",
+    "Input": "Mouse acceleration off and the Sticky Keys pop-up gone, so a held Shift never throws you out of a fight.",
+    "Storage": "Disk power saving, file system bookkeeping and the background services that read the disk while you play.",
+    "Privacy": "Telemetry, diagnostics, ads, widgets, Recall and Windows services nobody needs on a gaming PC.",
+    "Visual": "Animations and effects off for a snappier desktop. Optional: your games don't get faster from these.",
+}
+CAT_TEXT_SHORT = {"Gaming": "gaming and graphics", "Power": "power and CPU", "Network": "network", "Input": "mouse and keyboard",
+                  "Storage": "storage", "Privacy": "telemetry, ads and background services", "Visual": "desktop look"}
+
+
+def features():
+    cats = []
+    for i, c in enumerate(CAT_ORDER):
+        items = [b for b in BOOSTS if b["cat"] == c]
+        if not items:
+            continue
+        lis = []
+        for b in items:
+            tags = '<span class="tag rec">Recommended</span>' if b["rec"] else '<span class="tag">Optional</span>'
+            if b["restart"]:
+                tags += '<span class="tag">Restart</span>'
+            lis.append(f'<li id="{e(b["id"])}"><h3>{e(b["name"])}</h3><p class="tags">{tags}</p><p>{e(b["desc"])}</p></li>')
+        rec = sum(b["rec"] for b in items)
+        cats.append(f"""<details class="cat"><summary><span><b>{e(items[0]["cat_title"])}</b><small>{len(items)} boosts, {rec} recommended</small></span></summary>
+<p class="cat-intro">{e(CAT_TEXT.get(c, ""))}</p><ul class="boosts">{"".join(lis)}</ul></details>""")
+    main = f"""<div class="wrap narrow">
+<h1>Everything Floppa Boost changes</h1>
+<p class="lede">{N} switches. The {N_REC} recommended ones go on with one click; the other {N - N_REC} are optional and you pick them yourself. Each one shows whether Windows already had it, saves the old value first, and goes back to exactly that value when you switch it off. Open an area to see its boosts.</p>
+{"".join(cats)}
+<h2 class="sub">More than switches</h2>
+<ul class="ticks">
+<li><b>Startup and apps</b><span>Startup apps, program services and scheduled tasks you can turn off one by one, and preinstalled Windows apps like News, Clipchamp or Teams you can remove and get back from the Store.</span></li>
+<li><b>Clean up</b><span>Temp files, old Windows Update files, crash dumps and logs.</span></li>
+<li><b>THE FINALS tools</b><span>A shader cache reset (Embark suggests it when stutter starts after an update), your monitor's highest refresh rate, and unpacking game files that Windows compressed.</span></li>
+<li><b>Revert everything</b><span>One button puts every changed setting back, and "Optimize the rest" makes a restore point first.</span></li>
+</ul>
+<p class="small">The sources behind every boost, and every idea that was checked and left out, are in the <a href="{GITHUB}/blob/main/research/RESEARCH.md" rel="noopener">research notes</a>.</p>
+</div>"""
+    page("/features/", "All boosts – Floppa Boost",
+         f"All {N} boosts in Floppa Boost: power, CPU, GPU, network, input and background services for THE FINALS, each with what it does and costs.",
+         main, crumb="Features")
+
+
+def safety():
+    main = f"""<div class="wrap narrow">
+<h1>How Floppa Boost keeps your PC safe</h1>
+<p class="lede">It only changes Windows settings, the same ones you could change yourself. Before it changes one, it writes down the old value.</p>
+<div class="two">
+<section><h2>What it does for safety</h2><ul class="ticks">
+<li><b>Restore point first</b><span>"Optimize the rest" makes a Windows restore point before it changes anything (once a day), and there's a button for one any time.</span></li>
+<li><b>Every old value backed up</b><span>Switch a boost off and your original setting comes back. "Revert everything" does it for all of them.</span></li>
+<li><b>No restart for nothing</b><span>Settings that are already active are left alone, so it never asks for a restart that changes nothing.</span></li>
+<li><b>Shows what you already had</b><span>The overview tells apart what was optimized before, what Floppa Boost changed and what's left.</span></li>
+<li><b>Checked before every release</b><span>An automatic check stops a release if two boosts change the same setting or anything touches the areas on the right.</span></li>
+</ul></section>
+<section><h2>What it never touches</h2><ul class="ticks never">
+<li><b>THE FINALS' anti-cheat requirements</b><span>Memory Integrity, Secure Boot, virtualization and driver signing stay on. No boot or timer tweaks.</span></li>
+<li><b>THE FINALS itself</b><span>No game files, no in-game settings, nothing that reads or hooks into the running game. For the game it only sets Windows options like its CPU and network priority.</span></li>
+<li><b>Your graphics driver and BIOS</b><span>No driver settings, no firmware changes.</span></li>
+<li><b>Your security</b><span>Windows Update, Defender's live protection, SmartScreen and the CPU security fixes stay on.</span></li>
+</ul></section>
+</div>
+<div class="note">
+<h2>Is it bannable?</h2>
+<p>It shouldn't be: Floppa Boost only changes Windows settings and leaves everything THE FINALS' anti-cheat requires switched on. Still, no tool outside Embark can promise that, so use it at your own risk. If you ever run into an anti-cheat problem, contact Embark's player support and tell them you use a Windows tweak app.</p>
+</div>
+<h2 class="sub">Why antivirus programs flag it</h2>
+<p>A program that changes services, power plans and Defender settings looks like what malware does, and Floppa Boost isn't code-signed yet. The code is open: anyone can read it on <a href="{GITHUB}" rel="noopener">GitHub</a>, and the <a href="/download/#check">download page</a> shows how to check that your file is the real one, and what to click when a warning shows.</p>
+</div>"""
+    page("/safety/", "Safety and anti-cheat – Floppa Boost",
+         "How Floppa Boost keeps your PC safe: restore point, every old value backed up, and what it never touches, from the anti-cheat to your drivers.",
+         main, crumb="Safety")
+
+
+def patch_notes():
+    def item(x, first):
+        vid = "v" + x["version"].replace(".", "-")
+        return (f'<li id="{vid}"{" class=\"newest\"" if first else ""}><div class="ver">Version {e(x["version"])}'
+                f'<small>{nice_date(x["date"]) if x.get("date") else ""}</small></div><p>{e(x["notes"])}</p></li>')
+    newest = "".join(item(x, i == 0) for i, x in enumerate(LOG[:10]))
+    older = "".join(item(x, False) for x in LOG[10:])
+    older_html = f'<details class="older"><summary>Older versions ({len(LOG) - 10})</summary><ul class="notes">{older}</ul></details>' if older else ""
+    main = f"""<div class="wrap narrow">
+<h1>Patch notes</h1>
+<p class="lede">The app checks for a new version when it starts and every 30 minutes, then updates and restarts itself. The technical changelog is on <a href="{GITHUB}#changelog" rel="noopener">GitHub</a>.</p>
+<ul class="notes">{newest}</ul>
+{older_html}
+</div>"""
+    page("/patch-notes/", "Patch notes – Floppa Boost",
+         f"Every Floppa Boost version in plain language, newest first. The latest is version {VER} from {UPDATED}; the app updates itself.",
+         main, crumb="Patch notes")
+
+
+def stats():
+    main = """<div class="wrap">
+<h1>Live stats</h1>
+<p class="lede">Who is on this site right now, and how often Floppa Boost was downloaded. Only totals are kept.</p>
+<div class="st-grid">
+<section class="card st-now"><h2><span class="dot" id="dot"></span>On this site right now</h2><p class="big" id="total">…</p><p class="muted" id="sub">connecting…</p></section>
+<section class="card"><h2>Downloads from this site</h2><p class="big" id="dl-30">…</p><p class="muted">past 30 days, <b id="dl-all">…</b> all time</p></section>
+<section class="card"><h2>Updates installed by the app</h2><p class="big" id="up-30">…</p><p class="muted">past 30 days, <b id="up-all">…</b> all time</p></section>
+<section class="card"><h2>Visitors, past 30 days</h2><p class="big" id="m-u">…</p><p class="muted"><b id="m-v">…</b> visits, including refreshes</p></section>
+<section class="card"><h2>Most online at once</h2><p class="big" id="r-m">…</p><p class="muted">past 30 days, <b id="r-a">…</b> all time</p></section>
+<section class="card"><h2>Countries right now</h2><div id="countries" class="rows"><p class="muted">…</p></div></section>
+<section class="card"><h2>Pages open right now</h2><div id="pages" class="rows"><p class="muted">…</p></div></section>
+<section class="card wide"><h2>Top countries, past 30 days</h2><div id="rank" class="rows"><p class="muted">…</p></div></section>
+</div>
+<p class="small">Downloads and updates count each device once per day. Visitors are counted the same way, by a one-way code made from the IP address, the browser and a random daily code, which is deleted every day. No IP addresses and no cookies are stored. Details in the <a href="/privacy/">privacy policy</a>.</p>
+</div>"""
+    page("/stats/", "Live stats – Floppa Boost",
+         "Live stats for Floppa Boost: people on the site right now, downloads, app updates and visitors over the past 30 days. Only totals are kept.",
+         main, crumb="Live stats", scripts=["stats.js"])
+
+
+def privacy():
+    main = f"""<div class="wrap narrow prose">
+<h1>Privacy policy</h1>
+<p class="lede">Short version: no cookies, no tracking, no ads, no accounts, and the app sends no telemetry. Last updated 11 December 2026.</p>
+<h2>1. Who is responsible</h2>
+<p>KianFloppa, with address and email in the <a href="{IMPRINT}" rel="noopener">legal imprint</a>. You can also write through the <a href="/contact/">contact page</a>.</p>
+<h2>2. Hosting</h2>
+<p>This website and the app's update files are hosted by Cloudflare, Inc. (San Francisco, USA) with Cloudflare Pages. To deliver a page or a file, Cloudflare processes your IP address, the date and time, the requested address and your browser or app name. Legal basis: Art. 6(1)(f) GDPR (a working, secure website). Transfers to the USA rely on the EU-US Data Privacy Framework and standard contractual clauses.</p>
+<h2>3. Live visitor counter</h2>
+<p>While a page is open, it keeps a connection to the counter that shows how many people are on the site (the <a href="/stats/">live stats</a>). The counter holds your country (as Cloudflare reports it) and the page you're on, only in memory while the page is open. To count each device once per day, it makes a one-way code from your IP address, your browser name and a random code that changes every day; those codes are deleted every day at midnight UTC. Daily totals per country are kept for 30 days, and the record of most people online at once is kept. No IP address, cookie or identifier is stored. Legal basis: Art. 6(1)(f) GDPR; you can object under Art. 21 GDPR.</p>
+<h2>4. Download and update counter</h2>
+<p>When you download FloppaBoost.exe from this site, or when the app downloads an update of itself, a counter adds one, once per device per day, using the same daily one-way code as above. Only the totals are kept (past 30 days and all time). Legal basis: Art. 6(1)(f) GDPR.</p>
+<h2>5. The app</h2>
+<p>Floppa Boost runs on your PC. What it saves (the old value of every setting it changed, which boosts wait for a restart, a log of its changes) stays on your PC in <code>%APPDATA%\\FloppaBoost</code>. The app contacts only this website: it reads <code>/version.json</code> when it starts and every 30 minutes, and downloads an update from here when there is one. Those requests carry your IP address and the app's name and version, and are handled as in sections 2 and 4. It sends no telemetry, no crash reports and nothing about your PC.</p>
+<h2>6. Links to other sites</h2>
+<p>Links to GitHub, Patreon, Discord, floppaland.com and the imprint provider send nothing until you click them. Then their own privacy policies apply.</p>
+<h2>7. Email</h2>
+<p>If you email me, I use your address and message only to answer you (Art. 6(1)(b) or (f) GDPR) and delete them when they're no longer needed.</p>
+<h2>8. Your rights</h2>
+<p>You have the right to access (Art. 15 GDPR), rectification (Art. 16), erasure (Art. 17), restriction (Art. 18), data portability (Art. 20) and to object (Art. 21). Write to the email address in the legal imprint. You can also complain to a data protection supervisory authority (Art. 77 GDPR).</p>
+</div>"""
+    page("/privacy/", "Privacy policy – Floppa Boost",
+         "Privacy policy of Floppa Boost and its website: no cookies, no tracking, no telemetry; what hosting, the counters and the app's update check process.",
+         main, crumb="Privacy policy")
+
+
+def legal():
+    main = f"""<div class="wrap narrow prose">
+<h1>Terms and license</h1>
+<h2>Legal imprint</h2>
+<p>The legal imprint (Impressum) of KianFloppa is at <a href="{IMPRINT}" rel="noopener">mein.online-impressum.de/kianfloppa</a>.</p>
+<h2>License</h2>
+<p>Floppa Boost is free and open source under the <a href="{GITHUB}/blob/main/LICENSE" rel="noopener">MIT license</a>. You may use, copy, change and share it; the license text has to stay with it. The fonts on this site are under the SIL Open Font License (<a href="/fonts/OFL-chakra-petch.txt">Chakra Petch</a>, <a href="/fonts/OFL-atkinson-hyperlegible.txt">Atkinson Hyperlegible</a>).</p>
+<h2>Use at your own risk</h2>
+<p>Floppa Boost changes Windows settings. It saves every old value, makes a restore point and can put everything back, but a PC can still behave differently afterwards. No one outside Embark Studios can guarantee how THE FINALS' anti-cheat treats any tool. Floppa Boost is given away for free; liability is limited as far as the law allows, which for a free gift under German law means intent and gross negligence (&sect; 521 BGB). Nothing here limits liability where the law doesn't allow it.</p>
+<h2>Trademarks</h2>
+<p>Floppa Boost is not affiliated with, endorsed by or connected to Embark Studios or Microsoft. THE FINALS is a trademark of Embark Studios AB. Windows is a trademark of Microsoft Corporation. Other names belong to their owners.</p>
+<h2>Downloads</h2>
+<p>The only official download is on this site. A file from anywhere else may be changed: check it with the SHA-256 value on the <a href="/download/#check">download page</a>.</p>
+</div>"""
+    page("/legal/", "Terms and license – Floppa Boost",
+         "Legal imprint, MIT license, use at your own risk and trademark notes for Floppa Boost, the free Windows 11 tweak app for THE FINALS.",
+         main, crumb="Terms and license")
+
+
+def contact():
+    main = f"""<div class="wrap narrow prose">
+<h1>Contact</h1>
+<p class="lede">Something not working, a question, or press and business? Get in touch.</p>
+<div class="two">
+<section><h2>Email</h2><p>My email address is on my <a href="{CONTACT}" rel="noopener">main contact page</a> and in the <a href="{IMPRINT}" rel="noopener">legal imprint</a>. It's for problems, questions, press and business; I usually reply within a few days.</p></section>
+<section><h2>Bugs and ideas</h2><p>Public bug reports and ideas are welcome as <a href="{GITHUB}/issues" rel="noopener">issues on GitHub</a>. For quick questions there's the <a href="{DISCORD}" rel="noopener">Floppa Discord</a>.</p></section>
+</div>
+<h2>A good bug report has</h2>
+<ul class="ticks"><li><b>The Floppa Boost version</b><span>It's in the app and on the <a href="/patch-notes/">patch notes</a>.</span></li>
+<li><b>Your Windows version</b><span>Press Windows+R, type winver, press Enter.</span></li>
+<li><b>Which boost, and what it says</b><span>A screenshot of the row, including any red "Last try failed" text.</span></li>
+<li><b>What you did right before</b><span>For example: pressed "Optimize the rest", then restarted.</span></li></ul>
+<p class="small">Security problems: please report them privately by email first. What happens with your email is in the <a href="/privacy/">privacy policy</a>.</p>
+</div>"""
+    page("/contact/", "Contact – Floppa Boost",
+         "Contact KianFloppa about Floppa Boost: email for problems, press and business, GitHub issues for bug reports, and what a good bug report needs.",
+         main, crumb="Contact")
+
+
+def not_found():
+    main = """<div class="wrap narrow"><h1>Page not found</h1>
+<p class="lede">This address doesn't exist (any more). The site has a <a href="/download/">download page</a>, the <a href="/features/">list of all boosts</a> and the <a href="/patch-notes/">patch notes</a>.</p></div>"""
+    page("/404/", "Page not found – Floppa Boost",
+         "This page of the Floppa Boost website doesn't exist. Go to the download page, the list of all boosts or the patch notes.",
+         main, noindex=True)
+
+
+# ---------------------------------------------------------------- files around the pages
+
+def write(rel, text):
+    p = OUT / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    if not p.exists() or p.read_text(encoding="utf-8") != text:
+        p.write_text(text, encoding="utf-8")
+
+
+def og_image():
+    """1200 x 630 share picture, drawn with the site's own fonts and icon"""
+    from fontTools.ttLib import TTFont
+    from PIL import Image, ImageDraw, ImageFont
+
+    def font(name, size):
+        f = TTFont(str(OUT / "fonts" / name))
+        f.flavor = None
+        b = io.BytesIO()
+        f.save(b)
+        b.seek(0)
+        return ImageFont.truetype(b, size)
+    img = Image.new("RGB", (1200, 630), "#1a1d21")
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, 1200, 8], fill="#00dc5a")
+    icon = Image.open(OUT / "icon.png").convert("RGBA").resize((96, 96), Image.LANCZOS)
+    img.paste(icon, (80, 92), icon)
+    big = font("chakra-petch-latin-700-normal.woff2", 64)
+    d.text((196, 104), "FLOPPA", font=big, fill="#eceef0")
+    d.text((196 + d.textlength("FLOPPA ", font=big), 104), "BOOST", font=big, fill="#00dc5a")
+    head = font("chakra-petch-latin-700-normal.woff2", 76)
+    d.text((80, 250), "Windows, tuned for", font=head, fill="#eceef0")
+    d.text((80, 336), "THE FINALS.", font=head, fill="#eceef0")
+    body = font("atkinson-hyperlegible-latin-400-normal.woff2", 34)
+    d.text((80, 470), f"{N} switches, each one reversible. Free and open source.", font=body, fill="#a3abb4")
+    d.text((80, 520), "floppaboost.pages.dev", font=font("atkinson-hyperlegible-latin-700-normal.woff2", 34), fill="#78c8ff")
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    p = OUT / "assets" / "og.png"
+    if not p.exists() or p.read_bytes() != buf.getvalue():
+        p.write_bytes(buf.getvalue())
+
+
+def sitemap_and_more():
+    state_p = ROOT / "tools" / "site_lastmod.json"
+    state = json.loads(state_p.read_text()) if state_p.exists() else {}
+    urls = []
+    for path, doc in PAGES.items():
+        if path == "/404/":
+            continue
+        h = hashlib.sha256(doc.encode()).hexdigest()
+        if state.get(path, {}).get("hash") != h:
+            state[path] = {"hash": h, "lastmod": TODAY.isoformat()}
+        img = f"<image:image><image:loc>{HOST}/assets/og.png</image:loc></image:image>" if path == "/" else ""
+        urls.append(f"<url><loc>{HOST}{path}</loc><lastmod>{state[path]['lastmod']}</lastmod>{img}</url>")
+    state_p.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n")
+    write("sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+          'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n' + "\n".join(urls) + "\n</urlset>\n")
+    write("robots.txt", f"User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: {HOST}/sitemap.xml\n")
+    write(f"{INDEXNOW_KEY}.txt", INDEXNOW_KEY)
+    write(".well-known/security.txt", f"# Security contact for floppaboost.pages.dev (RFC 9116). Please report problems privately first.\n"
+          f"Contact: {CONTACT}\nExpires: 2027-11-14T00:00:00.000Z\nPreferred-Languages: en, de\n"
+          f"Canonical: {HOST}/.well-known/security.txt\n")
+    cats = ", ".join(f'{CAT_TEXT_SHORT[c]} ({sum(b["cat"] == c for b in BOOSTS)})' for c in CAT_ORDER)
+    write("llms.txt", f"""# Floppa Boost
+
+> Floppa Boost is a free, open-source (MIT) Windows 11 tweak app by the indie developer KianFloppa, tuned for the game THE FINALS. It has {N} boosts ({N_REC} recommended, {N - N_REC} optional), each a switch that shows whether Windows already had the setting, saves the old value and puts it back when switched off. It only changes Windows settings: it never touches the game, its anti-cheat requirements (Memory Integrity, Secure Boot), graphics drivers, the BIOS or Windows security. Newest version: {VER} ({UPDATED}). It updates itself. Not affiliated with Embark Studios.
+
+Boost areas: {cats}.
+
+## Pages
+- [Home]({HOST}/): what Floppa Boost does
+- [Download]({HOST}/download/): the download, SHA-256, and what to do about virus warnings and the admin prompt
+- [Features]({HOST}/features/): all {N} boosts with what each one does and costs
+- [Safety]({HOST}/safety/): backups, restore point, what it never touches, whether it's bannable
+- [Patch notes]({HOST}/patch-notes/): every version in plain language
+- [Live stats]({HOST}/stats/): visitors, downloads and app updates (totals only)
+- [Privacy policy]({HOST}/privacy/), [Terms and license]({HOST}/legal/), [Contact]({HOST}/contact/)
+
+## Elsewhere
+- Source code, changelog and research notes: {GITHUB}
+- Official download address: {HOST}/download/ (anything else is not official)
+- All KianFloppa sites: https://kianfloppa.pages.dev/
+""")
+    items = []
+    for x in LOG[:30]:
+        pub = ""
+        if x.get("date"):
+            dt = datetime.datetime.combine(datetime.date.fromisoformat(x["date"]), datetime.time(12), zoneinfo.ZoneInfo("Europe/Berlin"))
+            pub = dt.strftime("%a, %d %b %Y %H:%M:%S %z")
+        vid = "v" + x["version"].replace(".", "-")
+        items.append(f"<item><title>Floppa Boost {e(x['version'])}</title><link>{HOST}/patch-notes/#{vid}</link>"
+                     f"<guid isPermaLink=\"false\">floppaboost-{e(x['version'])}</guid><pubDate>{pub}</pubDate><description>{e(x['notes'])}</description></item>")
+    write("feed.xml", f"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Floppa Boost patch notes</title><link>{HOST}/patch-notes/</link>
+<description>Every Floppa Boost version in plain language.</description><language>en</language>
+{"".join(items)}
+</channel></rss>
+""")
+
+
+def main():
+    (OUT / "assets").mkdir(exist_ok=True)
+    for f in sorted(SRC.iterdir()):  # site.css and the scripts
+        target = OUT / "assets" / f.name
+        data = f.read_bytes()
+        if not target.exists() or target.read_bytes() != data:
+            target.write_bytes(data)
+    og_image()
+    for build in (home, download, features, safety, patch_notes, stats, privacy, legal, contact, not_found):
+        build()
+    for path, doc in PAGES.items():
+        write("404.html" if path == "/404/" else ("index.html" if path == "/" else path.strip("/") + "/index.html"), doc)
+    sitemap_and_more()
+    print(f"site built: {len(PAGES)} pages, {N} boosts, version {VER}")
+
+
+if __name__ == "__main__":
+    main()

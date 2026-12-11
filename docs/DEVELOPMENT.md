@@ -19,7 +19,10 @@ A Windows 11 tweak app in Rust (egui) tuned for THE FINALS. Every boost is a swi
 | `src/update.rs` | Self-update (version.json, SHA-256 check, swap and restart) |
 | `src/adlx.rs` | Restore-only helper: puts back AMD driver values that 0.56.0 changed. Never extend it (see rules) |
 | `src/run.rs`, `src/reg.rs` | Running Windows tools with a time limit; registry access |
-| `updates/` | The website and update files, served by Cloudflare Pages (project `floppaboost`, built from this folder on every push to `main`) |
+| `updates/` | What Cloudflare Pages serves (project `floppaboost`, every push to `main`): the update files `version.json` + `FloppaBoost.exe`, and the website **generated** by `tools/build_site.py` (never edit the HTML there by hand) |
+| `tools/build_site.py`, `tools/site/` | The website generator and its stylesheet and scripts (copied to `updates/assets/`) |
+| `functions/`, `wrangler.toml` | Pages Functions: `/api/live` (live visitors), `/api/downloads` (download totals) and `_middleware.js` (counts `/FloppaBoost.exe` downloads); `wrangler.toml` binds the shared counter worker `kianfloppa-live` (Durable Object `Presence`, stats name `floppaboost`) |
+| `.github/workflows/indexnow.yml` | Tells Bing and others (IndexNow) which pages changed in a push |
 | `tools/audit.py` | Rule check run before every release: no two boosts changing the same registry value, task, power setting or service, no symbol glyphs in UI text, none of the forbidden areas (bcdedit, timers, VBS / Memory Integrity, Secure Boot, AMD driver keys, game process) |
 | `tools/logic-tests/` | Logic tests that run on Linux; each file pulls the real functions out of `src/` (`// @use src/file.rs name`), so they never test an old copy |
 | `research/RESEARCH.md` | Every boost's sources, and every idea that was checked and rejected, with the reason |
@@ -41,10 +44,19 @@ cargo build --release   # target/x86_64-pc-windows-gnu/release/FloppaBoost.exe
 
 1. Bump `version` in `Cargo.toml`, set `WHATS_NEW` in `src/main.rs` (shown once after the app updates).
 2. Add the technical entry to the README changelog and the sources to `research/RESEARCH.md`.
-3. `./release.sh "plain-language patch note"`. It first runs `tools/audit.py` and the logic tests and stops on any failure, then builds, copies the exe to `updates/`, writes `version.json` (version, SHA-256, notes, date), adds the note to `updates/changelog.json` (the website's patch notes) and updates the version, date and boost count on the website.
+3. `./release.sh "plain-language patch note"`. It first runs `tools/audit.py` and the logic tests and stops on any failure, then builds, copies the exe to `updates/`, writes `version.json` (version, SHA-256, notes, date), adds the note to `updates/changelog.json`, and regenerates the whole website (`tools/build_site.py`: pages, sitemap, feed, llms.txt), then runs the indexing and script checks.
 4. Commit and push to `main`, then tag the commit if your git access allows tags: `git tag vX.Y.Z && git push origin vX.Y.Z` (Claude's cloud sessions can't push tags). About 90 seconds later Cloudflare has deployed it; check `https://floppaboost.pages.dev/version.json` and the SHA-256 of the live exe. Every installed copy updates itself within 30 minutes.
 
 **The owner approves every release.** Prepare new boosts on a branch, show the list, and only release after a clear yes.
+
+## Website (floppaboost.pages.dev)
+
+- **Never move `/version.json` or `/FloppaBoost.exe`.** Every installed copy updates itself from those two addresses. `functions/_middleware.js` only counts the download and must always pass the file through unchanged (tested with `npx wrangler pages dev`: browser and updater get the identical file).
+- Pages: `/` (short home), `/download/` (button, the virus-warning and admin heads-up, help per browser / SmartScreen / antivirus, SHA-256), `/features/` (all boosts, generated from `src/tweaks.rs`, categories start closed so phones don't scroll forever), `/safety/`, `/patch-notes/`, `/stats/` (live stats like floppamining.com's, plus downloads and app updates), `/privacy/`, `/legal/`, `/contact/`, `404.html`. Change texts in `tools/build_site.py`, looks in `tools/site/site.css`, then run it.
+- Same standards as the other KianFloppa sites (their `SECURITY.md` and `INDEXING.md`, in the `floppatreasure-site` repo): strict security headers in `updates/_headers` with no inline scripts (every script is a file in `/assets/`), `python3 tools/seo_check.py updates` and `python3 tools/csp_check.py updates` must pass, sitemap `lastmod` only changes when a page really changed (`tools/site_lastmod.json`), no emoji or symbol glyphs.
+- Counters: same daily one-way hash as the other sites, totals only. Downloads count once per device per day; the app's updater (user agent `FloppaBoost/<version>`) counts as "app-update". The privacy policy describes exactly this; keep it true.
+- Contact: the email address is deliberately not written into this repo; the contact page and privacy policy point to the legal imprint and https://floppaland.com/contact/, which list it.
+- Search engines: Bing's site code (`msvalidate.01`, same on every KianFloppa site) is on the home page; IndexNow key file at the root. Still to do by the owner in Chrome: add the site to Google Search Console (upload the `google<id>.html` file it gives into `updates/` or add its meta tag via `extra_head` in `home()`), submit `sitemap.xml`, and add the site in Bing Webmaster Tools.
 
 ## Rules set by the owner
 

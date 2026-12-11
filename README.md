@@ -120,6 +120,11 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+### Website (2026-12-11)
+- floppaboost.pages.dev is now several short pages instead of one long one: home, download (with the virus-warning help), all boosts, safety, patch notes, live stats, privacy policy, terms and license, contact. Built by `tools/build_site.py` from the app's own data.
+- Live stats like floppamining.com's (shared counter worker), plus download and app-update totals.
+- Ready for search engines: sitemap, robots.txt, llms.txt, RSS feed, structured data, share picture, IndexNow, strict security headers.
+
 ### 0.66.0 (2026-12-11)
 - Audit: a scheduled task that two boosts both switched is now in only one, so switching one boost back can't undo the other.
 - "Fast Startup off" shows "Not needed" when hibernation is off; "Wallpaper slideshow paused" shows "Not needed" without a slideshow.

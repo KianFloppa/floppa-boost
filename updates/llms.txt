@@ -1,0 +1,19 @@
+# Floppa Boost
+
+> Floppa Boost is a free, open-source (MIT) Windows 11 tweak app by the indie developer KianFloppa, tuned for the game THE FINALS. It has 106 boosts (68 recommended, 38 optional), each a switch that shows whether Windows already had the setting, saves the old value and puts it back when switched off. It only changes Windows settings: it never touches the game, its anti-cheat requirements (Memory Integrity, Secure Boot), graphics drivers, the BIOS or Windows security. Newest version: 0.66.0 (11 December 2026). It updates itself. Not affiliated with Embark Studios.
+
+Boost areas: gaming and graphics (21), power and CPU (22), network (13), mouse and keyboard (2), storage (9), telemetry, ads and background services (32), desktop look (7).
+
+## Pages
+- [Home](https://floppaboost.pages.dev/): what Floppa Boost does
+- [Download](https://floppaboost.pages.dev/download/): the download, SHA-256, and what to do about virus warnings and the admin prompt
+- [Features](https://floppaboost.pages.dev/features/): all 106 boosts with what each one does and costs
+- [Safety](https://floppaboost.pages.dev/safety/): backups, restore point, what it never touches, whether it's bannable
+- [Patch notes](https://floppaboost.pages.dev/patch-notes/): every version in plain language
+- [Live stats](https://floppaboost.pages.dev/stats/): visitors, downloads and app updates (totals only)
+- [Privacy policy](https://floppaboost.pages.dev/privacy/), [Terms and license](https://floppaboost.pages.dev/legal/), [Contact](https://floppaboost.pages.dev/contact/)
+
+## Elsewhere
+- Source code, changelog and research notes: https://github.com/KianFloppa/floppa-boost
+- Official download address: https://floppaboost.pages.dev/download/ (anything else is not official)
+- All KianFloppa sites: https://kianfloppa.pages.dev/

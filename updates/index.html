@@ -3,345 +3,67 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Floppa Boost: Windows, tuned for THE FINALS</title>
-<meta name="description" content="Free, open-source Windows 11 tweak app for THE FINALS: 93 settings that cost frames, stutter or input lag, each one a switch you can flip back.">
-<link rel="icon" type="image/png" href="favicon.png">
-<style>
-  @font-face { font-family: "Chakra Petch"; font-weight: 600; font-display: swap; src: url("fonts/chakra-petch-latin-600-normal.woff2") format("woff2"); }
-  @font-face { font-family: "Chakra Petch"; font-weight: 700; font-display: swap; src: url("fonts/chakra-petch-latin-700-normal.woff2") format("woff2"); }
-  @font-face { font-family: "Atkinson Hyperlegible"; font-weight: 400; font-display: swap; src: url("fonts/atkinson-hyperlegible-latin-400-normal.woff2") format("woff2"); }
-  @font-face { font-family: "Atkinson Hyperlegible"; font-weight: 700; font-display: swap; src: url("fonts/atkinson-hyperlegible-latin-700-normal.woff2") format("woff2"); }
-
-  :root {
-    --page: #1a1d21;
-    --panel: #23272d;
-    --line: #343a42;
-    --text: #eceef0;
-    --muted: #a3abb4;
-    --on: #00dc5a;
-    --boost: #78c8ff;
-    --heads-up: #ebb43c;
-    --display: "Chakra Petch", "Segoe UI", sans-serif;
-    --body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
-  }
-  * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
-  body { margin: 0; background: var(--page); color: var(--text); font: 17px/1.6 var(--body); }
-  a { color: inherit; }
-  a:focus-visible, button:focus-visible { outline: 3px solid var(--boost); outline-offset: 3px; border-radius: 4px; }
-  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
-
-  /* header */
-  header .wrap { display: flex; align-items: center; justify-content: space-between; padding-top: 22px; padding-bottom: 22px; }
-  .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; font: 700 21px/1 var(--display); letter-spacing: 1.5px; }
-  .brand img { width: 34px; height: 34px; }
-  .brand span { color: var(--on); }
-  nav { display: flex; gap: 22px; font-weight: 700; font-size: 16px; }
-  nav a { text-decoration: none; color: var(--muted); }
-  nav a:hover { color: var(--text); }
-
-  /* hero */
-  .hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 56px; align-items: center; padding-top: 40px; padding-bottom: 72px; }
-  h1 { font: 700 clamp(40px, 5vw, 66px)/1.04 var(--display); text-wrap: balance; margin: 0 0 22px; letter-spacing: -0.5px; }
-  .lede { font-size: 19px; color: #c9ced4; max-width: 34em; margin: 0 0 30px; }
-  .download { display: inline-flex; align-items: center; gap: 14px; padding: 16px 26px; background: var(--on); color: #0f1a12; font: 700 20px/1 var(--display); text-decoration: none; border-radius: 10px; }
-  .download:hover { background: #2bf07a; }
-  .meta { margin: 16px 0 0; color: var(--muted); font-size: 15px; }
-  .heads-up-link { display: inline-block; margin-top: 22px; color: var(--heads-up); font-weight: 700; text-underline-offset: 4px; }
-
-  /* app mock */
-  .app { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: 0 30px 60px -30px rgba(0, 220, 90, .25); }
-  .app-bar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); font: 600 15px/1 var(--display); color: var(--muted); }
-  .app-bar img { width: 18px; height: 18px; }
-  .app-rows { list-style: none; margin: 0; padding: 6px 0; }
-  .app-rows li { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: center; padding: 10px 16px; }
-  .app-rows li + li { border-top: 1px solid #2c3137; }
-  .row-name { font-weight: 700; font-size: 15px; line-height: 1.3; }
-  .row-state { display: block; font-weight: 400; font-size: 13px; color: var(--muted); margin-top: 2px; }
-  li.already .row-state { color: var(--on); }
-  li.on:not(.already) .row-state { color: var(--boost); }
-  .switch { width: 40px; height: 22px; border-radius: 11px; background: #4a515a; position: relative; transition: background .25s; }
-  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #e6e8ea; transition: transform .25s; }
-  li.on .switch { background: var(--on); }
-  li.on .switch::after { transform: translateX(18px); }
-  .app-foot { padding: 14px 16px 18px; border-top: 1px solid var(--line); }
-  .bar { height: 10px; border-radius: 5px; background: #15181b; overflow: hidden; }
-  .bar i { display: block; height: 100%; width: 25%; background: #008c3c; transition: width .3s; }
-  .bar-label { margin-top: 8px; font-size: 13px; color: var(--muted); }
-
-  /* sections */
-  section { padding: 64px 0; border-top: 1px solid var(--line); }
-  h2 { font: 700 clamp(28px, 3.4vw, 40px)/1.1 var(--display); margin: 0 0 14px; }
-  h3 { font: 600 21px/1.25 var(--display); margin: 0 0 8px; }
-  .intro { color: #c9ced4; max-width: 44em; margin: 0 0 36px; }
-
-  /* heads-up */
-  .heads-up { border: 2px solid var(--heads-up); border-radius: 14px; padding: 36px; background: linear-gradient(180deg, rgba(235, 180, 60, .08), rgba(235, 180, 60, 0) 60%); }
-  .heads-up h2 { color: var(--heads-up); }
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
-  .steps { margin: 0; padding-left: 22px; }
-  .steps li { margin-bottom: 12px; }
-  .steps li::marker { font: 700 17px var(--display); color: var(--heads-up); }
-  .quote { font-weight: 700; color: var(--text); }
-  .hash { margin-top: 28px; padding-top: 20px; border-top: 1px solid rgba(235, 180, 60, .35); font-size: 15px; color: var(--muted); }
-  .hash code { display: block; margin-top: 6px; color: var(--text); font-size: 14px; word-break: break-all; }
-
-  /* what it changes */
-  .areas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 40px; }
-  .area { padding: 22px 0; border-top: 1px solid var(--line); }
-  .area p { margin: 0; color: var(--muted); font-size: 16px; }
-  .area h3 b { color: var(--on); font-weight: 600; margin-left: 8px; font-size: 17px; }
-
-  /* safety */
-  .ticks { list-style: none; margin: 0; padding: 0; }
-  .ticks li { position: relative; padding-left: 26px; margin-bottom: 14px; }
-  .ticks li::before { content: ""; position: absolute; left: 0; top: .5em; width: 10px; height: 10px; border-radius: 2px; background: var(--on); }
-  .ticks.never li::before { background: none; border: 2px solid var(--muted); width: 10px; height: 10px; }
-  .ticks b { display: block; }
-  .ticks span { color: var(--muted); font-size: 16px; }
-
-  .ban-note { margin: 34px 0 0; padding: 18px 22px; border-left: 3px solid var(--heads-up); background: rgba(235, 180, 60, .06); color: #c9ced4; max-width: 820px; }
-  .ban-note b { color: var(--text); }
-
-  /* patch notes */
-  .notes { list-style: none; margin: 0; padding: 0; max-width: 820px; }
-  .notes li { display: grid; grid-template-columns: 170px 1fr; gap: 24px; padding: 18px 0; border-top: 1px solid var(--line); }
-  .notes .ver { font: 600 18px/1.3 var(--display); }
-  .notes .ver small { display: block; font: 400 14px/1.4 var(--body); color: var(--muted); margin-top: 2px; }
-  .notes p { margin: 0; color: #c9ced4; }
-  .notes li:first-child .ver { color: var(--on); }
-  details.older { max-width: 820px; margin-top: 8px; }
-  details.older summary { cursor: pointer; padding: 14px 0; color: var(--muted); font-weight: 700; border-top: 1px solid var(--line); }
-  details.older summary:hover { color: var(--text); }
-
-  /* support */
-  .support { display: grid; grid-template-columns: 1.3fr 1fr; gap: 40px; align-items: center; }
-  .patreon { display: inline-block; padding: 15px 26px; border: 2px solid var(--text); border-radius: 10px; font: 700 19px/1 var(--display); text-decoration: none; }
-  .patreon:hover { background: var(--text); color: var(--page); }
-
-  footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 14px; }
-  footer p { margin: 4px 0; }
-
-  @media (max-width: 880px) {
-    .hero, .two, .support { grid-template-columns: 1fr; gap: 36px; }
-    .areas { grid-template-columns: 1fr 1fr; }
-    .heads-up { padding: 26px 22px; }
-    .notes li { grid-template-columns: 1fr; gap: 4px; }
-  }
-  @media (max-width: 560px) {
-    body { font-size: 16px; }
-    .areas { grid-template-columns: 1fr; }
-    nav { gap: 14px; font-size: 15px; }
-    .brand { font-size: 17px; gap: 9px; }
-    .brand img { width: 28px; height: 28px; }
-    .download { width: 100%; justify-content: center; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .switch, .switch::after, .bar i { transition: none; }
-  }
-</style>
+<title>Floppa Boost: Windows tuned for THE FINALS</title>
+<meta name="description" content="Free, open-source Windows 11 tweak app for THE FINALS: 106 settings that cost frames, stutter or input lag, each one a switch you can flip back.">
+<link rel="canonical" href="https://floppaboost.pages.dev/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Floppa Boost">
+<meta property="og:title" content="Floppa Boost: Windows tuned for THE FINALS">
+<meta property="og:description" content="Free, open-source Windows 11 tweak app for THE FINALS: 106 settings that cost frames, stutter or input lag, each one a switch you can flip back.">
+<meta property="og:url" content="https://floppaboost.pages.dev/">
+<meta property="og:image" content="https://floppaboost.pages.dev/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Floppa Boost: Windows, tuned for THE FINALS">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#1a1d21">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="alternate" type="application/rss+xml" title="Floppa Boost patch notes" href="/feed.xml">
+<link rel="preload" href="/fonts/chakra-petch-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/site.css?v=cce41ae7d6">
+<meta name="msvalidate.01" content="9A0A752A0233CA00ADC194C65C154B3F">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "Floppa Boost", "url": "https://floppaboost.pages.dev/", "author": {"@type": "Person", "name": "KianFloppa", "url": "https://kianfloppa.pages.dev/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Floppa Boost", "description": "Free, open-source Windows 11 tweak app for THE FINALS: 106 settings that cost frames, stutter or input lag, each one a switch you can flip back.", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Windows 11", "softwareVersion": "0.66.0", "datePublished": "2026-12-10", "dateModified": "2026-12-11", "downloadUrl": "https://floppaboost.pages.dev/download/", "fileSize": "8.9 MB", "license": "https://opensource.org/license/mit", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "author": {"@type": "Person", "name": "KianFloppa", "url": "https://kianfloppa.pages.dev/"}, "url": "https://floppaboost.pages.dev/", "image": "https://floppaboost.pages.dev/assets/og.png", "sameAs": ["https://github.com/KianFloppa/floppa-boost"]}</script>
+<script src="/assets/live.js?v=34b86d42d5" defer></script>
+<script src="/assets/home.js?v=52d6df44d4" defer></script>
 </head>
 <body>
-<header>
-  <div class="wrap">
-    <a class="brand" href="#top"><img src="icon.png" alt="" width="34" height="34">FLOPPA <span>BOOST</span></a>
-    <nav aria-label="Links">
-      <a href="https://github.com/KianFloppa/floppa-boost">GitHub</a>
-      <a href="https://patreon.com/kianfloppa">Patreon</a>
-    </nav>
-  </div>
-</header>
-
-<main id="top">
-  <div class="wrap hero">
-    <div>
-      <h1>Windows, tuned for THE&nbsp;FINALS.</h1>
-      <p class="lede">Floppa Boost switches off what Windows does behind your game's back: power saving, background tasks, telemetry, network adapters napping mid-fight. <span id="count">106</span> settings, each one a switch you can flip back. You get more frames, steadier frame times and less input lag; how much depends on how your PC was set up before.</p>
-      <a class="download" href="FloppaBoost.exe" download>Download FloppaBoost.exe</a>
-      <p class="meta">Version 0.66.0 for Windows 11, last updated <span id="updated">11 December 2026</span>. Free, open source, and it updates itself. <a href="#patch-notes">Patch notes</a></p>
-      <a class="heads-up-link" href="#heads-up">Your antivirus will probably warn you. Here's why that's expected.</a>
-    </div>
-
-    <div class="app" aria-label="Preview of the Floppa Boost app">
-      <div class="app-bar"><img src="icon.png" alt="" width="18" height="18">Floppa Boost</div>
-      <ul class="app-rows" id="rows">
-        <li><div class="switch"></div><div class="row-name">Game Mode<span class="row-state">Can be optimized</span></div></li>
-        <li><div class="switch"></div><div class="row-name">Hardware-accelerated GPU scheduling<span class="row-state">Can be optimized</span></div></li>
-        <li><div class="switch"></div><div class="row-name">Ultimate Performance power plan<span class="row-state">Can be optimized</span></div></li>
-        <li><div class="switch"></div><div class="row-name">CPU core parking off<span class="row-state">Can be optimized</span></div></li>
-        <li><div class="switch"></div><div class="row-name">Game Bar recording off<span class="row-state">Can be optimized</span></div></li>
-        <li><div class="switch"></div><div class="row-name">Network adapter never switched off to save power<span class="row-state">Can be optimized</span></div></li>
-        <li><div class="switch"></div><div class="row-name">THE FINALS traffic marked high priority<span class="row-state">Can be optimized</span></div></li>
-        <li><div class="switch"></div><div class="row-name">Telemetry service off<span class="row-state">Can be optimized</span></div></li>
-      </ul>
-      <div class="app-foot">
-        <div class="bar"><i id="bar"></i></div>
-        <div class="bar-label" id="bar-label">0 of 8 recommended boosts on</div>
-      </div>
-    </div>
-  </div>
-
-  <section id="heads-up">
-    <div class="wrap">
-      <div class="heads-up">
-        <h2>Heads up: expect a virus warning and an admin prompt</h2>
-        <p class="intro">Floppa Boost changes a lot of Windows at once: power plans, services, scheduled tasks, network adapters, Defender settings. That is exactly the kind of thing antivirus programs watch for. The app also isn't code-signed yet, because a signing certificate costs money every year. So Windows SmartScreen, your browser and some antivirus programs will flag it. It's a false alarm, and every line of code is public on GitHub.</p>
-        <div class="two">
-          <div>
-            <h3>What to click</h3>
-            <ol class="steps">
-              <li>Your browser may say the file isn't commonly downloaded: choose <span class="quote">Keep</span>.</li>
-              <li>Windows shows <span class="quote">Windows protected your PC</span>: click <span class="quote">More info</span>, then <span class="quote">Run anyway</span>.</li>
-              <li>Windows asks whether the app may make changes: click <span class="quote">Yes</span>.</li>
-              <li>If your antivirus moves the file to quarantine, restore it and allow it there.</li>
-            </ol>
-          </div>
-          <div>
-            <h3>Why it needs admin rights</h3>
-            <p>Almost every setting it changes lives in a protected part of Windows: the power plan, system services, network adapter options, Defender. Without administrator rights those switches simply fail, so the app asks once when it starts.</p>
-            <p>Nothing gets broken along the way. Floppa Boost saves your old value before it changes any setting, and "Optimize the rest" makes a Windows restore point first. Flip a switch back and your exact old setting returns.</p>
-          </div>
-        </div>
-        <p class="hash">Want to check you got the real file? Open a command window in your Downloads folder, run <span class="quote">certutil -hashfile FloppaBoost.exe SHA256</span> and compare the result with this:<code id="sha">loading...</code></p>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="wrap">
-      <h2>What it changes</h2>
-      <p class="intro">Every switch says what it does and whether a restart is needed. The recommended ones go on with one click; the optional ones you pick yourself.</p>
-      <div class="areas">
-        <div class="area"><h3>Gaming and graphics</h3><p>Game Mode, GPU scheduling, windowed-game optimizations, THE FINALS on the fast GPU, Game Bar recording off, Defender scans kept out of the game's way.</p></div>
-        <div class="area"><h3>Power and CPU</h3><p>Ultimate Performance plan, no core parking, no CPU frequency cap or throttling, USB, PCI Express and SSD power saving off.</p></div>
-        <div class="area"><h3>Network</h3><p>Adapters never nap to save power, Energy-Efficient Ethernet off, THE FINALS traffic marked high priority, background update downloads capped.</p></div>
-        <div class="area"><h3>Background load</h3><p>Telemetry, ads, widgets, Recall and Windows services nobody needs on a gaming PC off. Startup apps, program services and preinstalled apps like News, Clipchamp or Teams you can switch off or remove one by one.</p></div>
-        <div class="area"><h3>Input</h3><p>Mouse acceleration off and the Sticky Keys pop-up gone, so a held Shift never throws you out of a fight.</p></div>
-        <div class="area"><h3>Clean up</h3><p>Temp files, old Windows Update files, crash dumps and logs. Plus a shader cache reset, which Embark itself suggests when stutter starts after an update.</p></div>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="wrap two">
-      <div>
-        <h2>How it keeps your PC safe</h2>
-        <ul class="ticks">
-          <li><b>Restore point first</b><span>"Optimize the rest" makes one before it changes anything (once a day), and there's a button for it any time.</span></li>
-          <li><b>Every old value backed up</b><span>Switch any boost off and your original setting comes back.</span></li>
-          <li><b>No restart for nothing</b><span>Settings that are already active are left alone.</span></li>
-          <li><b>Shows what you already had</b><span>The overview tells apart what was optimized before, what Floppa Boost changed, and what's left.</span></li>
-        </ul>
-      </div>
-      <div>
-        <h2>What it never touches</h2>
-        <ul class="ticks never">
-          <li><b>THE FINALS' anti-cheat requirements</b><span>Memory Integrity, Secure Boot and driver signing stay on.</span></li>
-          <li><b>Your graphics driver and BIOS</b><span>No driver settings, no firmware changes.</span></li>
-          <li><b>Your security</b><span>Windows Update, Defender's live protection and SmartScreen stay on.</span></li>
-          <li><b>THE FINALS itself</b><span>No game files, no in-game settings, nothing that reads or hooks into the running game. For the game it only sets Windows options like its CPU priority and network priority.</span></li>
-        </ul>
-      </div>
-    </div>
-    <div class="wrap">
-      <p class="ban-note"><b>Is it bannable?</b> It shouldn't be: Floppa Boost only changes Windows settings, the same ones you could change yourself in Windows, and it leaves everything THE FINALS' anti-cheat requires switched on. Still, no tool outside Embark can promise that, so use it at your own risk. If you ever run into an anti-cheat problem, contact Embark's player support and tell them you use a Windows tweak app.</p>
-    </div>
-  </section>
-
-  <section id="patch-notes">
-    <div class="wrap">
-      <h2>Patch notes</h2>
-      <p class="intro">The app checks for a new version when it starts and every 30 minutes, then updates and restarts itself.</p>
-      <ul class="notes" id="notes"><li><div class="ver">Loading</div><p>Reading the patch notes...</p></li></ul>
-      <details class="older" id="older-box" hidden><summary>Older versions</summary><ul class="notes" id="older"></ul></details>
-    </div>
-  </section>
-
-  <section>
-    <div class="wrap support">
-      <div>
-        <h2>Free, no ads, no account</h2>
-        <p class="intro">Floppa Boost is made by KianFloppa, who also makes the Floppa games. If it got you a few more frames, support the next updates on Patreon.</p>
-      </div>
-      <div><a class="patreon" href="https://patreon.com/kianfloppa">Support on Patreon</a></div>
-    </div>
-  </section>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="/"><img src="/icon.png" alt="" width="32" height="32">FLOPPA <span>BOOST</span></a>
+<nav aria-label="Main"><a href="/features/">Features</a><a href="/safety/">Safety</a><a href="/patch-notes/">Patch notes</a><a href="/stats/">Stats</a></nav>
+<a class="top-dl" href="/download/">Download</a>
+</div></header>
+<main id="main">
+<div class="wrap hero">
+<div class="hero-text">
+<h1>Windows, tuned for THE&nbsp;FINALS.</h1>
+<p class="lede">Floppa Boost switches off what Windows does behind your game's back: power saving, background tasks, telemetry, network adapters napping mid-fight. 106 settings, each one a switch you can flip back.</p>
+<a class="btn-dl" href="/download/">Download for Windows 11</a>
+<p class="meta">Free and open source. Version 0.66.0, updated 11 December 2026. How much it helps depends on how your PC was set up before.</p>
+</div>
+<div class="app" aria-label="Preview of the Floppa Boost app">
+<div class="app-bar"><img src="/icon.png" alt="" width="18" height="18">Floppa Boost</div>
+<ul class="app-rows" id="rows"><li><span class="switch"></span><span class="row-name">Game Mode<span class="row-state">Can be optimized</span></span></li><li><span class="switch"></span><span class="row-name">Hardware-accelerated GPU scheduling<span class="row-state">Can be optimized</span></span></li><li><span class="switch"></span><span class="row-name">Ultimate Performance power plan<span class="row-state">Can be optimized</span></span></li><li><span class="switch"></span><span class="row-name">CPU core parking off<span class="row-state">Can be optimized</span></span></li><li><span class="switch"></span><span class="row-name">Game Bar recording off<span class="row-state">Can be optimized</span></span></li><li><span class="switch"></span><span class="row-name">Network adapter never switched off to save power<span class="row-state">Can be optimized</span></span></li><li><span class="switch"></span><span class="row-name">THE FINALS traffic marked high priority<span class="row-state">Can be optimized</span></span></li><li><span class="switch"></span><span class="row-name">Telemetry service off<span class="row-state">Can be optimized</span></span></li></ul>
+<div class="app-foot"><div class="bar"><i id="bar"></i></div><div class="bar-label" id="bar-label">0 of 8 recommended boosts on</div></div>
+</div>
+</div>
+<div class="wrap"><div class="facts">
+<a class="fact" href="/features/"><b>Every switch reversible</b><span>106 switches, 68 recommended with one click. The old value is saved first; flip a switch back and it returns.</span></a>
+<a class="fact" href="/safety/"><b>Hands off the game</b><span>Only Windows settings. The anti-cheat's Memory Integrity and Secure Boot, Defender and Windows Update stay on.</span></a>
+<a class="fact" href="/patch-notes/"><b>Updates itself</b><span>It checks for a new version when it starts and every 30 minutes. 36 versions so far.</span></a>
+</div></div>
+<div class="wrap"><div class="support">
+<p><b>Free, no ads, no account.</b> Made by KianFloppa, who also makes the Floppa games. If it got you a few more frames, support the next updates.</p>
+<a class="btn-line" href="https://patreon.com/kianfloppa" rel="noopener">Support on Patreon</a>
+</div></div>
 </main>
-
-<footer>
-  <div class="wrap">
-    <p>Floppa Boost is open source under the MIT license. Source code, changelog and research notes: <a href="https://github.com/KianFloppa/floppa-boost">github.com/KianFloppa/floppa-boost</a></p>
-    <p>Not affiliated with Embark Studios. THE FINALS is a trademark of Embark Studios AB.</p>
-  </div>
-</footer>
-
-<script>
-  // the real file's hash, from the same version.json the app's updater reads
-  fetch("version.json", { cache: "no-store" })
-    .then(function (r) { return r.json(); })
-    .then(function (v) { document.getElementById("sha").textContent = v.sha256 + "  (version " + v.version + ")"; })
-    .catch(function () { document.getElementById("sha").textContent = "listed in version.json next to the download"; });
-
-  // patch notes, newest first, from the same folder the app updates from
-  (function () {
-    var months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-    function day(iso) {
-      var p = (iso || "").split("-");
-      return p.length === 3 ? (+p[2]) + " " + months[+p[1] - 1] + " " + p[0] : "";
-    }
-    function item(e) {
-      var li = document.createElement("li");
-      var v = document.createElement("div");
-      v.className = "ver";
-      v.textContent = "Version " + e.version;
-      var d = document.createElement("small");
-      d.textContent = day(e.date);
-      v.appendChild(d);
-      var p = document.createElement("p");
-      p.textContent = e.notes;
-      li.appendChild(v);
-      li.appendChild(p);
-      return li;
-    }
-    fetch("changelog.json", { cache: "no-store" })
-      .then(function (r) { return r.json(); })
-      .then(function (log) {
-        var list = document.getElementById("notes");
-        var older = document.getElementById("older");
-        list.textContent = "";
-        log.forEach(function (e, i) { (i < 6 ? list : older).appendChild(item(e)); });
-        if (log.length > 6) document.getElementById("older-box").hidden = false;
-        if (log[0] && log[0].date) document.getElementById("updated").textContent = day(log[0].date);
-      })
-      .catch(function () {
-        document.getElementById("notes").innerHTML = "<li><div class=\"ver\">Patch notes</div><p>Every change is listed in the changelog on <a href=\"https://github.com/KianFloppa/floppa-boost#changelog\">GitHub</a>.</p></li>";
-      });
-  })();
-
-  // the switches flip on once, like "Optimize the rest" in the app
-  (function () {
-    var rows = Array.prototype.slice.call(document.querySelectorAll("#rows li"));
-    var bar = document.getElementById("bar");
-    var label = document.getElementById("bar-label");
-    var total = rows.length;
-    function show() {
-      var on = rows.filter(function (li) { return li.classList.contains("on"); }).length;
-      bar.style.width = (on / total * 100) + "%";
-      label.textContent = on + " of " + total + " recommended boosts on";
-    }
-    function flip(li) {
-      li.classList.add("on");
-      li.querySelector(".row-state").textContent = "Optimized by Floppa Boost";
-      show();
-    }
-    var todo = rows.filter(function (li) { return !li.classList.contains("on"); });
-    show();
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      todo.forEach(flip);
-      return;
-    }
-    todo.forEach(function (li, i) { setTimeout(function () { flip(li); }, 900 + i * 320); });
-  })();
-</script>
+<footer class="foot"><div class="wrap">
+<nav class="f-links" aria-label="Legal and more"><a href="https://mein.online-impressum.de/kianfloppa/" rel="noopener">Legal imprint</a><a href="/privacy/">Privacy policy</a><a href="/legal/">Terms and license</a><a href="/contact/">Contact</a><a href="https://github.com/KianFloppa/floppa-boost" rel="noopener">Source code</a><a href="https://patreon.com/kianfloppa" rel="noopener">Patreon</a></nav>
+<p class="f-sites"><span>My sites:</span><a href="https://kianfloppa.pages.dev" rel="noopener">KianFloppa</a><a href="https://floppaland.com" rel="noopener">Floppaland</a><a href="https://floppamining.com" rel="noopener">Floppa Mining</a><a href="https://felony.floppaland.com" rel="noopener">Floppa Felony</a><a href="/">Floppa Boost</a></p>
+<p>The only official download address is floppaboost.pages.dev. A copy of Floppa Boost from anywhere else is not from me.</p>
+<p>&copy; 2026 KianFloppa. Not affiliated with Embark Studios or Microsoft. THE FINALS is a trademark of Embark Studios AB, Windows a trademark of Microsoft.</p>
+</div></footer>
 </body>
 </html>

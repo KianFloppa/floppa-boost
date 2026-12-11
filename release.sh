@@ -26,10 +26,8 @@ log = [e for e in log if e.get("version") != v]
 log.insert(0, {"version": v, "date": date, "notes": notes})
 json.dump(log, open(path, "w"), indent=1, ensure_ascii=False)
 PY
-UPDATED=$(TZ=Europe/Berlin LC_ALL=C date +"%-d %B %Y")
-sed -i "s#<span id=\"updated\">[^<]*</span>#<span id=\"updated\">$UPDATED</span>#" updates/index.html
-sed -i "s/Version [0-9][0-9.]*/Version $VER/" updates/index.html
-# number of boosts on the website
-COUNT=$(grep -c '^            id: "' src/tweaks.rs)
-sed -i "s#<span id=\"count\">[0-9]*</span>#<span id=\"count\">$COUNT</span>#" updates/index.html
+# the website (all pages, sitemap, feed, llms.txt) is generated from version.json, changelog.json and src/tweaks.rs
+python3 tools/build_site.py
+python3 tools/seo_check.py updates
+python3 tools/csp_check.py --lint updates
 echo "released $VER  sha256 $SHA"
