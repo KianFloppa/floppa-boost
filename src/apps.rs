@@ -18,6 +18,7 @@ pub struct Known {
 /// Feedback Hub (Insider builds need it), Edge and WebView2 (other apps depend on them),
 /// language packs and drivers' companion apps.
 pub const KNOWN: &[Known] = &[
+    Known { name: "OneDrive", title: "OneDrive", about: "Starts with Windows and syncs files in the background. Files already on this PC stay in your OneDrive folder; files kept only online stay in the cloud (onedrive.com). Remove it if you don't use OneDrive." },
     Known { name: "Microsoft.BingNews", title: "News", about: "Microsoft Start news feed. Can show news notifications." },
     Known { name: "Microsoft.BingWeather", title: "Weather", about: "Weather app. Its widget and notifications go with it." },
     Known { name: "Microsoft.BingSearch", title: "Microsoft Bing", about: "Bing search app that Windows installs next to Start search." },
@@ -53,6 +54,42 @@ fn package_name(full: &str) -> &str {
     full.split('_').next().unwrap_or(full)
 }
 
+/// OneDrive is a normal Windows program, not a Store app: its uninstaller is listed under Uninstall
+/// (per user, or for all users on some PCs).
+const ONEDRIVE_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe";
+
+fn onedrive_uninstall() -> Option<String> {
+    for root in [Root::HKCU, Root::HKLM] {
+        if let reg::Val::Str(s) = reg::read(root, ONEDRIVE_KEY, "UninstallString") {
+            if !s.trim().is_empty() {
+                return Some(s);
+            }
+        }
+    }
+    None
+}
+
+/// "C:\path with spaces\x.exe" /a /b  ->  ("C:\path with spaces\x.exe", ["/a", "/b"])
+fn split_command(cmd: &str) -> (String, Vec<String>) {
+    let c = cmd.trim();
+    let (exe, rest) = if let Some(r) = c.strip_prefix('"') {
+        match r.find('"') {
+            Some(i) => (r[..i].to_string(), &r[i + 1..]),
+            None => (r.to_string(), ""),
+        }
+    } else {
+        match c.to_ascii_lowercase().find(".exe") {
+            Some(i) => (c[..i + 4].to_string(), &c[i + 4..]),
+            None => (c.to_string(), ""),
+        }
+    };
+    (exe, rest.split_whitespace().map(String::from).collect())
+}
+
+fn win32_installed(name: &str) -> bool {
+    name == "OneDrive" && onedrive_uninstall().is_some()
+}
+
 /// Known apps that are installed for this user.
 pub fn installed() -> Vec<Installed> {
     let pk = user_packages();
@@ -60,19 +97,34 @@ pub fn installed() -> Vec<Installed> {
         .iter()
         .enumerate()
         .filter_map(|(idx, k)| {
-            pk.iter().any(|p| package_name(p).eq_ignore_ascii_case(k.name)).then_some(Installed { idx })
+            (win32_installed(k.name) || pk.iter().any(|p| package_name(p).eq_ignore_ascii_case(k.name))).then_some(Installed { idx })
         })
         .collect()
 }
 
 pub fn is_installed(name: &str) -> bool {
-    user_packages().iter().any(|p| package_name(p).eq_ignore_ascii_case(name))
+    win32_installed(name) || user_packages().iter().any(|p| package_name(p).eq_ignore_ascii_case(name))
 }
 
 /// Removes the app for the current user. Only names from KNOWN are accepted.
 pub fn remove(name: &str) -> Result<(), String> {
     if !KNOWN.iter().any(|k| k.name == name) {
         return Err("not on the list".into());
+    }
+    if name == "OneDrive" {
+        // "C:\...\OneDriveSetup.exe" /uninstall [/allusers]: start the program Windows lists with its own switches
+        let cmd = onedrive_uninstall().ok_or("OneDrive is already gone")?;
+        let (exe, args) = split_command(&cmd);
+        if !exe.to_ascii_lowercase().ends_with("onedrivesetup.exe") {
+            return Err("unexpected uninstaller entry for OneDrive".into());
+        }
+        let _ = crate::run::run("taskkill.exe", &["/f", "/im", "OneDrive.exe"], 15);
+        let argv: Vec<&str> = args.iter().map(String::as_str).collect();
+        let o = crate::run::run(&exe, &argv, 300)?;
+        if win32_installed(name) {
+            return Err(format!("the OneDrive uninstaller didn't finish ({})", o.stderr.lines().next().unwrap_or("no message").trim()));
+        }
+        return Ok(());
     }
     let o = crate::run::ps(&format!("Get-AppxPackage -Name '{name}' | Remove-AppxPackage -ErrorAction Stop"), 180)?;
     if is_installed(name) {

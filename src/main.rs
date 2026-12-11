@@ -15,7 +15,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "checked every boost against the others: a scheduled task two boosts both switched now belongs to one, Fast Startup off and slideshow pause show Not needed when they can't do anything, and Power throttling off is optional now because it works against the game.";
+pub const WHATS_NEW: &str = "new: switch off Windows parts a gaming PC doesn't need: office and kiosk services, file sharing server, IP Helper, phone connection services; remove old Windows features (legacy Media Player, printing and server extras, IE mode, VBScript, WMIC and more); drive encryption off for faster SSD writes; reserved storage off for about 7 GB. OneDrive can be removed in Startup and apps.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

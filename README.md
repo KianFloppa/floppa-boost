@@ -120,6 +120,11 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+### 0.67.0 (2026-12-11)
+- New optional boosts for Windows parts a gaming PC doesn't need: office and kiosk services (recommended), file sharing server, IP Helper, Connected Devices Platform; removable Windows features (legacy Media Player, printing extras, server network extras, IE mode / Steps Recorder / PowerShell ISE / Hello Face, VBScript, WMIC); drive encryption (BitLocker) off; reserved storage off.
+- OneDrive can be removed in Startup and apps.
+- The rule check also covers service groups and Windows features, and blocks Hyper-V, Virtual Machine Platform, Sandbox, DirectX and Defender features.
+
 ### Website (2026-12-11)
 - floppaboost.pages.dev is now several short pages instead of one long one: home, download (with the virus-warning help), all boosts, safety, patch notes, live stats, privacy policy, terms and license, contact. Built by `tools/build_site.py` from the app's own data.
 - Live stats like floppamining.com's (shared counter worker), plus download and app-update totals.

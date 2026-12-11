@@ -38,6 +38,8 @@ pub struct App {
     app_confirm: Option<&'static str>,
     app_busy: Option<&'static str>,
     app_rx: Arc<Mutex<Option<(&'static str, Result<(), String>)>>>,
+    /// last Windows-feature answer the boosts were checked against
+    win_gen: u64,
     /// what still needs a restart (kept across app starts)
     restart_state: tweaks::RestartState,
     /// switched on, but still not active after a real restart (tweak ids or "memory_integrity")
@@ -129,6 +131,7 @@ impl App {
             app_confirm: None,
             app_busy: None,
             app_rx: Arc::new(Mutex::new(None)),
+            win_gen: 0,
             restart_state: tweaks::RestartState::load(),
             stuck: Vec::new(),
             fast_startup: tweaks::fast_startup_on(),
@@ -1821,6 +1824,15 @@ impl eframe::App for App {
             } else {
                 ctx.request_repaint_after(Duration::from_millis(250));
             }
+        }
+        // Windows' feature list arrived (or changed): check the boosts again
+        let wg = tweaks::win_features_generation();
+        if wg != self.win_gen && !self.checking {
+            self.win_gen = wg;
+            self.refresh_async(&ctx);
+        }
+        if tweaks::win_features_loading() {
+            ctx.request_repaint_after(Duration::from_millis(1500));
         }
         let new_state = self.state_rx.lock().unwrap().take();
         if let Some(st) = new_state {

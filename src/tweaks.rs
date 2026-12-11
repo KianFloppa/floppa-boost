@@ -22,6 +22,7 @@ pub enum Category {
     Network,
     Storage,
     Privacy,
+    Features,
     Visual,
 }
 
@@ -34,6 +35,7 @@ impl Category {
             Category::Network => "Network",
             Category::Storage => "Storage",
             Category::Privacy => "Telemetry, ads and background services",
+            Category::Features => "Unused Windows features",
             Category::Visual => "Desktop look (optional)",
         }
     }
@@ -114,6 +116,14 @@ pub enum Kind {
     NicBuffersMax,
     /// pen handwriting recognition (Language.Handwriting capabilities + Microsoft.Ink.Handwriting packages)
     HandwritingOff,
+    /// several services at once; only_auto: only the ones Windows starts automatically are switched off
+    ServicesOff { names: &'static [&'static str], only_auto: bool },
+    /// Windows optional features (DISM names) and capabilities (name prefixes, e.g. "WMIC~") to remove
+    WinFeaturesOff { features: &'static [&'static str], caps: &'static [&'static str] },
+    /// software BitLocker / device encryption on the system drive off (decrypts)
+    BitLockerOff,
+    /// Windows' reserved storage for updates off
+    ReservedStorageOff,
 }
 
 pub struct Tweak {
@@ -1235,6 +1245,50 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::ServiceOff("PcaSvc"),
         },
         Tweak {
+            id: "kiosk_services_off",
+            name: "Office and kiosk services off",
+            desc: "Services that some Windows versions start with every boot for offices, shops and shared PCs: Distributed Transaction Coordinator, Retail Demo, Work Folders, SIM card profiles, Wi-Fi Protected Setup and the Shared PC account manager. Microsoft's own service guide marks all of them OK to disable. Only the ones your Windows starts automatically are touched.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::ServicesOff { names: &["MSDTC", "RetailDemo", "workfolderssvc", "wlpasvc", "Wcncsvc", "shpamsvc"], only_auto: true },
+        },
+        Tweak {
+            id: "lanman_server_off",
+            name: "File and printer sharing server off",
+            desc: "The Server service starts with every boot so other PCs can open shared folders and printers on this PC. Microsoft's service guide marks it OK to disable. Opening shares on other PCs keeps working; sharing folders or a printer from this PC stops until you switch it back. Optional.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::ServiceOff("LanmanServer"),
+        },
+        Tweak {
+            id: "ip_helper_off",
+            name: "IP Helper (IPv6 tunnels) off",
+            desc: "Starts with every boot to run IPv6 tunnel technologies such as Teredo for networks without native IPv6. Microsoft's service guide marks it OK to disable. THE FINALS doesn't need it; Xbox party chat and the Xbox networking check in Settings can complain without it. Optional.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::ServiceOff("iphlpsvc"),
+        },
+        Tweak {
+            id: "connected_devices_off",
+            name: "Connected Devices Platform off",
+            desc: "Two services that start with every boot to connect this PC with your phone and other devices. Microsoft's service guide marks both OK to disable. Phone Link, Nearby sharing and clipboard sync between devices stop working. Optional; fully takes effect after a restart.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: true,
+            recommended: false,
+            detect: None,
+            kind: Kind::ServicesOff { names: &["CDPSvc", "CDPUserSvc"], only_auto: false },
+        },
+        Tweak {
             id: "maps_service_off",
             name: "Downloaded Maps Manager off",
             desc: "A Windows service that starts with every boot to manage offline maps for the Maps app. Microsoft's own service guidance marks it OK to disable when no app relies on it. Only offline maps in the Maps app stop working.",
@@ -1299,6 +1353,94 @@ pub fn all() -> Vec<Tweak> {
             recommended: false,
             detect: None,
             kind: Kind::HandwritingOff,
+        },
+        Tweak {
+            id: "wmp_legacy_off",
+            name: "Legacy Windows Media Player removed",
+            desc: "Removes the old Windows Media Player and its network sharing. The new Media Player app stays and plays the same files. Switching it back reinstalls it (may need Windows Update). Optional; takes a minute, finishes after a restart.",
+            category: Category::Features,
+            impact: Impact::Low,
+            restart: true,
+            recommended: false,
+            detect: None,
+            kind: Kind::WinFeaturesOff { features: &["WindowsMediaPlayer"], caps: &["Media.WindowsMediaPlayer~"] },
+        },
+        Tweak {
+            id: "printing_extras_off",
+            name: "Printing extras removed",
+            desc: "Removes the XPS Document Writer printer, the Internet Printing Client and the Print Management console. Normal printing and Microsoft Print to PDF stay. Optional; takes a minute, finishes after a restart.",
+            category: Category::Features,
+            impact: Impact::Low,
+            restart: true,
+            recommended: false,
+            detect: None,
+            kind: Kind::WinFeaturesOff { features: &["Printing-XPSServices-Features", "Printing-Foundation-InternetPrinting-Client"], caps: &["Print.Management.Console~"] },
+        },
+        Tweak {
+            id: "network_extras_off",
+            name: "Server network extras removed",
+            desc: "Removes SMB Direct (file sharing over server network cards with RDMA, which gaming PCs don't have), Remote Differential Compression and the Work Folders client (office file sync). Normal file sharing and networking stay. Optional; takes a minute, finishes after a restart.",
+            category: Category::Features,
+            impact: Impact::Low,
+            restart: true,
+            recommended: false,
+            detect: None,
+            kind: Kind::WinFeaturesOff { features: &["SmbDirect", "MSRDC-Infrastructure", "WorkFolders-Client"], caps: &[] },
+        },
+        Tweak {
+            id: "old_tools_off",
+            name: "Old Windows tools removed",
+            desc: "Removes Internet Explorer mode in Edge, Steps Recorder (deprecated by Microsoft), the PowerShell ISE editor and Windows Hello face recognition. Keep this off if you sign in to Windows with your face through an infrared camera. Optional; takes a minute.",
+            category: Category::Features,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::WinFeaturesOff { features: &[], caps: &["Browser.InternetExplorer~", "App.StepsRecorder~", "Microsoft.Windows.PowerShell.ISE~", "Hello.Face."] },
+        },
+        Tweak {
+            id: "vbscript_off",
+            name: "VBScript removed",
+            desc: "Microsoft has deprecated VBScript and plans to switch it off by default; it's a classic way for malware to run scripts. A very old installer or tool might still need it: then switch this back. Optional; takes a minute.",
+            category: Category::Features,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::WinFeaturesOff { features: &[], caps: &["VBSCRIPT~"] },
+        },
+        Tweak {
+            id: "wmic_off",
+            name: "WMIC command-line tool removed",
+            desc: "Microsoft has deprecated the WMIC tool and new Windows installs no longer include it; PowerShell does everything it did. Removing it also takes away a tool malware likes to use. Optional; takes a minute.",
+            category: Category::Features,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::WinFeaturesOff { features: &[], caps: &["WMIC~"] },
+        },
+        Tweak {
+            id: "bitlocker_off",
+            name: "Drive encryption (BitLocker) off",
+            desc: "Windows 11 often encrypts the system drive in software, and Tom's Hardware measured up to 45% slower random writes with it on a fast SSD. This decrypts the drive in the background (the PC stays usable; it can take a while). The cost: if the PC is stolen, the files on the drive can be read. Only offered when your drive uses Windows' software encryption. Switching back opens Windows' own encryption settings, so your recovery key gets saved properly. Optional.",
+            category: Category::Storage,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::BitLockerOff,
+        },
+        Tweak {
+            id: "reserved_storage_off",
+            name: "Reserved storage off",
+            desc: "Windows keeps about 7 GB of your system drive reserved for updates. This gives that space back. Disk space only, no speed. Can't be changed while an update is waiting to install. Optional.",
+            category: Category::Storage,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::ReservedStorageOff,
         },
         Tweak {
             id: "ads_off",
@@ -1523,6 +1665,15 @@ pub struct Backup {
     pub hibernate_was_on: Option<bool>,
     /// handwriting language features Floppa Boost removed (Some = removed by Floppa Boost)
     pub handwriting_caps: Option<Vec<String>>,
+    /// Windows features / capabilities Floppa Boost removed: "boost id|f:FeatureName" or "boost id|c:Capability~Full~Name"
+    #[serde(default)]
+    pub win_features: Vec<String>,
+    /// BitLocker was on before (its encryption method), Floppa Boost decrypted the system drive
+    #[serde(default)]
+    pub bitlocker_was: Option<String>,
+    /// reserved storage was on before Floppa Boost switched it off
+    #[serde(default)]
+    pub reserved_was_on: Option<bool>,
     /// Defender exclusions Floppa Boost added (only these are removed again)
     pub defender_added: Vec<String>,
     /// animations were on before (client area, window)
@@ -1704,6 +1855,13 @@ impl Backup {
             || (id == "access_shortcuts_off" && self.access.is_some())
             || (id == "hibernate_off" && self.hibernate_was_on.is_some())
             || (id == "handwriting_off" && self.handwriting_caps.is_some())
+            || self.win_features.iter().any(|k| k.starts_with(&p))
+            || (id == "bitlocker_off" && self.bitlocker_was.is_some())
+            || (id == "reserved_storage_off" && self.reserved_was_on.is_some())
+            || all().iter().find(|t| t.id == id).map_or(false, |t| match t.kind {
+                Kind::ServicesOff { names, .. } => names.iter().any(|n| self.services.contains_key(*n)),
+                _ => false,
+            })
             || (id == "defender_exclusion" && !self.defender_added.is_empty())
             || (id == "animations_off" && self.animations.is_some())
             || (id == "net_powersave_off" && !self.net_powersave.is_empty())
@@ -2503,6 +2661,158 @@ fn remove_handwriting() -> Result<(), String> {
     Ok(())
 }
 
+// ---------------- services: shared by ServiceOff and ServicesOff ----------------
+
+fn svc_disable(name: &str, b: &mut Backup) -> Result<(), String> {
+    let mut cur = service_start(name).ok_or("this service doesn't exist on your Windows")?;
+    // 6 = our own marker for "automatic (delayed start)", so switching back restores it exactly
+    if cur == 2 && reg::read(Root::HKLM, &format!(r"SYSTEM\CurrentControlSet\Services\{name}"), "DelayedAutostart") == Val::Dword(1) {
+        cur = 6;
+    }
+    if !b.services.contains_key(name) {
+        b.services.insert(name.to_string(), cur);
+        b.save();
+    }
+    set_service_start(name, "disabled")?;
+    let _ = sc(&["stop", name]); // may already be stopped, or have running dependents (then it stops at the next restart)
+    Ok(())
+}
+
+fn svc_restore(name: &str, b: &mut Backup) -> Result<(), String> {
+    // Windows default for most of them: automatic
+    let old = b.services.remove(name).unwrap_or(2);
+    let mode = match old {
+        6 => "delayed-auto",
+        2 if name == "WSearch" => "delayed-auto",
+        2 => "auto",
+        3 => "demand",
+        4 => "disabled",
+        _ => "demand",
+    };
+    if let Err(e) = set_service_start(name, mode) {
+        b.services.insert(name.to_string(), old);
+        return Err(e);
+    }
+    if old == 2 || old == 6 {
+        let _ = sc(&["start", name]);
+    }
+    Ok(())
+}
+
+fn ps_long(cmd: &str) -> Result<String, String> {
+    let o = crate::run::ps(cmd, 900)?;
+    if o.ok && o.stderr.trim().is_empty() {
+        Ok(o.stdout)
+    } else {
+        Err(o.stderr.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("Windows didn't accept it").to_string())
+    }
+}
+
+// ---------------- Windows features, BitLocker, reserved storage ----------------
+// Asking Windows takes 5 to 20 seconds, so the answer is fetched once in the background and kept
+// for a minute. Until it's there, these boosts show "Checking Windows features". When it arrives,
+// win_features_generation() changes and the window checks all boosts again.
+
+#[derive(Clone, Default)]
+pub struct WinFeat {
+    /// enabled optional features (DISM names)
+    features: Vec<String>,
+    /// installed capabilities (full names)
+    caps: Vec<String>,
+    /// system drive: (VolumeStatus, EncryptionMethod), None when BitLocker isn't available
+    bitlocker: Option<(String, String)>,
+    /// reserved storage on? None when this Windows doesn't have it
+    reserved: Option<bool>,
+}
+
+impl WinFeat {
+    /// what is still there: "f:Name" for features, "c:Full~Name" for capabilities
+    fn present(&self, features: &[&str], caps: &[&str]) -> Vec<String> {
+        let mut out: Vec<String> = features.iter().filter(|f| self.features.iter().any(|x| x.eq_ignore_ascii_case(f))).map(|f| format!("f:{f}")).collect();
+        for c in caps {
+            out.extend(self.caps.iter().filter(|x| x.to_ascii_lowercase().starts_with(&c.to_ascii_lowercase())).map(|x| format!("c:{x}")));
+        }
+        out
+    }
+}
+
+static WINFEAT: std::sync::Mutex<Option<WinFeat>> = std::sync::Mutex::new(None);
+static WINFEAT_LOADING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static WINFEAT_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static WINFEAT_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+pub fn win_features_loading() -> bool {
+    WINFEAT_LOADING.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+pub fn win_features_generation() -> u64 {
+    WINFEAT_GEN.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+fn query_win_features() -> Option<WinFeat> {
+    let script = "$ErrorActionPreference='SilentlyContinue'; \
+        $f = @(Get-WindowsOptionalFeature -Online | Where-Object { $_.State -eq 'Enabled' } | ForEach-Object { $_.FeatureName }); \
+        $c = @(Get-WindowsCapability -Online | Where-Object { $_.State -eq 'Installed' } | ForEach-Object { $_.Name }); \
+        $v = Get-BitLockerVolume -MountPoint $env:SystemDrive; \
+        $r = Get-WindowsReservedStorageState; \
+        [pscustomobject]@{ f = $f; c = $c; bs = if ($v) { [string]$v.VolumeStatus } else { '' }; bm = if ($v) { [string]$v.EncryptionMethod } else { '' }; r = if ($r) { [string]$r.ReservedStorageState } else { '' } } | ConvertTo-Json -Compress -Depth 3";
+    let o = crate::run::ps(script, 180).ok()?;
+    let j: serde_json::Value = serde_json::from_str(o.stdout.trim()).ok()?;
+    let list = |k: &str| -> Vec<String> {
+        match &j[k] {
+            serde_json::Value::Array(a) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
+            serde_json::Value::String(x) => vec![x.clone()],
+            _ => vec![],
+        }
+    };
+    let features = list("f");
+    let caps = list("c");
+    if features.is_empty() && caps.is_empty() {
+        return None; // DISM busy or blocked: ask again later instead of treating everything as removed
+    }
+    let bs = j["bs"].as_str().unwrap_or("").to_string();
+    let bm = j["bm"].as_str().unwrap_or("").to_string();
+    let r = j["r"].as_str().unwrap_or("");
+    Some(WinFeat {
+        features,
+        caps,
+        bitlocker: if bs.is_empty() { None } else { Some((bs, bm)) },
+        reserved: match r { "Enabled" => Some(true), "Disabled" => Some(false), _ => None },
+    })
+}
+
+/// the cached answer; starts a background query when there is none or it's older than a minute
+fn win_features() -> Option<WinFeat> {
+    let cached = WINFEAT.lock().unwrap().clone();
+    let old = WINFEAT_AT.lock().unwrap().map_or(true, |t| t.elapsed().as_secs() > 60);
+    if (cached.is_none() || old) && !WINFEAT_LOADING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        std::thread::spawn(|| {
+            let w = query_win_features();
+            *WINFEAT_AT.lock().unwrap() = Some(std::time::Instant::now());
+            if let Some(w) = w {
+                *WINFEAT.lock().unwrap() = Some(w);
+                WINFEAT_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            WINFEAT_LOADING.store(false, std::sync::atomic::Ordering::SeqCst);
+        });
+    }
+    cached
+}
+
+/// waits for a fresh answer (used right before changing something)
+fn load_win_features() -> Option<WinFeat> {
+    let w = query_win_features()?;
+    *WINFEAT.lock().unwrap() = Some(w.clone());
+    *WINFEAT_AT.lock().unwrap() = Some(std::time::Instant::now());
+    Some(w)
+}
+
+/// after a change: ask Windows again in the background
+fn reload_win_features() {
+    *WINFEAT_AT.lock().unwrap() = None;
+    let _ = win_features();
+}
+
 pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
     if (t.id == "telemetry_level" || t.id == "diagtrack_off" || t.id == "telemetry_traces_off") && insider_pc() {
         return Some("Skipped: this PC gets Windows Insider preview builds, and Microsoft only delivers those while optional diagnostic data is on. If you switched this on earlier and new Insider builds stopped arriving, switch it back off.");
@@ -2527,6 +2837,25 @@ pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
     }
     if t.id == "slideshow_paused" && desktop_state().map_or(false, |(_, _, kind)| kind.is_some() && kind != Some(2)) {
         return Some("Not needed: your desktop background isn't a slideshow.");
+    }
+    if let Kind::ServicesOff { names, .. } = t.kind {
+        if names.iter().all(|n| service_start(n).is_none()) {
+            return Some("Not needed: none of these services are part of your Windows version.");
+        }
+    }
+    if matches!(t.kind, Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff) {
+        match win_features() {
+            None => return Some("Checking Windows features..."),
+            Some(w) => match t.kind {
+                Kind::BitLockerOff => match &w.bitlocker {
+                    None => return Some("Not needed: BitLocker isn't available on this Windows."),
+                    Some((_, m)) if m.to_ascii_lowercase().contains("hardware") => return Some("Not needed: your SSD encrypts by itself (hardware encryption), which costs no speed."),
+                    _ => {}
+                },
+                Kind::ReservedStorageOff if w.reserved.is_none() => return Some("Not needed: this Windows has no reserved storage."),
+                _ => {}
+            },
+        }
     }
     if let Kind::ServiceOff(name) = t.kind {
         if service_start(name).is_none() {
@@ -2949,6 +3278,10 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::IntModOff => intmod_props().iter().all(|p| p.value == p.off),
         Kind::NicBuffersMax => nic_buffer_props().iter().all(|p| p.value == p.off),
         Kind::HandwritingOff => !handwriting_installed(),
+        Kind::ServicesOff { names, only_auto } => names.iter().filter_map(|n| service_start(n)).all(|v| if *only_auto { v != 2 } else { v == 4 }),
+        Kind::WinFeaturesOff { features, caps } => win_features().map_or(false, |w| w.present(features, caps).is_empty()),
+        Kind::BitLockerOff => win_features().and_then(|w| w.bitlocker).map_or(false, |(st, _)| st == "FullyDecrypted" || st == "DecryptionInProgress"),
+        Kind::ReservedStorageOff => win_features().and_then(|w| w.reserved) == Some(false),
         Kind::DevicePowerOff => {
             let d = device_power_states();
             !d.is_empty() && d.iter().all(|(_, on)| !on)
@@ -3329,7 +3662,7 @@ fn apply_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<()
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff => apply_extra(t, b)?,
         Kind::CompatClean => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             for (root, name, old, cleaned) in compat_entries(f) {
@@ -3557,18 +3890,58 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             }
             ps("Set-MpPreference -EnableLowCpuPriority $true -ScanAvgCPULoadFactor 30")?;
         }
-        Kind::ServiceOff(name) => {
-            let mut cur = service_start(name).ok_or("this service doesn't exist on your Windows")?;
-            // 6 = our own marker for "automatic (delayed start)", so switching back restores it exactly
-            if cur == 2 && reg::read(Root::HKLM, &format!(r"SYSTEM\CurrentControlSet\Services\{name}"), "DelayedAutostart") == Val::Dword(1) {
-                cur = 6;
-            }
-            if !b.services.contains_key(*name) {
-                b.services.insert(name.to_string(), cur);
+        Kind::ServiceOff(name) => svc_disable(name, b)?,
+        Kind::ServicesOff { names, only_auto } => {
+            let todo: Vec<String> = names
+                .iter()
+                .filter(|n| service_start(n).map_or(false, |v| if *only_auto { v == 2 } else { v != 4 }))
+                .map(|n| n.to_string())
+                .filter(|n| !b.is_refused(t.id, n))
+                .collect();
+            apply_each(b, t.id, todo, |n| n.clone(), |b, n| svc_disable(n, b))?;
+        }
+        Kind::WinFeaturesOff { features, caps } => {
+            let w = load_win_features().ok_or("Windows didn't say which features are installed (try again in a minute)")?;
+            let todo: Vec<String> = w.present(features, caps).into_iter().filter(|k| !b.is_refused(t.id, k)).collect();
+            let r = apply_each(b, t.id, todo, |k| k.clone(), |b, k| {
+                let (kind, name) = k.split_at(2);
+                let q = name.replace('\'', "''");
+                let cmd = if kind == "f:" {
+                    format!("Disable-WindowsOptionalFeature -Online -FeatureName '{q}' -NoRestart -WarningAction SilentlyContinue | Out-Null")
+                } else {
+                    format!("Remove-WindowsCapability -Online -Name '{q}' -WarningAction SilentlyContinue | Out-Null")
+                };
+                ps_long(&cmd)?;
+                let key = format!("{}|{k}", t.id);
+                if !b.win_features.contains(&key) {
+                    b.win_features.push(key);
+                }
+                b.save();
+                Ok(())
+            });
+            reload_win_features();
+            r?;
+        }
+        Kind::BitLockerOff => {
+            let w = load_win_features().ok_or("Windows didn't say whether the drive is encrypted (try again in a minute)")?;
+            let (st, method) = w.bitlocker.ok_or("BitLocker isn't available on this Windows")?;
+            if b.bitlocker_was.is_none() {
+                b.bitlocker_was = Some(format!("{st} {method}"));
                 b.save();
             }
-            set_service_start(name, "disabled")?;
-            let _ = sc(&["stop", name]); // may already be stopped
+            ps_long("Disable-BitLocker -MountPoint $env:SystemDrive -WarningAction SilentlyContinue | Out-Null")?;
+            reload_win_features();
+        }
+        Kind::ReservedStorageOff => {
+            if b.reserved_was_on.is_none() {
+                b.reserved_was_on = Some(true);
+                b.save();
+            }
+            let r = ps_long("Set-WindowsReservedStorageState -State Disabled -WarningAction SilentlyContinue | Out-Null");
+            reload_win_features();
+            r.map_err(|e| if e.to_lowercase().contains("in use") || e.contains("0x800f0975") {
+                "Windows is using the reserved space for an update right now. Install pending updates, restart, then try again.".to_string()
+            } else { e })?;
         }
         Kind::TasksOff(list) => {
             let todo: Vec<String> = task_states(list).into_iter().filter(|(k, enabled)| *enabled && !b.is_refused(t.id, k)).map(|(k, _)| k).collect();
@@ -3740,21 +4113,58 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             let (low, load) = b.defender_scan.take().unwrap_or((false, 50));
             ps(&format!("Set-MpPreference -EnableLowCpuPriority ${} -ScanAvgCPULoadFactor {}", if low { "true" } else { "false" }, load.clamp(5, 100)))?;
         }
-        Kind::ServiceOff(name) => {
-            // Windows default for DiagTrack: automatic
-            let old = b.services.remove(*name).unwrap_or(2);
-            let mode = match old {
-                6 => "delayed-auto",
-                2 if *name == "WSearch" => "delayed-auto",
-                2 => "auto",
-                3 => "demand",
-                4 => "disabled",
-                _ => "demand",
-            };
-            set_service_start(name, mode)?;
-            if old == 2 || old == 6 {
-                let _ = sc(&["start", name]);
+        Kind::ServiceOff(name) => svc_restore(name, b)?,
+        Kind::ServicesOff { names, .. } => {
+            let mut first_err = None;
+            let todo: Vec<&str> = names.iter().copied().filter(|n| b.services.contains_key(*n)).collect();
+            for n in todo {
+                if let Err(e) = svc_restore(n, b) {
+                    first_err.get_or_insert(e);
+                }
             }
+            if let Some(e) = first_err {
+                return Err(e);
+            }
+        }
+        Kind::WinFeaturesOff { .. } => {
+            let p = format!("{}|", t.id);
+            let mine: Vec<String> = b.win_features.iter().filter(|k| k.starts_with(&p)).cloned().collect();
+            let mut first_err = None;
+            for key in mine {
+                let k = &key[p.len()..];
+                let (kind, name) = k.split_at(2);
+                let q = name.replace('\'', "''");
+                let cmd = if kind == "f:" {
+                    format!("Enable-WindowsOptionalFeature -Online -FeatureName '{q}' -All -NoRestart -WarningAction SilentlyContinue | Out-Null")
+                } else {
+                    format!("Add-WindowsCapability -Online -Name '{q}' -WarningAction SilentlyContinue | Out-Null")
+                };
+                match ps_long(&cmd) {
+                    Ok(_) => {
+                        b.win_features.retain(|x| x != &key);
+                        b.save();
+                    }
+                    Err(e) => {
+                        first_err.get_or_insert(if kind == "c:" { format!("{e} (getting it back needs Windows Update: are you online?)") } else { e });
+                    }
+                }
+            }
+            reload_win_features();
+            if let Some(e) = first_err {
+                return Err(e);
+            }
+        }
+        Kind::BitLockerOff => {
+            // turning encryption on again is left to Windows' own settings, which save the recovery key properly
+            let _ = crate::run::run("control.exe", &["/name", "Microsoft.BitLockerDriveEncryption"], 10);
+            b.bitlocker_was = None;
+            b.save();
+            return Err("Turn encryption back on in the window that just opened. Windows then saves your recovery key properly (Floppa Boost doesn't handle recovery keys).".into());
+        }
+        Kind::ReservedStorageOff => {
+            ps_long("Set-WindowsReservedStorageState -State Enabled -WarningAction SilentlyContinue | Out-Null")?;
+            b.reserved_was_on = None;
+            reload_win_features();
         }
         Kind::TasksOff(list) => {
             // only this boost's tasks (the telemetry and the diagnostic boost share one backup list)
@@ -3870,7 +4280,7 @@ fn revert_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff => revert_extra(t, b)?,
         Kind::DefenderProcess => {
             restore_list(&mut b.defender_proc_added, |_| false, |p| ps(&format!("Remove-MpPreference -ExclusionProcess '{}'", p.replace('\'', "''"))).map(|_| ()))?;
         }

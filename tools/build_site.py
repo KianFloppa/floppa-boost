@@ -254,7 +254,7 @@ def download():
          main, crumb="Download")
 
 
-CAT_ORDER = ["Gaming", "Power", "Network", "Input", "Storage", "Privacy", "Visual"]
+CAT_ORDER = ["Gaming", "Power", "Network", "Input", "Storage", "Privacy", "Features", "Visual"]
 CAT_TEXT = {
     "Gaming": "Game Mode, GPU scheduling, windowed-game optimizations, THE FINALS on the fast GPU with high CPU and network priority, Game Bar recording off.",
     "Power": "Ultimate Performance plan, no core parking, no CPU frequency cap or throttling, USB, PCI Express and SSD power saving off.",
@@ -262,10 +262,11 @@ CAT_TEXT = {
     "Input": "Mouse acceleration off and the Sticky Keys pop-up gone, so a held Shift never throws you out of a fight.",
     "Storage": "Disk power saving, file system bookkeeping and the background services that read the disk while you play.",
     "Privacy": "Telemetry, diagnostics, ads, widgets, Recall and Windows services nobody needs on a gaming PC.",
+    "Features": "Old or office-only parts of Windows you can remove: legacy Media Player, printing and server extras, deprecated tools like VBScript and WMIC. Each one can be installed again.",
     "Visual": "Animations and effects off for a snappier desktop. Optional: your games don't get faster from these.",
 }
 CAT_TEXT_SHORT = {"Gaming": "gaming and graphics", "Power": "power and CPU", "Network": "network", "Input": "mouse and keyboard",
-                  "Storage": "storage", "Privacy": "telemetry, ads and background services", "Visual": "desktop look"}
+                  "Storage": "storage", "Privacy": "telemetry, ads and background services", "Features": "unused Windows features", "Visual": "desktop look"}
 
 
 def features():

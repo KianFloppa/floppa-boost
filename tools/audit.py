@@ -72,6 +72,21 @@ for k, v in power.items():
 svc = collections.defaultdict(set)
 for m in re.finditer(r'ServiceOff\("([^"]+)"\)', boost_part):
     svc[m.group(1).lower()].add(owner(m.start()))
+for m in re.finditer(r'ServicesOff \{ names: &\[([^\]]*)\]', boost_part):
+    for n in re.findall(r'"([^"]+)"', m.group(1)):
+        svc[n.lower()].add(owner(m.start()))
+# Windows features and capabilities
+feat = collections.defaultdict(set)
+for m in re.finditer(r'WinFeaturesOff \{ features: &\[([^\]]*)\], caps: &\[([^\]]*)\]', boost_part):
+    for n in re.findall(r'"([^"]+)"', m.group(1) + m.group(2)):
+        feat[n.lower()].add(owner(m.start()))
+for k, v in feat.items():
+    if len(v) > 1:
+        problems.append(f"Windows feature {k} is removed by several boosts: {sorted(v)}")
+never = ["virtualmachineplatform", "hypervisorplatform", "microsoft-hyper-v", "directx", "containers-disposableclientvm", "windows-defender"]
+for k in feat:
+    if any(k.startswith(x) for x in never):
+        problems.append(f"Windows feature {k} is off limits (anti-cheat, games or security)")
 for k, v in svc.items():
     if len(v) > 1:
         problems.append(f"service {k} is switched off by several boosts: {sorted(v)}")
@@ -111,4 +126,4 @@ if problems:
     for p in problems:
         print("  -", p)
     sys.exit(1)
-print(f"Floppa Boost rule check passed: {len(ids)} boosts, {len(reg)} registry values, {len(tasks)} tasks, {len(power)} power settings, {len(svc)} services")
+print(f"Floppa Boost rule check passed: {len(ids)} boosts, {len(reg)} registry values, {len(tasks)} tasks, {len(power)} power settings, {len(svc)} services, {len(feat)} Windows features")
