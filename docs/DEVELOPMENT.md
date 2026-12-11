@@ -56,7 +56,7 @@ cargo build --release   # target/x86_64-pc-windows-gnu/release/FloppaBoost.exe
 - Same standards as the other KianFloppa sites (their `SECURITY.md` and `INDEXING.md`, in the `floppatreasure-site` repo): strict security headers in `updates/_headers` with no inline scripts (every script is a file in `/assets/`), `python3 tools/seo_check.py updates` and `python3 tools/csp_check.py updates` must pass, sitemap `lastmod` only changes when a page really changed (`tools/site_lastmod.json`), no emoji or symbol glyphs.
 - Counters: same daily one-way hash as the other sites, totals only. Downloads count once per device per day; the app's updater (user agent `FloppaBoost/<version>`) counts as "app-update". The privacy policy describes exactly this; keep it true.
 - Contact: the email address is deliberately not written into this repo; the contact page and privacy policy point to the legal imprint and https://floppaland.com/contact/, which list it.
-- Search engines: Bing's site code (`msvalidate.01`, same on every KianFloppa site) is on the home page; IndexNow key file at the root. Still to do by the owner in Chrome: add the site to Google Search Console (upload the `google<id>.html` file it gives into `updates/` or add its meta tag via `extra_head` in `home()`), submit `sitemap.xml`, and add the site in Bing Webmaster Tools.
+- Search engines (done 2026-12-11): Google Search Console verified with `updates/googlee3e2342532254b80.html` (written by the generator; never remove it) and `sitemap.xml` submitted; Bing Webmaster Tools verified with the `msvalidate.01` meta tag on the home page and `sitemap.xml` submitted; IndexNow pings changed pages on every push.
 
 ## Rules set by the owner
 
