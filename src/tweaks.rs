@@ -476,11 +476,11 @@ pub fn all() -> Vec<Tweak> {
         Tweak {
             id: "power_throttling_off",
             name: "Power throttling off",
-            desc: "Stops Windows from slowing down background apps on efficiency cores (Discord, voice chat, recording). Mostly matters on laptops and Intel 12th gen or newer. Restart recommended.",
+            desc: "Stops Windows from running background apps in its power-saving mode (EcoQoS). Only worth it if a background app you rely on gets slowed down, for example OBS recording while minimized, or Discord on an Intel 12th gen or newer CPU with efficiency cores. Otherwise leave it: Microsoft explains that throttled background work leaves more thermal headroom for the game in the foreground, which also fits the \"background workers yield to the game\" boost. Optional; restart recommended.",
             category: Category::Power,
             impact: Impact::Low,
             restart: true,
-            recommended: true,
+            recommended: false,
             detect: None,
             kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", name: "PowerThrottlingOff", on: d(1), default_off: Val::Missing, when_missing: d(0) }]),
         },
@@ -1034,7 +1034,7 @@ pub fn all() -> Vec<Tweak> {
         Tweak {
             id: "telemetry_tasks_off",
             name: "Telemetry scheduled tasks off",
-            desc: "Disables the background tasks that scan your PC and send compatibility and usage data: Microsoft Compatibility Appraiser (CompatTelRunner.exe, known for sudden CPU spikes), CEIP Consolidator / USB CEIP, Autochk proxy, feedback (SIUF) and error-report queue tasks. Only tasks that exist on your build are touched. Monthly security updates are not affected.",
+            desc: "Disables the background tasks that scan your PC and send compatibility and usage data: Microsoft Compatibility Appraiser (CompatTelRunner.exe, known for sudden CPU spikes), CEIP Consolidator / USB CEIP, feedback (SIUF) and error-report queue tasks. Only tasks that exist on your build are touched. Monthly security updates are not affected.",
             category: Category::Privacy,
             impact: Impact::Medium,
             restart: false,
@@ -1046,7 +1046,6 @@ pub fn all() -> Vec<Tweak> {
                 (r"\Microsoft\Windows\Application Experience\", "ProgramDataUpdater"),
                 (r"\Microsoft\Windows\Customer Experience Improvement Program\", "Consolidator"),
                 (r"\Microsoft\Windows\Customer Experience Improvement Program\", "UsbCeip"),
-                (r"\Microsoft\Windows\Autochk\", "Proxy"),
                 (r"\Microsoft\Windows\Feedback\Siuf\", "DmClient"),
                 (r"\Microsoft\Windows\Feedback\Siuf\", "DmClientOnScenarioDownload"),
                 (r"\Microsoft\Windows\Windows Error Reporting\", "QueueReporting"),
@@ -2522,6 +2521,12 @@ pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
     }
     if t.id == "brave_background_off" && !browser_installed(r"BraveSoftware\Brave-Browser\Application\brave.exe") {
         return Some("Not needed: Brave isn't installed.");
+    }
+    if t.id == "fast_startup_off" && hibernate_on() == Some(false) {
+        return Some("Not needed: hibernation is off, and Fast Startup can't run without it.");
+    }
+    if t.id == "slideshow_paused" && desktop_state().map_or(false, |(_, _, kind)| kind.is_some() && kind != Some(2)) {
+        return Some("Not needed: your desktop background isn't a slideshow.");
     }
     if let Kind::ServiceOff(name) = t.kind {
         if service_start(name).is_none() {
