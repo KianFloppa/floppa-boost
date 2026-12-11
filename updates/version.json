@@ -1,7 +1,7 @@
 {
-  "version": "0.65.0",
-  "sha256": "444fb81838dc78b3982538e6effd9559a9da9fe05e81d7add67aebca1170176f",
+  "version": "0.66.0",
+  "sha256": "9f5fa7c314009db4dbc82ca0d0f4d41f2a8db296576349433dbbfc374fdc485e",
   "file": "FloppaBoost.exe",
-  "notes": "Windows AI Fabric service can be switched off, freeing the memory its local AI models can hold, and so can the Program Compatibility Assistant service. Cross Device Experience Host (Mobile devices) can be removed in Startup and apps. The background workers boost no longer touches Office, Adobe, Dropbox, Opera and Firefox updaters; their old settings are put back.",
+  "notes": "Every boost was checked against the others. A scheduled task that two boosts both switched now belongs to one, so switching one back can't undo the other. Fast Startup off and the slideshow pause show Not needed when they can't do anything on your PC. Power throttling off is now optional: it works against the game and is only useful for apps like OBS recording in the background.",
   "date": "2026-12-11"
 }
