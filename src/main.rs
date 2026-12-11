@@ -15,7 +15,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: switch off Windows parts a gaming PC doesn't need: office and kiosk services, file sharing server, IP Helper, phone connection services; remove old Windows features (legacy Media Player, printing and server extras, IE mode, VBScript, WMIC and more); drive encryption off for faster SSD writes; reserved storage off for about 7 GB. OneDrive can be removed in Startup and apps.";
+pub const WHATS_NEW: &str = "new: lock screen widgets off; stop Chrome and Edge downloading a 4 GB AI model; block apps from loading Windows' AI models; no Office.com files in File Explorer, no online tips in Settings, no app reopening after a restart; LLMNR off; remove Fax and Scan, Math Input Panel, OpenSSH Client and the Recall feature. Startup and apps can now remove Office, Journal, Whiteboard and promoted apps like Spotify, TikTok, Netflix and Candy Crush.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

@@ -120,6 +120,12 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+### 0.68.0 (2026-12-11)
+- New boosts: lock screen widgets off (recommended); Chrome and Edge don't download their ~4 GB local AI model; apps can't load Windows' on-device AI models; no Office.com files in File Explorer Home; no online tips in Settings; apps aren't reopened after a restart; LLMNR off.
+- Removable Windows features: Fax and Scan, Math Input Panel, OpenSSH Client, the Recall feature.
+- Windows features that aren't installed now show "Not needed" instead of looking switched on.
+- Startup and apps can remove Microsoft Office (Click-to-Run, with Office's own uninstaller), Microsoft Journal, Whiteboard and promoted apps (Spotify, TikTok, Instagram, Facebook, Disney+, Prime Video, Netflix, LinkedIn, Candy Crush), each only shown when installed.
+
 ### 0.67.0 (2026-12-11)
 - New optional boosts for Windows parts a gaming PC doesn't need: office and kiosk services (recommended), file sharing server, IP Helper, Connected Devices Platform; removable Windows features (legacy Media Player, printing extras, server network extras, IE mode / Steps Recorder / PowerShell ISE / Hello Face, VBScript, WMIC); drive encryption (BitLocker) off; reserved storage off.
 - OneDrive can be removed in Startup and apps.

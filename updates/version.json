@@ -1,7 +1,7 @@
 {
-  "version": "0.67.0",
-  "sha256": "9524d09820a78d3d218468881d709d7f6b57f97943bd62c8bd0e6c41e240a4d6",
+  "version": "0.68.0",
+  "sha256": "df9493d95cefd5600b626a8401f8ee1a82859c8947f7a364f04bc84004bd77b0",
   "file": "FloppaBoost.exe",
-  "notes": "Switch off Windows parts a gaming PC doesn't need: office and kiosk services, the file sharing server, IP Helper and the phone connection services. Remove old Windows features you don't use: the legacy Media Player, printing and server extras, Internet Explorer mode, Steps Recorder, VBScript, WMIC and more. Turn off drive encryption for faster SSD writes, or reserved storage for about 7 GB of space. OneDrive can now be removed in Startup and apps. All of it is optional and can be switched back.",
+  "notes": "Lock screen widgets off; Chrome and Edge no longer download their 4 GB local AI model; apps can't load Windows' AI models; no Office.com files in File Explorer, no online tips in Settings, no app reopening after a restart; LLMNR off. Remove Fax and Scan, Math Input Panel, OpenSSH Client and the Recall feature. Startup and apps can remove Office, Journal, Whiteboard and promoted apps (Spotify, TikTok, Netflix, Candy Crush and more).",
   "date": "2026-12-11"
 }

@@ -1633,8 +1633,8 @@ impl App {
                 });
             }
             ui.add_space(14.0);
-            ui.label(RichText::new("Preinstalled Windows apps").strong().size(16.0));
-            ui.label("Apps Windows puts on every PC that a gaming PC rarely needs. Removing one takes it off Installed apps and the Start menu for your account. Each can be reinstalled from the Microsoft Store.");
+            ui.label(RichText::new("Preinstalled apps").strong().size(16.0));
+            ui.label("Apps that Windows or the PC maker puts on many PCs and that a gaming PC rarely needs; only the ones installed here are shown. Store apps are removed for your account and can be reinstalled from the Microsoft Store. OneDrive and Office are removed with their own uninstallers and can be downloaded again from Microsoft.");
             ui.label(RichText::new("Not listed and never removed here: Xbox and Game Bar, Store, Photos, Paint, Notepad, Calculator, Snipping Tool, Media Player, Sticky Notes, Feedback Hub, Edge.").weak());
             ui.add_space(6.0);
             let busy = self.app_busy;

@@ -1,13 +1,16 @@
-//! Preinstalled Microsoft Store apps that a gaming PC rarely needs.
-//! Only a fixed, curated list is offered; everything is removed for the current user only
-//! (`Remove-AppxPackage`) and can be reinstalled from the Microsoft Store.
+//! Preinstalled apps that a gaming PC rarely needs.
+//! Only a fixed, curated list is offered. Store apps are removed for the current user only
+//! (`Remove-AppxPackage`) and can be reinstalled from the Microsoft Store; OneDrive and Office are
+//! normal programs and are removed with their own uninstallers.
 
 use crate::reg::{self, Root};
 
 const REPO: &str = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
 
 pub struct Known {
-    /// package name (the part of the package full name before the first '_')
+    /// package name (the part of the package full name before the first '_').
+    /// A leading '*' matches any publisher prefix: "*Netflix" = name ends with "Netflix",
+    /// "*Instagram*" = name contains "Instagram" (the same app ships under different publisher ids).
     pub name: &'static str,
     pub title: &'static str,
     pub about: &'static str,
@@ -39,6 +42,20 @@ pub const KNOWN: &[Known] = &[
     Known { name: "Microsoft.ZuneVideo", title: "Movies & TV", about: "Old video player and store; Media Player plays videos too." },
     Known { name: "Microsoft.WindowsMaps", title: "Maps", about: "Offline maps app, retired by Microsoft." },
     Known { name: "Microsoft.Windows.DevHome", title: "Dev Home", about: "Developer dashboard, retired by Microsoft." },
+    Known { name: "Microsoft.MicrosoftJournal", title: "Microsoft Journal", about: "Handwritten notes app for pens. Keep it if you write notes in it." },
+    Known { name: "Microsoft.Whiteboard", title: "Microsoft Whiteboard", about: "Drawing board for pens and meetings; boards are kept in your Microsoft account." },
+    Known { name: "Office", title: "Microsoft Office", about: "Word, Excel, PowerPoint and Outlook as installed programs, including the Microsoft 365 trial many PCs come with, and its Click-to-Run service that runs in the background. This removes Office itself, also a paid one: keep it if you use Office. Office's own uninstaller opens and asks first. Your documents stay." },
+    Known { name: "*SpotifyMusic", title: "Spotify", about: "Promoted app that Windows or the PC maker installed. Starts with Windows. Keep it if you use it." },
+    Known { name: "*TikTok", title: "TikTok", about: "Promoted app that Windows or the PC maker installed." },
+    Known { name: "*Instagram*", title: "Instagram", about: "Promoted app that Windows or the PC maker installed." },
+    Known { name: "*.Facebook", title: "Facebook", about: "Promoted app that Windows or the PC maker installed." },
+    Known { name: "Disney.37853FC22B2CE", title: "Disney+", about: "Promoted app that Windows or the PC maker installed. Downloaded episodes are removed with it." },
+    Known { name: "*PrimeVideo", title: "Prime Video", about: "Promoted app that Windows or the PC maker installed. Downloaded videos are removed with it." },
+    Known { name: "*Netflix", title: "Netflix", about: "Promoted app that Windows or the PC maker installed. Downloaded episodes are removed with it." },
+    Known { name: "*LinkedInforWindows", title: "LinkedIn", about: "Promoted app that Windows or the PC maker installed." },
+    Known { name: "king.com.CandyCrushSaga", title: "Candy Crush Saga", about: "Promoted game that Windows installed by itself." },
+    Known { name: "king.com.CandyCrushSodaSaga", title: "Candy Crush Soda Saga", about: "Promoted game that Windows installed by itself." },
+    Known { name: "king.com.CandyCrushFriends", title: "Candy Crush Friends Saga", about: "Promoted game that Windows installed by itself." },
 ];
 
 pub struct Installed {
@@ -52,6 +69,18 @@ fn user_packages() -> Vec<String> {
 
 fn package_name(full: &str) -> &str {
     full.split('_').next().unwrap_or(full)
+}
+
+fn name_matches(pkg: &str, pattern: &str) -> bool {
+    let p = pkg.to_ascii_lowercase();
+    let w = pattern.to_ascii_lowercase();
+    match w.strip_prefix('*') {
+        Some(rest) => match rest.strip_suffix('*') {
+            Some(mid) => p.contains(mid),
+            None => p.ends_with(rest),
+        },
+        None => p == w,
+    }
 }
 
 /// OneDrive is a normal Windows program, not a Store app: its uninstaller is listed under Uninstall
@@ -86,8 +115,31 @@ fn split_command(cmd: &str) -> (String, Vec<String>) {
     (exe, rest.split_whitespace().map(String::from).collect())
 }
 
+/// Office (Click-to-Run) lists one uninstaller per product, e.g.
+/// "C:\...\ClickToRun\OfficeClickToRun.exe" scenario=install scenariosubtype=ARP ... productstoremove=O365HomePremRetail.16_de-de_x-none ...
+const UNINSTALL: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
+
+fn is_office_uninstaller(cmd: &str) -> bool {
+    let c = cmd.to_ascii_lowercase();
+    c.contains("officeclicktorun.exe") && c.contains("scenariosubtype=arp") && c.contains("productstoremove=")
+}
+
+fn office_uninstallers() -> Vec<String> {
+    reg::subkeys(Root::HKLM, UNINSTALL)
+        .into_iter()
+        .filter_map(|k| match reg::read(Root::HKLM, &format!(r"{UNINSTALL}\{k}"), "UninstallString") {
+            reg::Val::Str(s) if is_office_uninstaller(&s) => Some(s),
+            _ => None,
+        })
+        .collect()
+}
+
 fn win32_installed(name: &str) -> bool {
-    name == "OneDrive" && onedrive_uninstall().is_some()
+    match name {
+        "OneDrive" => onedrive_uninstall().is_some(),
+        "Office" => !office_uninstallers().is_empty(),
+        _ => false,
+    }
 }
 
 /// Known apps that are installed for this user.
@@ -97,13 +149,13 @@ pub fn installed() -> Vec<Installed> {
         .iter()
         .enumerate()
         .filter_map(|(idx, k)| {
-            (win32_installed(k.name) || pk.iter().any(|p| package_name(p).eq_ignore_ascii_case(k.name))).then_some(Installed { idx })
+            (win32_installed(k.name) || pk.iter().any(|p| name_matches(package_name(p), k.name))).then_some(Installed { idx })
         })
         .collect()
 }
 
 pub fn is_installed(name: &str) -> bool {
-    win32_installed(name) || user_packages().iter().any(|p| package_name(p).eq_ignore_ascii_case(name))
+    win32_installed(name) || user_packages().iter().any(|p| name_matches(package_name(p), name))
 }
 
 /// Removes the app for the current user. Only names from KNOWN are accepted.
@@ -123,6 +175,25 @@ pub fn remove(name: &str) -> Result<(), String> {
         let o = crate::run::run(&exe, &argv, 300)?;
         if win32_installed(name) {
             return Err(format!("the OneDrive uninstaller didn't finish ({})", o.stderr.lines().next().unwrap_or("no message").trim()));
+        }
+        return Ok(());
+    }
+    if name == "Office" {
+        // one product after the other; Office's own uninstaller shows its window and asks first
+        let cmds = office_uninstallers();
+        if cmds.is_empty() {
+            return Err("Office is already gone".into());
+        }
+        for cmd in cmds {
+            let (exe, args) = split_command(&cmd);
+            if !exe.to_ascii_lowercase().ends_with("officeclicktorun.exe") {
+                return Err("unexpected uninstaller entry for Office".into());
+            }
+            let argv: Vec<&str> = args.iter().map(String::as_str).collect();
+            crate::run::run(&exe, &argv, 3600)?;
+        }
+        if win32_installed(name) {
+            return Err("Office's uninstaller is still open or was cancelled. Finish it there, then press Refresh.".into());
         }
         return Ok(());
     }
