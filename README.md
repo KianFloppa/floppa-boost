@@ -120,6 +120,12 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+### Next release (waiting for approval)
+- New: Windows AI Fabric service off (local AI models that can hold GBs of RAM), Program Compatibility Assistant service off.
+- Startup and apps: Cross Device Experience Host ("Mobile devices") can be removed.
+- Background workers boost no longer touches Office, Adobe, Dropbox, Opera and Firefox updaters (old values restored).
+- Service boosts for services your Windows doesn't have show "Not needed".
+
 ### 0.64.0 (2026-12-11)
 - New: Windows services that start with every boot but aren't needed on a gaming PC, each switchable back: Downloaded Maps Manager (recommended), AutoPlay detection, Print Spooler, Mail and calendar sync, Distributed Link Tracking (optional). Microsoft marks them OK to disable.
 - Start search boost: also stops Cloud content search (OneDrive, Outlook, work account).

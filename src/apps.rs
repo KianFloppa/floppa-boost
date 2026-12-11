@@ -33,6 +33,7 @@ pub const KNOWN: &[Known] = &[
     Known { name: "MSTeams", title: "Microsoft Teams", about: "Teams chat app; often starts with Windows." },
     Known { name: "Microsoft.MicrosoftOfficeHub", title: "Microsoft 365 Copilot", about: "Office hub app (links to Office online). Installed Office apps stay." },
     Known { name: "Microsoft.Copilot", title: "Copilot", about: "Microsoft's AI chat app." },
+    Known { name: "MicrosoftWindows.CrossDevice", title: "Cross Device Experience Host", about: "Background helper for phone features (\"Mobile devices\" in Task Manager's startup list). Remove it if you never connect a phone to this PC." },
     Known { name: "Microsoft.YourPhone", title: "Phone Link", about: "Connects an Android phone or iPhone. Keep it if you use it." },
     Known { name: "Microsoft.ZuneVideo", title: "Movies & TV", about: "Old video player and store; Media Player plays videos too." },
     Known { name: "Microsoft.WindowsMaps", title: "Maps", about: "Offline maps app, retired by Microsoft." },

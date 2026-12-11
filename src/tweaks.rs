@@ -205,7 +205,7 @@ pub fn all() -> Vec<Tweak> {
         Tweak {
             id: "background_workers_low",
             name: "Windows' background workers yield to the game",
-            desc: "Update installers and Windows Update's scan agents, the .NET optimizer, the compatibility scanner, the search indexer, System Restore, Office's update service and the Edge / Chrome / Brave / Opera / Firefox / OneDrive / Dropbox / Adobe updaters can start while you play. Windows now starts them with below-normal CPU priority and low disk priority (Image File Execution Options, the same Windows mechanism as the THE FINALS priority boost), so when they run they wait for the game instead of competing with it. They still do their work, and at full speed when the PC is otherwise idle. Nothing touches the game, Windows Defender or Windows Update itself.",
+            desc: "Update installers and Windows Update's scan agents, the .NET optimizer, the compatibility scanner, the search indexer, System Restore and the Edge / Chrome / Brave / OneDrive updaters can start while you play. Windows now starts them with below-normal CPU priority and low disk priority (Image File Execution Options, the same Windows mechanism as the THE FINALS priority boost), so when they run they wait for the game instead of competing with it. They still do their work, and at full speed when the PC is otherwise idle. Nothing touches the game, Windows Defender or Windows Update itself.",
             category: Category::Gaming,
             impact: Impact::Low,
             restart: false,
@@ -248,16 +248,6 @@ pub fn all() -> Vec<Tweak> {
                 RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\UsoClient.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
                 RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\WaaSMedicAgent.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
                 RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\WaaSMedicAgent.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
-                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\OfficeClickToRun.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
-                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\OfficeClickToRun.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
-                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\AdobeARM.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
-                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\AdobeARM.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
-                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\DropboxUpdate.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
-                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\DropboxUpdate.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
-                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\opera_autoupdate.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
-                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\opera_autoupdate.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
-                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\maintenanceservice.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
-                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\maintenanceservice.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
             ]),
         },
         Tweak {
@@ -1224,6 +1214,28 @@ pub fn all() -> Vec<Tweak> {
             ]),
         },
         Tweak {
+            id: "ai_fabric_off",
+            name: "Windows AI Fabric service off",
+            desc: "Windows 11's local AI service (WSAIFabricSvc) starts with every boot and can launch WorkloadsSessionHost processes that keep AI models in memory, on some PCs several GB of RAM (MSI support article, Microsoft community reports). It serves AI features such as Recall, Click to Do and AI search in Settings. Switching it off frees that memory; those AI features stop until you switch it back. Only shown on Windows versions that have it.",
+            category: Category::Privacy,
+            impact: Impact::Medium,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::ServiceOff("WSAIFabricSvc"),
+        },
+        Tweak {
+            id: "pca_service_off",
+            name: "Program Compatibility Assistant service off",
+            desc: "The service behind the Program Compatibility Assistant starts with every boot and watches programs you start for known compatibility problems. Microsoft's service guidance marks it OK to disable, and the Program Compatibility Assistant off policy above already switches the assistant itself off, so the service has nothing left to do.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: false,
+            recommended: true,
+            detect: None,
+            kind: Kind::ServiceOff("PcaSvc"),
+        },
+        Tweak {
             id: "maps_service_off",
             name: "Downloaded Maps Manager off",
             desc: "A Windows service that starts with every boot to manage offline maps for the Maps app. Microsoft's own service guidance marks it OK to disable when no app relies on it. Only offline maps in the Maps app stop working.",
@@ -1603,6 +1615,22 @@ impl Backup {
             }
             self.save();
         }
+        // 0.63.0 only: non-gaming updaters (Office, Adobe, Dropbox, Opera, Firefox) taken back out at the user's request
+        let retired_workers: Vec<String> = self.reg.keys().filter(|k| k.starts_with("background_workers_low|") && RETIRED_WORKERS.iter().any(|e| k.contains(&format!(r"\{e}\PerfOptions|")))).cloned().collect();
+        if !retired_workers.is_empty() {
+            for k in &retired_workers {
+                let parts: Vec<&str> = k.split('|').collect();
+                if parts.len() == 4 {
+                    if let Some(old) = self.reg.get(k).cloned() {
+                        if reg::write(Root::HKLM, parts[2], parts[3], &old).is_ok() {
+                            self.reg.remove(k);
+                        }
+                    }
+                }
+            }
+            self.save();
+            log_change("Background workers boost: Office, Adobe, Dropbox, Opera and Firefox updaters are back at their normal priority");
+        }
         let shader: Vec<String> = self.reg.keys().filter(|k| k.starts_with("shader_cache_keep|")).cloned().collect();
         let indexer: Vec<String> = self.reg.keys().filter(|k| k.starts_with("indexer_respects_gaming|")).cloned().collect();
         let ducking: Vec<String> = self.reg.keys().filter(|k| k.starts_with("audio_ducking_off|")).cloned().collect();
@@ -1686,6 +1714,8 @@ impl Backup {
             || (id == "search_indexing_off" && self.services.contains_key("WSearch"))
             || (id == "sysmain_off" && self.services.contains_key("SysMain"))
             || (id == "maps_service_off" && self.services.contains_key("MapsBroker"))
+            || (id == "ai_fabric_off" && self.services.contains_key("WSAIFabricSvc"))
+            || (id == "pca_service_off" && self.services.contains_key("PcaSvc"))
             || (id == "autoplay_service_off" && self.services.contains_key("ShellHWDetection"))
             || (id == "spooler_off" && self.services.contains_key("Spooler"))
             || (id == "mail_sync_off" && self.services.contains_key("OneSyncSvc"))
@@ -1712,6 +1742,8 @@ impl Backup {
             || (id == "nic_buffers_max" && !self.nic_buffers.is_empty())
     }
 }
+
+const RETIRED_WORKERS: [&str; 5] = ["OfficeClickToRun.exe", "AdobeARM.exe", "DropboxUpdate.exe", "opera_autoupdate.exe", "maintenanceservice.exe"];
 
 fn reg_key(id: &str, r: &RegSet) -> String {
     format!("{id}|{:?}|{}|{}", r.root, r.path, r.name)
@@ -2490,6 +2522,11 @@ pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
     }
     if t.id == "brave_background_off" && !browser_installed(r"BraveSoftware\Brave-Browser\Application\brave.exe") {
         return Some("Not needed: Brave isn't installed.");
+    }
+    if let Kind::ServiceOff(name) = t.kind {
+        if service_start(name).is_none() {
+            return Some("Not needed: this service isn't part of your Windows version.");
+        }
     }
     if dual_ccd_x3d() && (t.id == "power_plan" || t.id == "core_parking_off") {
         return Some("Skipped on your AMD X3D CPU: it needs the Balanced plan and core parking to keep THE FINALS on the 3D V-Cache cores. Use \"Windows power mode: Best performance\" instead.");
