@@ -42,7 +42,7 @@ cargo build --release   # target/x86_64-pc-windows-gnu/release/FloppaBoost.exe
 1. Bump `version` in `Cargo.toml`, set `WHATS_NEW` in `src/main.rs` (shown once after the app updates).
 2. Add the technical entry to the README changelog and the sources to `research/RESEARCH.md`.
 3. `./release.sh "plain-language patch note"`. It first runs `tools/audit.py` and the logic tests and stops on any failure, then builds, copies the exe to `updates/`, writes `version.json` (version, SHA-256, notes, date), adds the note to `updates/changelog.json` (the website's patch notes) and updates the version, date and boost count on the website.
-4. Commit and push to `main`. About 90 seconds later Cloudflare has deployed it; check `https://floppaboost.pages.dev/version.json` and the SHA-256 of the live exe. Every installed copy updates itself within 30 minutes.
+4. Commit and push to `main`, then tag the commit: `git tag vX.Y.Z && git push origin vX.Y.Z`. About 90 seconds later Cloudflare has deployed it; check `https://floppaboost.pages.dev/version.json` and the SHA-256 of the live exe. Every installed copy updates itself within 30 minutes.
 
 **The owner approves every release.** Prepare new boosts on a branch, show the list, and only release after a clear yes.
 
