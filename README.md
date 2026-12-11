@@ -120,7 +120,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
-### Next release (waiting for approval)
+### 0.65.0 (2026-12-11)
 - New: Windows AI Fabric service off (local AI models that can hold GBs of RAM), Program Compatibility Assistant service off.
 - Startup and apps: Cross Device Experience Host ("Mobile devices") can be removed.
 - Background workers boost no longer touches Office, Adobe, Dropbox, Opera and Firefox updaters (old values restored).

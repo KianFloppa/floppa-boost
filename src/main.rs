@@ -15,7 +15,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: unused Windows services that start with every boot can be switched off (Maps download service, AutoPlay, Print Spooler, mail sync, link tracking). The Microsoft Ink Handwriting entries can be removed for good. Startup and apps tab: remove preinstalled apps like News, Weather, Clipchamp or Teams. Start search no longer searches cloud content.";
+pub const WHATS_NEW: &str = "new: Windows AI Fabric service off (frees the memory its local AI models can hold) and Program Compatibility Assistant service off. Cross Device Experience Host can be removed in Startup and apps. The background workers boost no longer touches Office, Adobe, Dropbox, Opera and Firefox updaters.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)
