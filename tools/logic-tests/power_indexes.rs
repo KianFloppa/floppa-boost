@@ -1,0 +1,5 @@
+// powercfg /query output parsing, English and German Windows (tweaks.rs)
+// @use src/tweaks.rs parse_setting_indexes
+#[test] fn english() { let o = "    Power Setting GUID: 191f65b5  (ATI PowerPlay Settings)\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Maximize Battery Life\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Maximize Performance\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000000\n"; assert_eq!(parse_setting_indexes(o), vec![0,1]); }
+#[test] fn german() { let o = "      Index der m\u{f6}glichen Einstellung: 000\n      Anzeigename der m\u{f6}glichen Einstellung: Aus\n      Index der m\u{f6}glichen Einstellung: 002\n    Index der aktuellen Wechselstromeinstellung: 0x00000002\n"; assert_eq!(parse_setting_indexes(o), vec![0,2]); }
+#[test] fn range() { let o = "      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0x00000064\n      Possible Settings units: %\n    Current AC Power Setting Index: 0x00000064\n"; assert!(parse_setting_indexes(o).is_empty()); }

@@ -4,6 +4,10 @@
 # Usage: ./release.sh "what changed"
 set -euo pipefail
 cd "$(dirname "$0")"
+# owner rules + no two boosts changing the same thing (fails the release on any problem)
+python3 tools/audit.py
+# logic tests (Linux copies of the Windows-independent parts)
+./tools/logic-tests/run.sh
 cargo build --release
 VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
 mkdir -p updates

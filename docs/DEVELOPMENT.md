@@ -11,14 +11,17 @@ A Windows 11 tweak app in Rust (egui) tuned for THE FINALS. Every boost is a swi
 | Path | What it is |
 |---|---|
 | `src/tweaks.rs` | Every boost (`all()`), status checks, apply / revert with backup, restart bookkeeping, restore point |
-| `src/ui.rs` | The interface: Overview, Boost, Clean up, THE FINALS, Startup apps tabs |
+| `src/ui.rs` | The interface: Overview, Boost, Clean up, THE FINALS, Startup and apps tabs |
 | `src/checks.rs` | Read-only PC checks (refresh rate, disks, HAGS state, code integrity, virtualization, shader cache reset, game file unpacking) |
 | `src/startup.rs` | Startup apps (Run keys, Startup folders, Store app startup tasks), program services, program scheduled tasks |
+| `src/apps.rs` | Preinstalled Store apps that can be removed one by one (fixed list, current user only, reinstall via the Store) |
 | `src/clean.rs` | Clean up tab |
 | `src/update.rs` | Self-update (version.json, SHA-256 check, swap and restart) |
 | `src/adlx.rs` | Restore-only helper: puts back AMD driver values that 0.56.0 changed. Never extend it (see rules) |
 | `src/run.rs`, `src/reg.rs` | Running Windows tools with a time limit; registry access |
 | `updates/` | The website and update files, served by Cloudflare Pages (project `floppaboost`, built from this folder on every push to `main`) |
+| `tools/audit.py` | Rule check run before every release: no two boosts changing the same registry value, task, power setting or service, no symbol glyphs in UI text, none of the forbidden areas (bcdedit, timers, VBS / Memory Integrity, Secure Boot, AMD driver keys, game process) |
+| `tools/logic-tests/` | Logic tests that run on Linux; each file pulls the real functions out of `src/` (`// @use src/file.rs name`), so they never test an old copy |
 | `research/RESEARCH.md` | Every boost's sources, and every idea that was checked and rejected, with the reason |
 | `README.md` | User-facing overview and the full technical changelog |
 
@@ -32,13 +35,13 @@ apt install gcc-mingw-w64-x86-64
 cargo build --release   # target/x86_64-pc-windows-gnu/release/FloppaBoost.exe
 ```
 
-`cargo test` does not run on Linux (winit). Logic is tested with small standalone copies: `rustc --edition 2021 --test file.rs`. Wine in the build environment crashed on start, so nothing has been run on real Windows except by the owner and their friends; treat every new boost as untested until they report back.
+`cargo test` does not run on Linux (winit). Logic is tested with `./tools/logic-tests/run.sh`, which cuts the functions under test out of the current source and compiles them with `rustc --test`; add a test file there with `// @use src/<file>.rs <function>` lines. Wine in the build environment crashed on start, so nothing has been run on real Windows except by the owner and their friends; treat every new boost as untested until they report back.
 
 ## Releasing
 
 1. Bump `version` in `Cargo.toml`, set `WHATS_NEW` in `src/main.rs` (shown once after the app updates).
 2. Add the technical entry to the README changelog and the sources to `research/RESEARCH.md`.
-3. `./release.sh "plain-language patch note"`. It builds, copies the exe to `updates/`, writes `version.json` (version, SHA-256, notes, date), adds the note to `updates/changelog.json` (the website's patch notes) and updates the version, date and boost count on the website.
+3. `./release.sh "plain-language patch note"`. It first runs `tools/audit.py` and the logic tests and stops on any failure, then builds, copies the exe to `updates/`, writes `version.json` (version, SHA-256, notes, date), adds the note to `updates/changelog.json` (the website's patch notes) and updates the version, date and boost count on the website.
 4. Commit and push to `main`. About 90 seconds later Cloudflare has deployed it; check `https://floppaboost.pages.dev/version.json` and the SHA-256 of the live exe. Every installed copy updates itself within 30 minutes.
 
 **The owner approves every release.** Prepare new boosts on a branch, show the list, and only release after a clear yes.
@@ -60,7 +63,9 @@ cargo build --release   # target/x86_64-pc-windows-gnu/release/FloppaBoost.exe
 
 Add a `Tweak` to `all()` in `src/tweaks.rs` (id, name, plain description with the trade-off, category, impact, restart, recommended, kind). Most boosts are `Kind::Reg` (registry values with the value that counts as "on", the Windows default and the value assumed when missing), `Kind::TasksOff`, `Kind::ServiceOff`, power settings or adapter properties. Rules the code relies on:
 
-- No two boosts write the same registry value, power setting, service or task.
+- No two boosts write the same registry value, power setting, service or task (`tools/audit.py` enforces it).
+- A boost that can't do anything on a PC (its service isn't installed, the thing it switches off is already gone because of another boost) returns a "Not needed: ..." reason from `not_available_reason`, unless Floppa Boost switched it on earlier (then it stays switchable back).
+- A boost must not work against another one (0.66: "Power throttling off" was demoted because it fights "background workers yield to the game"). Check the neighbours before adding one.
 - Boosts that share a backup list (scheduled tasks) need their own `is_*_task` matcher in `Backup::has`.
 - Adapter, device and task boosts go through `apply_each`, so an item that Windows refuses is remembered and skipped instead of blocking the boost.
 - Registry keys that Windows protects from administrators (Windows Search, audio endpoint FxProperties) can't be written; check that a key is writable before building on it.
@@ -68,6 +73,9 @@ Add a `Tweak` to `all()` in `src/tweaks.rs` (id, name, plain description with th
 
 ## Open items
 
+- Debloat rounds 0.64-0.66 (services, handwriting removal, preinstalled apps, AI Fabric service, audit fixes) are untested on real Windows. If the Ink Handwriting entries come back after that boost, look at the task `\Microsoft\Windows\LanguageComponentsInstaller\ReconcileLanguageResources` first.
+
 - Waiting for real-Windows confirmation: restart tracking and the Memory Integrity diagnosis (0.59.0), the Store app and program task sections of the Startup apps tab, the four boosts from 0.62.0.
 - The owner hasn't decided whether "Graphics power settings at maximum" (an AMD power-plan entry), "Windows doesn't swap your graphics driver" and the shader cache button count as touching AMD drivers.
-- Branch `next-round` on GitHub is merged into `main` and can be deleted.
+- Branches `next-round`, `next-round-2` ... `next-round-5` and `polish` on GitHub are merged into `main` and can be deleted (deleting branches needs the owner's OK).
+- Each release is tagged `vX.Y.Z` on the commit that published it.
