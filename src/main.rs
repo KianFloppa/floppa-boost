@@ -15,7 +15,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: Windows AI Fabric service off (frees the memory its local AI models can hold) and Program Compatibility Assistant service off. Cross Device Experience Host can be removed in Startup and apps. The background workers boost no longer touches Office, Adobe, Dropbox, Opera and Firefox updaters.";
+pub const WHATS_NEW: &str = "checked every boost against the others: a scheduled task two boosts both switched now belongs to one, Fast Startup off and slideshow pause show Not needed when they can't do anything, and Power throttling off is optional now because it works against the game.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

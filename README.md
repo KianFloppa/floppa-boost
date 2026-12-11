@@ -120,7 +120,7 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
-### Next release (waiting for approval)
+### 0.66.0 (2026-12-11)
 - Audit: a scheduled task that two boosts both switched is now in only one, so switching one boost back can't undo the other.
 - "Fast Startup off" shows "Not needed" when hibernation is off; "Wallpaper slideshow paused" shows "Not needed" without a slideshow.
 - "Power throttling off" is now optional: it works against the game and the background-workers boost; only useful for apps like OBS recording in the background.
