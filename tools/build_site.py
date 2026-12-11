@@ -182,7 +182,7 @@ def home():
     main = f"""<div class="wrap hero">
 <div class="hero-text">
 <h1>Windows, tuned for THE&nbsp;FINALS.</h1>
-<p class="lede">Floppa Boost switches off what Windows does behind your game's back: power saving, background tasks, telemetry, network adapters napping mid-fight. {N} settings, each one a switch you can flip back.</p>
+<p class="lede">Floppa Boost turns off the Windows settings that cost frames, cause stutter or add input lag in THE FINALS: power saving, background tasks, telemetry and more. {N} switches, and every one can be switched back.</p>
 <a class="btn-dl" href="/download/">Download for Windows 11</a>
 <p class="meta">Free and open source. Version {VER}, updated {UPDATED}. How much it helps depends on how your PC was set up before.</p>
 </div>
@@ -198,7 +198,7 @@ def home():
 <a class="fact" href="/patch-notes/"><b>Updates itself</b><span>It checks for a new version when it starts and every 30 minutes. {len(LOG)} versions so far.</span></a>
 </div></div>
 <div class="wrap"><div class="support">
-<p><b>Free, no ads, no account.</b> Made by KianFloppa, who also makes the Floppa games. If it got you a few more frames, support the next updates.</p>
+<p><b>Free, no ads, no account.</b> Made by KianFloppa. Support on Patreon means more time for Floppa Boost and my other game projects and content.</p>
 <a class="btn-line" href="{PATREON}" rel="noopener">Support on Patreon</a>
 </div></div>"""
     page("/", "Floppa Boost: Windows tuned for THE FINALS",
@@ -216,7 +216,7 @@ def download():
 </div>
 <div class="warn">
 <h2>Expect a virus warning and an admin prompt</h2>
-<p>Floppa Boost changes a lot of Windows at once: power plans, services, scheduled tasks, network adapters, Defender settings. That is exactly what antivirus programs watch for. It also isn't code-signed yet, because a signing certificate costs money every year. So your browser, Windows SmartScreen and some antivirus programs will flag it. It's a false alarm, and every line of the code is <a href="{GITHUB}" rel="noopener">public on GitHub</a>.</p>
+<p>Floppa Boost changes a lot of Windows at once: power plans, services, scheduled tasks, network adapters, Defender settings. That is exactly what antivirus programs watch for. It also isn't code-signed yet, because a signing certificate costs money every year. Your browser, Windows SmartScreen and some antivirus programs will flag it anyway. It's a false alarm, and all of the code is <a href="{GITHUB}" rel="noopener">public on GitHub</a>.</p>
 <ol class="steps">
 <li>Your browser says the file isn't commonly downloaded: choose <b>Keep</b>.</li>
 <li>Windows says <b>Windows protected your PC</b>: click <b>More info</b>, then <b>Run anyway</b>.</li>
@@ -309,7 +309,7 @@ def safety():
 <section><h2>What it does for safety</h2><ul class="ticks">
 <li><b>Restore point first</b><span>"Optimize the rest" makes a Windows restore point before it changes anything (once a day), and there's a button for one any time.</span></li>
 <li><b>Every old value backed up</b><span>Switch a boost off and your original setting comes back. "Revert everything" does it for all of them.</span></li>
-<li><b>No restart for nothing</b><span>Settings that are already active are left alone, so it never asks for a restart that changes nothing.</span></li>
+<li><b>No unneeded restarts</b><span>Settings that are already active are left alone, so it never asks for a restart that changes nothing.</span></li>
 <li><b>Shows what you already had</b><span>The overview tells apart what was optimized before, what Floppa Boost changed and what's left.</span></li>
 <li><b>Checked before every release</b><span>An automatic check stops a release if two boosts change the same setting or anything touches the areas on the right.</span></li>
 </ul></section>
@@ -375,7 +375,7 @@ def stats():
 def privacy():
     main = f"""<div class="wrap narrow prose">
 <h1>Privacy policy</h1>
-<p class="lede">Short version: no cookies, no tracking, no ads, no accounts, and the app sends no telemetry. Last updated 11 December 2026.</p>
+<p class="lede">No cookies, no tracking, no ads, no accounts, and the app sends no telemetry. Last updated 11 December 2026.</p>
 <h2>1. Who is responsible</h2>
 <p>KianFloppa, with address and email in the <a href="{IMPRINT}" rel="noopener">legal imprint</a>. You can also write through the <a href="/contact/">contact page</a>.</p>
 <h2>2. Hosting</h2>
@@ -420,7 +420,7 @@ def legal():
 def contact():
     main = f"""<div class="wrap narrow prose">
 <h1>Contact</h1>
-<p class="lede">Something not working, a question, or press and business? Get in touch.</p>
+<p class="lede">For problems, questions, press and business.</p>
 <div class="two">
 <section><h2>Email</h2><p>My email address is on my <a href="{CONTACT}" rel="noopener">main contact page</a> and in the <a href="{IMPRINT}" rel="noopener">legal imprint</a>. It's for problems, questions, press and business; I usually reply within a few days.</p></section>
 <section><h2>Bugs and ideas</h2><p>Public bug reports and ideas are welcome as <a href="{GITHUB}/issues" rel="noopener">issues on GitHub</a>. For quick questions there's the <a href="{DISCORD}" rel="noopener">Floppa Discord</a>.</p></section>
