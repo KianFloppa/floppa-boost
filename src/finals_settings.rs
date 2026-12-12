@@ -285,7 +285,7 @@ bUseVSync=False
 ResolutionSizeX=2560
 ResolutionSizeY=1440
 FullscreenMode=1
-FrameRateLimit=165.000000
+FrameRateLimit=167.000000
 bIdleEnergySavingEnabled=True
 bInactiveWindowEnergySavingEnabled=True
 
