@@ -6,6 +6,7 @@ mod apps;
 mod checks;
 mod clean;
 mod clip;
+mod finals_settings;
 mod reg;
 mod run;
 mod startup;
@@ -15,7 +16,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "Clean up got four new items (Windows setup leftovers, graphics driver crash reports, THE FINALS crash files, older restore points), a total on the clean button, a result list with free space before and after, and it remembers your ticks.";
+pub const WHATS_NEW: &str = "new on the THE FINALS tab: Game settings. Change the game's menu settings while the game is closed, with a backup before every save, and My comp settings to put your own settings back after a patch resets them.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

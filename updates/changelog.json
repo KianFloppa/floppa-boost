@@ -1,5 +1,10 @@
 [
  {
+  "version": "0.80.0",
+  "date": "2026-12-12",
+  "notes": "New on the THE FINALS tab: Game settings. Change the game's menu settings (window mode, FPS limit, quality, energy saving and more) while the game is closed, with a backup before every save. My comp settings puts your own settings back after a patch resets them."
+ },
+ {
   "version": "0.79.0",
   "date": "2026-12-12",
   "notes": "Clean up: four new items (Windows setup leftovers after feature and Insider updates, graphics driver crash reports, THE FINALS crash files and old logs, older restore points), the clean button shows the total, a result list with free space before and after, empty items are folded but still cleaned, and your ticks are remembered."

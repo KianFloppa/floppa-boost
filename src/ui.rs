@@ -100,6 +100,12 @@ pub struct App {
     reapplying: bool,
     /// "What didn't work" window: title and (boost, reason) for every problem
     report: Option<(String, Vec<(String, String)>)>,
+    /// THE FINALS settings file: as on disk, the edited copy, my comp settings; loaded once
+    gs_disk: Option<crate::finals_settings::Ini>,
+    gs_edit: Option<crate::finals_settings::Ini>,
+    gs_comp: Option<crate::finals_settings::Ini>,
+    gs_loaded: bool,
+    gs_confirm_comp: bool,
     /// automatic update checks on (shared with the updater thread)
     auto_update: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -226,6 +232,11 @@ impl App {
             confirm_all: false,
             reapplying: false,
             report: None,
+            gs_disk: None,
+            gs_edit: None,
+            gs_comp: None,
+            gs_loaded: false,
+            gs_confirm_comp: false,
             auto_update: Arc::new(std::sync::atomic::AtomicBool::new(true)),
         };
         tweaks::LEAVE_DEFENDER.store(app.settings.leave_defender, std::sync::atomic::Ordering::SeqCst);
@@ -1665,6 +1676,8 @@ impl App {
                 }
             }
 
+            self.game_settings(ui);
+
             ui.add_space(10.0);
             ui.label(RichText::new("Left out on purpose").strong().size(16.0).color(ACCENT));
             for (name, why) in [
@@ -1686,6 +1699,178 @@ impl App {
             ui.label("Floppa Boost only changes Windows settings. It does not need to stay open while you play, so close it before starting the game.");
             ui.label("Embark's rules list \"custom overlays\" and overclocking software among third-party tools that can be flagged. Close those before playing THE FINALS.");
         });
+    }
+
+    fn gs_load(&mut self) {
+        use crate::finals_settings as fs;
+        self.gs_loaded = true;
+        self.gs_disk = fs::Ini::load(&fs::path());
+        self.gs_edit = self.gs_disk.clone();
+        self.gs_comp = fs::Ini::load(&fs::comp_path());
+        // first time: your current settings become "my comp settings"
+        if self.gs_comp.is_none() {
+            if let Some(d) = &self.gs_disk {
+                if fs::save_comp(d).is_ok() {
+                    self.gs_comp = Some(d.clone());
+                }
+            }
+        }
+    }
+
+    fn gs_write(&mut self, ini: crate::finals_settings::Ini, what: &str) {
+        match crate::finals_settings::save(&ini) {
+            Ok(()) => {
+                tweaks::log_change(&format!("THE FINALS settings: {what}"));
+                self.say(format!("THE FINALS settings saved ({what}). They apply the next time the game starts."), true);
+                self.gs_load();
+            }
+            Err(e) => self.say(format!("THE FINALS settings not saved: {e}"), false),
+        }
+    }
+
+    /// THE FINALS tab: the game's own menu settings, edited while the game is closed
+    fn game_settings(&mut self, ui: &mut egui::Ui) {
+        use crate::finals_settings as fs;
+        if !self.gs_loaded {
+            self.gs_load();
+        }
+        ui.add_space(10.0);
+        ui.label(RichText::new("Game settings").strong().size(16.0).color(ACCENT));
+        ui.label(RichText::new("The same settings as the game's menu, saved in its settings file (GameUserSettings.ini). Only while THE FINALS is closed: the game reads them when it starts, and nothing touches the running game. A backup is made before every save. Engine.ini is never changed. Field of View and sensitivity aren't in this file, change those in the game.").small().weak());
+        let Some(mut edit) = self.gs_edit.clone() else {
+            ui.colored_label(AMBER, "THE FINALS' settings file wasn't found. Start the game once, then press Reload.");
+            if ui.button("Reload").clicked() {
+                self.gs_load();
+            }
+            return;
+        };
+        let mut group = "";
+        for d in fs::defs() {
+            if d.group != group {
+                group = d.group;
+                ui.add_space(4.0);
+                ui.label(RichText::new(group).strong());
+            }
+            let raw = edit.get(d.section, d.key).unwrap_or_default();
+            let mut v = fs::value(&d, &raw).unwrap_or(0.0);
+            let before = v;
+            ui.horizontal_wrapped(|ui| {
+                ui.add_sized([260.0, 18.0], egui::Label::new(d.label));
+                match d.kind {
+                    fs::Kind::Level => {
+                        let names = ["Low", "Medium", "High", "Epic"];
+                        let cur = names.get(v as usize).copied().unwrap_or("Custom");
+                        egui::ComboBox::from_id_salt(d.key).selected_text(cur).show_ui(ui, |ui| {
+                            for (i, n) in names.iter().enumerate() {
+                                ui.selectable_value(&mut v, i as f64, *n);
+                            }
+                        });
+                    }
+                    fs::Kind::Window => {
+                        let names = ["Fullscreen", "Borderless Fullscreen", "Windowed"];
+                        let cur = names.get(v as usize).copied().unwrap_or("Custom");
+                        egui::ComboBox::from_id_salt(d.key).selected_text(cur).show_ui(ui, |ui| {
+                            for (i, n) in names.iter().enumerate() {
+                                ui.selectable_value(&mut v, i as f64, *n);
+                            }
+                        });
+                    }
+                    fs::Kind::Bool => {
+                        let mut on = v != 0.0;
+                        if toggle(ui, &mut on).clicked() {
+                            v = if on { 1.0 } else { 0.0 };
+                        }
+                        ui.label(if on { "On" } else { "Off" });
+                    }
+                    fs::Kind::Number { min, max, float } => {
+                        ui.add(egui::DragValue::new(&mut v).range(min..=max).speed(1.0).max_decimals(if float { 0 } else { 0 }));
+                    }
+                }
+            });
+            if v != before {
+                let s = fs::format(&d, v);
+                edit.set(d.section, d.key, &s);
+                for a in d.also {
+                    edit.set(d.section, a, &s);
+                }
+            }
+        }
+        self.gs_edit = Some(edit.clone());
+        let disk = self.gs_disk.clone().unwrap_or_default();
+        let pending = fs::diff(&disk, &edit);
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            let label = if pending.is_empty() { "No changes".to_string() } else { format!("Save {} to the game", plural(pending.len(), "change", "changes")) };
+            if ui.add_enabled(!pending.is_empty(), egui::Button::new(RichText::new(label).strong()).fill(Color32::from_rgb(0, 80, 110))).clicked() {
+                self.gs_write(edit.clone(), &format!("{} changed", plural(pending.len(), "setting", "settings")));
+            }
+            if !pending.is_empty() && ui.button("Discard changes").clicked() {
+                self.gs_edit = self.gs_disk.clone();
+            }
+            if ui.button("Reload").on_hover_text("Reads the file again, e.g. after changing settings in the game").clicked() {
+                self.gs_load();
+            }
+            if let Some(b) = fs::last_backup() {
+                if ui.button("Undo last save").on_hover_text("Puts the settings file from before the last save back").clicked() {
+                    if let Some(old) = fs::Ini::load(&b) {
+                        self.gs_write(old, "last save undone");
+                    }
+                }
+            }
+        });
+        if !pending.is_empty() {
+            for (l, o, n) in &pending {
+                ui.label(RichText::new(format!("{l}: {o} -> {n}")).small().color(BLUE));
+            }
+        }
+
+        ui.add_space(6.0);
+        ui.label(RichText::new("My comp settings").strong());
+        match self.gs_comp.clone() {
+            None => {
+                ui.label(RichText::new("Not saved yet.").small().weak());
+            }
+            Some(comp) => {
+                let d = fs::diff(&disk, &comp);
+                if d.is_empty() {
+                    ui.label(RichText::new("The game uses your comp settings right now.").small().color(ACCENT));
+                } else {
+                    ui.label(RichText::new(format!("{} differ from your comp settings (for example after a patch reset them):", plural(d.len(), "setting", "settings"))).small().color(AMBER));
+                    for (l, o, n) in &d {
+                        ui.label(RichText::new(format!("{l}: {o} -> {n}")).small());
+                    }
+                    if !self.gs_confirm_comp {
+                        if ui.button(RichText::new("Put my comp settings back").strong()).clicked() {
+                            self.gs_confirm_comp = true;
+                        }
+                    } else {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.colored_label(AMBER, "Save these values to the game?");
+                            if ui.button("Yes").clicked() {
+                                self.gs_confirm_comp = false;
+                                let mut ini = disk.clone();
+                                fs::merge(&mut ini, &comp);
+                                self.gs_write(ini, "comp settings put back");
+                            }
+                            if ui.button("Cancel").clicked() {
+                                self.gs_confirm_comp = false;
+                            }
+                        });
+                    }
+                }
+            }
+        }
+        if ui.button("Save the game's current settings as my comp settings").clicked() {
+            if let Some(d) = &self.gs_disk {
+                match fs::save_comp(d) {
+                    Ok(()) => {
+                        self.gs_comp = Some(d.clone());
+                        self.say("Saved as your comp settings", true);
+                    }
+                    Err(e) => self.say(format!("Couldn't save comp settings: {e}"), false),
+                }
+            }
+        }
     }
 
     /// Background updater: checks on start and every 30 minutes (or when "Check for updates" is

@@ -120,6 +120,12 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+### 0.80.0 (2026-12-12)
+- **THE FINALS tab: Game settings** (src/finals_settings.rs, owner's request). Edits only `%LOCALAPPDATA%\Discovery\Saved\Config\WindowsClient\GameUserSettings.ini`, the file the game's own menu writes, and only while the game is closed (process list check; the game overwrites the file when it closes). Never Engine.ini, never the running game: Embark's integrity rules flag programs that alter the game's files, memory or behaviour while it runs, so there is no in-game changing.
+  - Settings (mapped from the owner's file and menu screenshots): Window Mode (0 Fullscreen, 1 Borderless Fullscreen, 2 Windowed, with LastConfirmed/Preferred kept equal), display width/height, VSync, AMD Anti-Lag 2, Frame Rate Limit, Upscaled Resolution, the ten quality levels (0 Low to 3 Epic), lens distortion, motion blur strength, mouse smoothing, Idle and Inactive Window Energy Saving. Upscaler method and mode, Field of View and sensitivity are not offered (token values unknown / not in this file).
+  - Unknown lines stay untouched (line-based edit, CRLF kept). A backup goes to `%APPDATA%\FloppaBoost\finals_settings_backup` before every save (first original kept, plus last 10); "Undo last save". Read-only files are refused, not changed.
+  - **My comp settings:** the owner's current file is saved as the comp profile on first open (`finals_comp_settings.ini`); the tab lists every setting that differs (e.g. after a patch reset) and puts them back with one confirmed click. Only the known settings are copied, the game's version and cache lines stay.
+
 ### 0.79.0 (2026-12-12)
 - **New Clean up items** (src/clean.rs):
   - *Windows setup leftovers*: `$WINDOWS.~BT` and `$WINDOWS.~WS` on the Windows drive, files older than 10 days. Skipped while an update waits for a restart (`...\WindowsUpdate\Auto Update\RebootRequired` or `...\Component Based Servicing\RebootPending`) and while `Windows.old` exists, so going back to the previous version keeps working.
