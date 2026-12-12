@@ -133,6 +133,8 @@ pub enum Kind {
     FlowControlOff,
     /// TCP large send offload (standardized *LsoV1IPv4 / *LsoV2IPv4 / *LsoV2IPv6) off on connected adapters
     LsoOff,
+    /// adapter packet coalescing off (*PacketCoalescing = 0)
+    PacketCoalescingOff,
     /// standardized *NumRssQueues set to the largest value the driver offers
     RssQueuesMax,
     /// UDP Receive Segment Coalescing Offload off (netsh int udp set global uro=disabled, Windows 11 24H2+)
@@ -882,6 +884,17 @@ pub fn all() -> Vec<Tweak> {
             recommended: false,
             detect: None,
             kind: Kind::LsoOff,
+        },
+        Tweak {
+            id: "packet_coalescing_off",
+            name: "Packet coalescing off",
+            desc: "Some network cards (many Wi-Fi and newer Ethernet cards) hold incoming packets back for a moment and hand them over in groups, to save power. That waiting adds delay when there is little traffic, which is exactly what a game's small, steady packets are. This switches it off with the driver's own setting (Microsoft's standard *PacketCoalescing keyword); only adapters that have it are changed. Costs a little power. Your connection drops for a second while it is applied. Optional.",
+            category: Category::Network,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::PacketCoalescingOff,
         },
         Tweak {
             id: "nic_buffers_max",
@@ -2152,6 +2165,7 @@ pub struct Backup {
     pub rsc: Vec<String>,
     /// large send offload values before Floppa Boost: (adapter, keyword, old value)
     pub lso: Vec<(String, String, String)>,
+    pub coalescing: Vec<(String, String, String)>,
     /// RSS queue counts before Floppa Boost: (adapter, keyword, old value)
     pub rss_queues: Vec<(String, String, String)>,
 }
@@ -2303,6 +2317,7 @@ impl Backup {
                 Kind::MmAgentOff(n) => self.mmagent_off.iter().any(|x| x == n),
                 Kind::FlowControlOff => !self.flow_ctl.is_empty(),
                 Kind::LsoOff => !self.lso.is_empty(),
+                Kind::PacketCoalescingOff => !self.coalescing.is_empty(),
                 Kind::RssQueuesMax => !self.rss_queues.is_empty(),
                 Kind::UroOff => self.uro_changed,
                 Kind::RssBaseCpu(_) => !self.rss_base.is_empty(),
@@ -3088,7 +3103,7 @@ const NET_TASK: &str = "Floppa Boost network boosts after restart";
 pub fn reconnects(t: &Tweak) -> bool {
     matches!(
         t.kind,
-        Kind::EeeOff | Kind::IntModOff | Kind::NicBuffersMax | Kind::FlowControlOff | Kind::LsoOff | Kind::RssQueuesMax | Kind::ChecksumOn | Kind::WifiRoamLow | Kind::RssOn | Kind::RssBaseCpu(_) | Kind::RscOff | Kind::NetPowerSaveOff
+        Kind::EeeOff | Kind::IntModOff | Kind::NicBuffersMax | Kind::FlowControlOff | Kind::LsoOff | Kind::PacketCoalescingOff | Kind::RssQueuesMax | Kind::ChecksumOn | Kind::WifiRoamLow | Kind::RssOn | Kind::RssBaseCpu(_) | Kind::RscOff | Kind::NetPowerSaveOff
     )
 }
 
@@ -3504,6 +3519,7 @@ fn compute_reason(t: &Tweak) -> Option<&'static str> {
         Kind::UroOff if uro_state().is_none() => return Some("Not available: Windows didn't report this setting. UDP packet bundling exists since Windows 11 24H2."),
         Kind::FlowControlOff if flowctl_props().is_empty() => return Some("Not available: no connected wired adapter whose driver offers a flow control setting."),
         Kind::LsoOff if lso_props().is_empty() => return Some("Not available: your connected network adapter's driver has no large send offload setting."),
+        Kind::PacketCoalescingOff if coalescing_props().is_empty() => return Some("Not available: your connected network adapter's driver has no packet coalescing setting."),
         Kind::RssQueuesMax if rss_queue_props().is_empty() => return Some("Not available: your connected network adapter's driver has no setting for the number of receive queues."),
         _ => {}
     }
@@ -3770,6 +3786,10 @@ fn flowctl_props() -> Vec<EeeProp> {
 
 fn lso_props() -> Vec<EeeProp> {
     zero_select(&net_snap(), &["*LsoV1IPv4", "*LsoV2IPv4", "*LsoV2IPv6"], false)
+}
+
+fn coalescing_props() -> Vec<EeeProp> {
+    zero_select(&net_snap(), &["*PacketCoalescing"], false)
 }
 
 fn rss_queue_props() -> Vec<EeeProp> {
@@ -4133,6 +4153,7 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::MmAgentOff(n) => mmagent(n) == Some(false),
         Kind::FlowControlOff => flowctl_props().iter().all(|p| p.value == p.off),
         Kind::LsoOff => lso_props().iter().all(|p| p.value == p.off),
+        Kind::PacketCoalescingOff => coalescing_props().iter().all(|p| p.value == p.off),
         Kind::RssQueuesMax => rss_queue_props().iter().all(|p| p.value == p.off),
         Kind::UroOff => uro_state() == Some(false),
         Kind::RssBaseCpu(core) => { let st = rss_base_states(); !st.is_empty() && st.iter().all(|(_, b)| *b == *core) }
@@ -4343,6 +4364,7 @@ fn item_states(t: &Tweak) -> Option<Vec<(String, bool)>> {
         Kind::NicBuffersMax => props(nic_buffer_props()),
         Kind::FlowControlOff => props(flowctl_props()),
         Kind::LsoOff => props(lso_props()),
+        Kind::PacketCoalescingOff => props(coalescing_props()),
         Kind::RssQueuesMax => props(rss_queue_props()),
         Kind::DevicePowerOff => device_power_states().into_iter().map(|(n, on)| (n, !on)).collect(),
         Kind::RssOn => rss_states(),
@@ -4382,6 +4404,7 @@ fn apply_props(b: &mut Backup, t: &Tweak, props: Vec<EeeProp>) -> Result<(), Str
             Kind::IntModOff => &mut b.intmod,
             Kind::FlowControlOff => &mut b.flow_ctl,
             Kind::LsoOff => &mut b.lso,
+            Kind::PacketCoalescingOff => &mut b.coalescing,
             Kind::RssQueuesMax => &mut b.rss_queues,
             _ => &mut b.nic_buffers,
         }
@@ -4433,6 +4456,7 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
         Kind::NicBuffersMax if nic_buffer_props().is_empty() && b.nic_buffers.is_empty() => return Status::Unsupported,
         Kind::FlowControlOff if flowctl_props().is_empty() && b.flow_ctl.is_empty() => return Status::Unsupported,
         Kind::LsoOff if lso_props().is_empty() && b.lso.is_empty() => return Status::Unsupported,
+        Kind::PacketCoalescingOff if coalescing_props().is_empty() && b.coalescing.is_empty() => return Status::Unsupported,
         Kind::RssQueuesMax if rss_queue_props().is_empty() && b.rss_queues.is_empty() => return Status::Unsupported,
         Kind::UroOff if uro_state().is_none() && !b.uro_changed => return Status::Unsupported,
         Kind::RssBaseCpu(_) if rss_base_states().is_empty() && b.rss_base.is_empty() => return Status::Unsupported,
@@ -4584,7 +4608,7 @@ fn apply_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<()
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str(dx_merge(&cur, "GpuPreference", "2")))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff | Kind::MmAgentOff(_) | Kind::FlowControlOff | Kind::UroOff | Kind::RssBaseCpu(_) | Kind::RscOff | Kind::LsoOff | Kind::RssQueuesMax => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff | Kind::MmAgentOff(_) | Kind::FlowControlOff | Kind::UroOff | Kind::RssBaseCpu(_) | Kind::RscOff | Kind::LsoOff | Kind::PacketCoalescingOff | Kind::RssQueuesMax => apply_extra(t, b)?,
         Kind::CompatClean => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             for (root, name, old, cleaned) in compat_entries(f) {
@@ -4656,6 +4680,7 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
         }
         Kind::FlowControlOff => apply_props(b, t, flowctl_props())?,
         Kind::LsoOff => apply_props(b, t, lso_props())?,
+        Kind::PacketCoalescingOff => apply_props(b, t, coalescing_props())?,
         Kind::RssQueuesMax => apply_props(b, t, rss_queue_props())?,
         Kind::UroOff => {
             if uro_state().ok_or("this Windows has no UDP receive coalescing setting")? {
@@ -4970,6 +4995,9 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
         }
         Kind::FlowControlOff => {
             restore_list(&mut b.flow_ctl, |(a, _, _)| adapter_gone(a), |(a, k, v)| set_adv(a, k, v))?;
+        }
+        Kind::PacketCoalescingOff => {
+            restore_list(&mut b.coalescing, |(a, _, _)| adapter_gone(a), |(a, k, v)| set_adv(a, k, v))?;
         }
         Kind::LsoOff => {
             restore_list(&mut b.lso, |(a, _, _)| adapter_gone(a), |(a, k, v)| set_adv(a, k, v))?;
@@ -5291,7 +5319,7 @@ fn revert_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff | Kind::MmAgentOff(_) | Kind::FlowControlOff | Kind::UroOff | Kind::RssBaseCpu(_) | Kind::RscOff | Kind::LsoOff | Kind::RssQueuesMax => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff | Kind::MmAgentOff(_) | Kind::FlowControlOff | Kind::UroOff | Kind::RssBaseCpu(_) | Kind::RscOff | Kind::LsoOff | Kind::PacketCoalescingOff | Kind::RssQueuesMax => revert_extra(t, b)?,
         Kind::DefenderProcess => {
             restore_list(&mut b.defender_proc_added, |_| false, |p| ps(&format!("Remove-MpPreference -ExclusionProcess '{}'", p.replace('\'', "''"))).map(|_| ()))?;
         }

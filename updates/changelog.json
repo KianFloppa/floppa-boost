@@ -2,7 +2,7 @@
  {
   "version": "0.85.0",
   "date": "2026-12-12",
-  "notes": "THE FINALS Game settings now shows the exact settings file, whether it was found, when it last changed and whether it is locked, with a button to open its folder."
+  "notes": "New optional boost: Packet coalescing off, for network cards that hold back incoming packets to save power. THE FINALS Game settings now also shows the exact settings file, whether it was found, when it last changed and whether it is locked."
  },
  {
   "version": "0.84.0",
