@@ -98,6 +98,8 @@ pub struct App {
     confirm_all: bool,
     /// the running batch re-applies boosts that are already on
     reapplying: bool,
+    /// "What didn't work" window: title and (boost, reason) for every problem
+    report: Option<(String, Vec<(String, String)>)>,
     /// automatic update checks on (shared with the updater thread)
     auto_update: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -218,6 +220,7 @@ impl App {
             filter_rec: false,
             confirm_all: false,
             reapplying: false,
+            report: None,
             auto_update: Arc::new(std::sync::atomic::AtomicBool::new(true)),
         };
         tweaks::LEAVE_DEFENDER.store(app.settings.leave_defender, std::sync::atomic::Ordering::SeqCst);
@@ -477,6 +480,9 @@ impl App {
             }
             let all = tweaks::all();
             let mut restart: Vec<String> = Vec::new();
+            // a power plan switch in this batch would lose the per-plan boosts that are on now
+            let plan_in = ids.iter().any(|&i| matches!(all[i].kind, tweaks::Kind::PowerPlan));
+            let carry = if plan_in { tweaks::plan_carry_before(&all, &b, &f) } else { Vec::new() };
             for i in ids {
                 let t = &all[i];
                 // a crash inside one boost must never leave the batch running forever
@@ -500,6 +506,10 @@ impl App {
                     }
                     Some(Err(e)) => results.push((t.name.to_string(), e)),
                 }
+            }
+            if plan_in {
+                prog("keeping your power settings in the new power plan...".into());
+                results.extend(tweaks::plan_carry_after(&all, &carry, &mut b, &f));
             }
             let mut j = job.lock().unwrap();
             j.running = false;
@@ -975,6 +985,20 @@ impl App {
     }
 
     fn set(&mut self, i: usize, on: bool) {
+        let replan = matches!(self.tweaks[i].kind, tweaks::Kind::PowerPlan);
+        let carry = if replan { tweaks::plan_carry_before(&self.tweaks, &self.backup, &self.finals) } else { Vec::new() };
+        self.set_inner(i, on);
+        if replan {
+            let res = tweaks::plan_carry_after(&self.tweaks, &carry, &mut self.backup, &self.finals);
+            let fails: Vec<(String, String)> = res.into_iter().filter(|r| !r.1.is_empty()).collect();
+            if !fails.is_empty() {
+                self.report = Some(("Some power settings could not be kept in the new power plan".into(), fails));
+            }
+            self.refresh();
+        }
+    }
+
+    fn set_inner(&mut self, i: usize, on: bool) {
         let t = &self.tweaks[i];
         let r = if on { tweaks::apply(t, &mut self.backup, &self.finals) } else { tweaks::revert(t, &mut self.backup, &self.finals) };
         match r {
@@ -1164,6 +1188,9 @@ impl App {
             {
                 self.reapply(&ctx);
             }
+            if !self.errors.is_empty() && ui.button(RichText::new(format!("Problems ({})", self.errors.len())).color(RED)).on_hover_text("Every boost whose last change failed, with the reason").clicked() {
+                self.open_problems();
+            }
             ui.separator();
             let rp = if self.restore_busy { "Creating restore point..." } else { "Create restore point" };
             if ui.add_enabled(!self.restore_busy, egui::Button::new(rp)).clicked() {
@@ -1176,14 +1203,26 @@ impl App {
                     c.request_repaint();
                 });
             }
-            let any = (0..self.tweaks.len()).any(|i| self.backup.has(self.tweaks[i].id));
-            if ui.add_enabled(any && !busy, egui::Button::new("Revert everything")).on_hover_text("Puts back your original value for everything Floppa Boost changed.").clicked() {
+            let mine = |s: &Self, i: usize| s.backup.has(s.tweaks[i].id) || tweaks::is_queued(&s.tweaks[i], &s.backup);
+            let any = (0..self.tweaks.len()).any(|i| mine(self, i));
+            if ui.add_enabled(any && !busy, egui::Button::new("Revert everything")).on_hover_text("Puts back your original value for everything Floppa Boost changed, and cancels network boosts waiting for a restart.").clicked() {
+                let mut fails = Vec::new();
                 for i in 0..self.tweaks.len() {
-                    if self.backup.has(self.tweaks[i].id) {
-                        self.set(i, false);
+                    if mine(self, i) {
+                        // set_inner: no carrying power settings over, they are all reverted anyway
+                        self.set_inner(i, false);
+                        if let Some(e) = self.errors.get(self.tweaks[i].id) {
+                            fails.push((self.tweaks[i].name.to_string(), e.clone()));
+                        }
                     }
                 }
-                self.say("Everything is back to your original settings.", true);
+                if fails.is_empty() {
+                    self.say("Everything is back to your original settings.", true);
+                } else {
+                    let title = format!("{} could not be put back", plural(fails.len(), "boost", "boosts"));
+                    self.say(format!("{title}. The full list is open."), false);
+                    self.report = Some((title, fails));
+                }
             }
         });
         ui.horizontal_wrapped(|ui| {
@@ -1329,6 +1368,51 @@ impl App {
     }
 
     /// "Turn on all" confirmation, shown over any tab
+    /// all boosts whose last change failed, as a list
+    fn open_problems(&mut self) {
+        let mut items: Vec<(String, String)> = self.tweaks.iter().filter_map(|t| self.errors.get(t.id).map(|e| (t.name.to_string(), e.clone()))).collect();
+        items.sort();
+        let title = format!("{} with a problem", plural(items.len(), "boost", "boosts"));
+        self.report = Some((title, items));
+    }
+
+    fn report_window(&mut self, ctx: &egui::Context) {
+        let Some((title, items)) = self.report.clone() else { return };
+        let mut close = false;
+        egui::Window::new("What didn't work")
+            .collapsible(false)
+            .resizable(true)
+            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+            .default_width(620.0)
+            .show(ctx, |ui| {
+                ui.label(RichText::new(&title).strong().color(RED));
+                ui.label(RichText::new("Everything else was applied. Nothing here was half-changed: a boost that failed keeps your old setting or its backup.").small().weak());
+                ui.add_space(4.0);
+                egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                    for (name, e) in &items {
+                        egui::Frame::group(ui.style()).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.label(RichText::new(name).strong());
+                            ui.label(RichText::new(e).color(Color32::from_gray(205)));
+                        });
+                    }
+                });
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Copy list").on_hover_text("Copies the list as text, for example to report a problem").clicked() {
+                        let text: String = items.iter().map(|(n, e)| format!("{n}: {e}\n")).collect();
+                        ui.ctx().copy_text(format!("Floppa Boost v{} - {title}\n{text}", crate::VERSION));
+                    }
+                    if ui.button("Close").clicked() {
+                        close = true;
+                    }
+                });
+            });
+        if close {
+            self.report = None;
+        }
+    }
+
     fn confirm_all_window(&mut self, ctx: &egui::Context) {
         if self.confirm_all {
             let all = self.all_todo(false);
@@ -2250,7 +2334,14 @@ impl eframe::App for App {
                     self.say(format!("Done: {} switched on. Your old settings are backed up.", plural(n_ok, "boost", "boosts")), true);
                 }
             } else {
-                self.say(format!("{} could not be applied: {}", fails[0].0, fails[0].1), false);
+                let total = results.iter().filter(|r| r.0 != "Restore point").count();
+                let title = format!("{} of {} could not be applied", plural(fails.len(), "boost", "boosts"), total);
+                self.say(format!("{title}. The full list is open."), false);
+                let mut items: Vec<(String, String)> = fails.iter().map(|(n, e)| (n.clone(), e.clone())).collect();
+                if let Some(rp) = results.iter().find(|r| r.0 == "Restore point" && !r.1.is_empty()) {
+                    items.insert(0, rp.clone());
+                }
+                self.report = Some((title, items));
             }
             self.refresh_async(&ctx);
         }
@@ -2294,12 +2385,19 @@ impl eframe::App for App {
                 Some((m, ok, t)) if t.elapsed() < Duration::from_secs(6) => {
                     ui.colored_label(if *ok { ACCENT } else { RED }, m);
                 }
+                _ if !self.errors.is_empty() => {
+                    let n = self.errors.len();
+                    if ui.link(RichText::new(format!("{} with a problem: show the list", plural(n, "boost", "boosts"))).color(RED)).clicked() {
+                        self.open_problems();
+                    }
+                }
                 _ => {
                     ui.label(RichText::new("Only Windows settings are changed. Your old values are saved in %APPDATA%\\FloppaBoost\\backup.json.").weak());
                 }
             }
         });
         self.confirm_all_window(&ctx);
+        self.report_window(&ctx);
         egui::CentralPanel::default().show(root, |ui| match self.tab {
             Tab::Overview => self.overview_tab(ui),
             Tab::Boost => self.boost_tab(ui),

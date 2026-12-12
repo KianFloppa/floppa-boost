@@ -1,5 +1,10 @@
 [
  {
+  "version": "0.78.0",
+  "date": "2026-12-12",
+  "notes": "When something fails, a list of every failed boost with its reason now opens (and stays available under Problems). Switching the power plan now keeps your CPU and power boosts instead of resetting them. Memory compression and page combining show as not needed while SysMain is off. The app does less work while it is open."
+ },
+ {
   "version": "0.77.0",
   "date": "2026-12-12",
   "notes": "Network boosts that would reconnect your internet for a few seconds now show a warning and wait for your next restart by default (or switch on Apply network boosts right away). Fixed: boosts whose scheduled tasks don't exist on your PC (like the Office telemetry tasks without Office) now show as not available. New optional boosts: Diagnostic Policy Service off, GPU energy meter off, DNS asks one network at a time, and menus open without delay."

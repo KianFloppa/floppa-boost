@@ -15,7 +15,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "fixed: boosts whose tasks don't exist on your PC (like Office telemetry without Office) now show as not available instead of staying on Can be optimized. Network adapter boosts reconnect your internet for a few seconds, so they now wait for your next restart by default (switch: Apply network boosts right away). New optional boosts: Diagnostic Policy Service off, GPU energy meter off, DNS asks one network at a time, menus open without delay.";
+pub const WHATS_NEW: &str = "new: when something fails, a list of every failed boost with its reason opens (also under Problems on the Boost tab and in the bottom bar). Switching the power plan now keeps your CPU and power boosts. Memory compression and page combining show as not needed while SysMain is off. The app also does less work while you look at it.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

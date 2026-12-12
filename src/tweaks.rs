@@ -2443,7 +2443,24 @@ fn compat_entries(folder: &std::path::Path) -> Vec<(Root, String, String, String
     out
 }
 
+/// cached for a few seconds: the THE FINALS tab draws this every frame
 pub fn finals_exes_in(folder: &std::path::Path) -> Vec<String> {
+    static C: std::sync::Mutex<Option<(PathBuf, std::time::Instant, Vec<String>)>> = std::sync::Mutex::new(None);
+    if let Ok(c) = C.lock() {
+        if let Some((p, t, v)) = c.as_ref() {
+            if p == folder && t.elapsed() < std::time::Duration::from_secs(5) {
+                return v.clone();
+            }
+        }
+    }
+    let v = finals_exes_scan(folder);
+    if let Ok(mut c) = C.lock() {
+        *c = Some((folder.to_path_buf(), std::time::Instant::now(), v.clone()));
+    }
+    v
+}
+
+fn finals_exes_scan(folder: &std::path::Path) -> Vec<String> {
     FINALS_EXES
         .iter()
         .map(|r| folder.join(r))
@@ -3040,11 +3057,14 @@ fn parse_guid(s: &str) -> Option<GUID> {
 
 // ---------------- CPU ----------------
 
+/// read once: the CPU doesn't change while the app runs
 pub fn cpu_name() -> String {
-    match reg::read(Root::HKLM, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString") {
+    static C: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    C.get_or_init(|| match reg::read(Root::HKLM, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString") {
         Val::Str(s) => s.trim().to_string(),
         _ => String::new(),
-    }
+    })
+    .clone()
 }
 
 /// AMD Ryzen X3D with two chiplets (only one has the 3D V-Cache): AMD's driver parks the other
@@ -3074,6 +3094,35 @@ pub fn reconnects(t: &Tweak) -> bool {
 
 pub fn is_queued(t: &Tweak, b: &Backup) -> bool {
     b.net_queue.iter().any(|x| x == t.id)
+}
+
+/// boosts whose values live in the active power plan: switching the plan loses them
+fn per_plan(t: &Tweak) -> bool {
+    matches!(t.kind, Kind::PowerSetting { .. } | Kind::PowerMulti(_))
+}
+
+/// before a power plan switch: the per-plan boosts that are on now
+pub fn plan_carry_before(all: &[Tweak], b: &Backup, finals: &Option<PathBuf>) -> Vec<usize> {
+    (0..all.len()).filter(|&j| per_plan(&all[j]) && status(&all[j], b, finals) == Status::On).collect()
+}
+
+/// after a power plan switch: put those boosts on again in the new plan. (name, error or "")
+pub fn plan_carry_after(all: &[Tweak], ids: &[usize], b: &mut Backup, finals: &Option<PathBuf>) -> Vec<(String, String)> {
+    cache_clear();
+    let mut out = Vec::new();
+    for &j in ids {
+        let t = &all[j];
+        if status(t, b, finals) == Status::Off {
+            match apply(t, b, finals) {
+                Ok(()) => {
+                    log_change(&format!("ON   {} (kept after the power plan switch)", t.name));
+                    out.push((t.name.to_string(), String::new()));
+                }
+                Err(e) => out.push((t.name.to_string(), e)),
+            }
+        }
+    }
+    out
 }
 
 /// a scheduled task for this user that starts Floppa Boost once after the next sign-in, with
@@ -3160,9 +3209,13 @@ impl Settings {
 const SHADER_CACHE_HANDLER: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\D3D Shader Cache";
 
 /// This PC is set up to receive Windows Insider preview builds
+/// read once per app start (drawn for several rows every frame)
 pub fn insider_pc() -> bool {
-    const K: &str = r"SOFTWARE\Microsoft\WindowsSelfHost\Applicability";
-    matches!(reg::read(Root::HKLM, K, "BranchName"), Val::Str(ref b) if !b.trim().is_empty()) || reg::read(Root::HKLM, K, "IsBuildFlightingEnabled") == Val::Dword(1)
+    static C: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *C.get_or_init(|| {
+        const K: &str = r"SOFTWARE\Microsoft\WindowsSelfHost\Applicability";
+        matches!(reg::read(Root::HKLM, K, "BranchName"), Val::Str(ref b) if !b.trim().is_empty()) || reg::read(Root::HKLM, K, "IsBuildFlightingEnabled") == Val::Dword(1)
+    })
 }
 
 fn browser_installed(rel: &str) -> bool {
@@ -3393,6 +3446,9 @@ fn compute_reason(t: &Tweak) -> Option<&'static str> {
     }
     if t.id == "power_mode_best" && active_plan().is_some_and(|p| p != BALANCED_PLAN) {
         return Some("Not needed: Windows only has the power mode slider on the Balanced plan. Your power plan (e.g. Ultimate Performance) already decides the CPU speed, and the CPU boost tweaks above cover the rest.");
+    }
+    if matches!(t.kind, Kind::MmAgentOff(_)) && service_start("SysMain") == Some(4) {
+        return Some("Not needed while SysMain is off: Windows' memory manager agent runs inside SysMain, so memory compression and page combining stop with it, and this setting can't be changed. Switch \"SysMain off\" back off to use this instead.");
     }
     if t.id == "chrome_background_off" && !browser_installed(r"Google\Chrome\Application\chrome.exe") {
         return Some("Not needed: Google Chrome isn't installed.");
@@ -4349,8 +4405,12 @@ fn came_back(t: &Tweak, b: &Backup, key: &str, done: bool) -> bool {
 }
 
 /// a task boost whose tasks keep coming back: "Try again" is offered for it too
+/// (no PowerShell: drawn every frame; only asked for rows that are already "not available")
 pub fn keeps_coming_back(t: &Tweak, b: &Backup) -> bool {
-    matches!(t.kind, Kind::TasksOff(_)) && item_states(t).is_some_and(|items| items.iter().any(|(k, done)| came_back(t, b, k, *done)))
+    match t.kind {
+        Kind::TasksOff(list) => list.iter().any(|(p, n)| b.tasks.iter().any(|k| *k == format!("{p}|{n}"))),
+        _ => false,
+    }
 }
 
 pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
@@ -5343,6 +5403,9 @@ fn now_stamp() -> String {
 /// appends one line to %APPDATA%\FloppaBoost\history.log
 pub fn log_change(line: &str) {
     use std::io::Write;
+    if let Ok(mut g) = HISTORY.lock() {
+        *g = None;
+    }
     let _ = std::fs::create_dir_all(data_dir());
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(data_dir().join("history.log")) {
         let _ = writeln!(f, "{}  {}", now_stamp(), line);
@@ -5350,10 +5413,19 @@ pub fn log_change(line: &str) {
 }
 
 /// newest first
+static HISTORY: std::sync::Mutex<Option<(std::time::Instant, String)>> = std::sync::Mutex::new(None);
+
+/// last n lines of history.log; the file is read again only after a change or every 10 s
+/// (the Overview draws this every frame)
 pub fn history(n: usize) -> Vec<String> {
-    std::fs::read_to_string(data_dir().join("history.log"))
-        .map(|t| t.lines().rev().take(n).map(|l| l.to_string()).collect())
-        .unwrap_or_default()
+    let mut g = match HISTORY.lock() {
+        Ok(g) => g,
+        Err(e) => e.into_inner(),
+    };
+    if g.as_ref().is_none_or(|(t, _)| t.elapsed() > std::time::Duration::from_secs(10)) {
+        *g = Some((std::time::Instant::now(), std::fs::read_to_string(data_dir().join("history.log")).unwrap_or_default()));
+    }
+    g.as_ref().map(|(_, t)| t.lines().rev().take(n).map(|l| l.to_string()).collect()).unwrap_or_default()
 }
 
 /// true if Floppa Boost already made a restore point today
