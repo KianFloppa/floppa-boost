@@ -36,3 +36,11 @@ All recent crashes are `EXCEPTION_ACCESS_VIOLATION reading address 0xfffffffffff
 
 ## 2026-12-12, second pass
 Searched again for 2026 sources on more GameUserSettings.ini keys (dynamic resolution, secondary resolution scale, performance overlay): only 2023 guides and other games turned up, nothing new and current. `bUseDynamicResolution` is already False on the owner's PC.
+
+## 2026-12-12, third pass (only 2025-12 or newer counted)
+- Embark's low-FPS advice (summarised by gamerstogether.cz, verified for the Season 12 launch on 20 Oct 2026, page updated 6 Dec 2026): Detailed performance overlay to find the cause, close background programs, lower shadows/textures/effects, watch temperatures, Fullscreen instead of Windowed/Borderless. The owner keeps Borderless (asked 2026-12-12: "dont change the window mode").
+- Embark stutter FAQ (updated 2025-12-30): clear the driver shader caches (AMD DxCache in Local and LocalLow, NVIDIA DXCache, Intel ShaderCache) and the DirectX Shader Cache, once, with the game closed. Floppa Boost's THE FINALS tab already has this button.
+- DirectX 11: ProtonDB reports from Nov 2026 say forcing D3D11 is clearly slower; the owner's file already uses D3D12 (`[D3DRHIPreference] bUseD3D12InGame=True`).
+- Launch options (-threads, -dx11, -cl_forcepreload) only appear in 2024 guides: not used.
+- Update 10.3.0 made FSR 4 the default upscaler; the owner uses FSR Quality.
+- Result: no further file setting gives more FPS; the remaining levers are menu choices the owner already made.
