@@ -1,7 +1,7 @@
 {
-  "version": "0.84.0",
-  "sha256": "9901ad3327b76c010d0a4d9914d4dba8db278ede6b07d0853c49ae6430780b4f",
+  "version": "0.85.0",
+  "sha256": "49990f80816357374f7a8eebab5fc221ab1aaadd2021c4329ce2304907ae03bb",
   "file": "FloppaBoost.exe",
-  "notes": "Fixed: after saving THE FINALS settings during a match, the settings file stayed locked, so the game couldn't save changes from its own menu. The lock is now removed by itself once the game is closed, and a warning shows while the file is locked.",
+  "notes": "THE FINALS Game settings now shows the exact settings file, whether it was found, when it last changed and whether it is locked, with a button to open its folder.",
   "date": "2026-12-12"
 }

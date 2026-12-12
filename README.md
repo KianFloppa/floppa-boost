@@ -120,6 +120,9 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+### 0.85.0 (2026-12-12)
+- Game settings shows the settings file's full path, found or not, last change time, locked or not, and an "Open folder" button (owner asked whether the right file is used). Checked on the owner's PC: the path is right (`%LOCALAPPDATA%\Discovery\Saved\Config\WindowsClient\GameUserSettings.ini`, game build discovery_12.07.x), and the game keeps the values there: `SaveGames\EmbarkOptionSaveGame.sav` only lists which options were touched (names like `GameplayOption.Display.FrameRateLimit`), no FPS value. The stuck 167 came from the file being read-only after saving during a match (0.82.0), so in-game changes couldn't be written.
+
 ### 0.84.0 (2026-12-12)
 - **Fix (owner's report: Reload kept showing an old FPS limit):** saving during a match set the settings file read-only, and it stayed that way, so the game could not write changes made in its own menu (the file on the owner's PC was read-only with FrameRateLimit 167). Now a lock set by saving during a match is marked (`finals_lock_until_closed`) and removed when Game settings is opened or reloaded after the game is closed (the game has loaded the values by then and saves them itself afterwards). Switching the lock by hand turns this off. While the file is locked, an amber warning says that in-game changes are not saved.
 - Hidden settings research continued: no new GameUserSettings.ini keys from 2026 sources beyond those already offered (research/FINALS_SETTINGS.md).

@@ -165,6 +165,14 @@ pub fn merge(into: &mut Ini, from: &Ini) {
     }
 }
 
+/// (exists, minutes since the last change, read-only) of the settings file
+pub fn file_info() -> (bool, Option<u64>, bool) {
+    match std::fs::metadata(path()) {
+        Ok(m) => (true, m.modified().ok().and_then(|t| t.elapsed().ok()).map(|d| d.as_secs() / 60), m.permissions().readonly()),
+        Err(_) => (false, None, false),
+    }
+}
+
 pub fn is_locked() -> bool {
     std::fs::metadata(path()).is_ok_and(|m| m.permissions().readonly())
 }

@@ -16,7 +16,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "fixed: after saving THE FINALS settings during a match, the file stayed locked, so the game could not save changes from its own menu and Reload showed old values. The lock is now removed by itself once the game is closed, and a warning shows while the file is locked.";
+pub const WHATS_NEW: &str = "THE FINALS Game settings now shows the exact settings file, whether it was found, when it last changed and whether it is locked, with a button to open its folder.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

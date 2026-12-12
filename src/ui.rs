@@ -1736,6 +1736,25 @@ impl App {
         ui.add_space(10.0);
         ui.label(RichText::new("Game settings").strong().size(16.0).color(ACCENT));
         ui.label(RichText::new("The same settings as the game's menu, saved in its settings file (GameUserSettings.ini). The game reads this file only when it starts, so changes apply the next time you start it; nothing touches the running game. Saving while the game runs locks the file, so the game can't overwrite your values when it closes. A backup is made before every save. Engine.ini is never changed. Field of View and sensitivity aren't in this file, change those in the game.").small().weak());
+        // where the file is and what state it is in, so it is clear what the game will load
+        let (exists, mins, ro) = fs::file_info();
+        egui::Frame::group(ui.style()).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(format!("File: {}", fs::path().display())).small());
+            let age = match mins {
+                Some(0) => "less than a minute ago".to_string(),
+                Some(m) if m < 120 => format!("{m} min ago"),
+                Some(m) => format!("{} h ago", m / 60),
+                None => "unknown".into(),
+            };
+            ui.label(RichText::new(if exists { format!("Found. Last changed {age}. {}", if ro { "Locked (read-only)." } else { "Not locked: the game saves its menu changes here." }) } else { "Not found: start THE FINALS once so it creates the file.".into() }).small().color(if exists { BLUE } else { AMBER }));
+            ui.label(RichText::new("The game writes this file when you change settings or close it normally; after a crash its last changes can be missing.").small().weak());
+            if exists && ui.small_button("Open folder").clicked() {
+                if let Some(dir) = fs::path().parent() {
+                    open(&dir.to_string_lossy());
+                }
+            }
+        });
         let locked = fs::is_locked();
         if locked {
             ui.colored_label(AMBER, "The settings file is locked: changes you make in the game's own menu are NOT saved, and the values shown here are what the game loads at its next start. Unlock it to change settings in the game again. (A lock from saving during a match is removed by itself once the game is closed and you press Reload or open this tab.)");
