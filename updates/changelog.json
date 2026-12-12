@@ -1,5 +1,10 @@
 [
  {
+  "version": "0.71.0",
+  "date": "2026-12-12",
+  "notes": "TCP packet bundling (RSC) off on wired adapters, the TCP twin of the UDP setting, so other traffic stays snappy while you play."
+ },
+ {
   "version": "0.70.0",
   "date": "2026-12-12",
   "notes": "Game threads get top priority in Windows' multimedia scheduler; memory compression and page combining off; CPU clocks up fast and down slow; network throttling, flow control and UDP packet bundling off; network data usage monitor off; fewer service host processes; network interrupts moved off CPU core 0."

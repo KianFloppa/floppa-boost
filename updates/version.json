@@ -1,7 +1,7 @@
 {
-  "version": "0.70.0",
-  "sha256": "f4513c4945998314159961192d9ab848893260f8ca9964a94e78fb9203f72db2",
+  "version": "0.71.0",
+  "sha256": "7bc0b30558ef5d8456bb5f076df712425bef1d806d120f0defae0c07b0cb7f60",
   "file": "FloppaBoost.exe",
-  "notes": "Game threads get top priority in Windows' multimedia scheduler; memory compression and page combining off; CPU clocks up fast and down slow; network throttling, flow control and UDP packet bundling off; network data usage monitor off; fewer service host processes; network interrupts moved off CPU core 0.",
+  "notes": "TCP packet bundling (RSC) off on wired adapters, the TCP twin of the UDP setting, so other traffic stays snappy while you play.",
   "date": "2026-12-12"
 }

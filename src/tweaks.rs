@@ -112,6 +112,8 @@ pub enum Kind {
     UroOff,
     /// Receive Side Scaling base CPU moved off core 0 (Set-NetAdapterRss -BaseProcessorNumber)
     RssBaseCpu(u32),
+    /// Receive Segment Coalescing (TCP) off on physical adapters (Disable-NetAdapterRsc)
+    RscOff,
     /// desktop visual effects off (live, via SystemParametersInfo) + Explorer effect values
     VisualFx,
     /// the remaining effects: menu / tooltip fade, cursor shadow, font smoothing, thumbnails
@@ -801,6 +803,17 @@ pub fn all() -> Vec<Tweak> {
             recommended: false,
             detect: None,
             kind: Kind::RssBaseCpu(2),
+        },
+        Tweak {
+            id: "rsc_off",
+            name: "TCP packet bundling (RSC) off",
+            desc: "The network card can bundle incoming TCP packets into bigger chunks before Windows sees them (Receive Segment Coalescing), which saves CPU but adds a little delay. This hands them over one at a time instead. It's the TCP twin of the UDP setting above; THE FINALS uses UDP, so this mainly helps other traffic (downloads, web) feel snappier while you play. Works on any network card. Optional.",
+            category: Category::Network,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::RscOff,
         },
         Tweak {
             id: "nic_buffers_max",
@@ -2006,6 +2019,8 @@ pub struct Backup {
     pub uro_changed: bool,
     /// RSS base processor before Floppa Boost: (adapter, old base number as text)
     pub rss_base: Vec<(String, String)>,
+    /// adapters that had TCP RSC enabled before Floppa Boost (revert re-enables)
+    pub rsc: Vec<String>,
 }
 
 fn data_dir() -> PathBuf {
@@ -2141,6 +2156,7 @@ impl Backup {
                 Kind::FlowControlOff => !self.flow_ctl.is_empty(),
                 Kind::UroOff => self.uro_changed,
                 Kind::RssBaseCpu(_) => !self.rss_base.is_empty(),
+                Kind::RscOff => !self.rsc.is_empty(),
                 _ => false,
             })
             || (id == "defender_exclusion" && !self.defender_added.is_empty())
@@ -3313,6 +3329,17 @@ fn rss_base_states() -> Vec<(String, u32)> {
         .collect()
 }
 
+/// TCP RSC state per physical, up adapter: on = IPv4 or IPv6 coalescing enabled
+fn rsc_states() -> Vec<(String, bool)> {
+    let out = psq("Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | ForEach-Object { $r = Get-NetAdapterRsc -Name $_.Name -ErrorAction SilentlyContinue; if ($r) { $_.Name + '|' + ($r.IPv4Enabled -or $r.IPv6Enabled) } }").unwrap_or_default();
+    out.lines()
+        .filter_map(|l| {
+            let (n, v) = l.trim().rsplit_once('|')?;
+            Some((n.to_string(), v.trim().eq_ignore_ascii_case("true")))
+        })
+        .collect()
+}
+
 /// disablelastaccess 0-3 (registry value is 0x8000000X when system managed)
 fn last_access() -> Option<u32> {
     match reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\FileSystem", "NtfsDisableLastAccessUpdate") {
@@ -3625,6 +3652,7 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::FlowControlOff => flowctl_props().iter().all(|p| p.value == p.off),
         Kind::UroOff => uro_state() == Some(false),
         Kind::RssBaseCpu(core) => { let st = rss_base_states(); !st.is_empty() && st.iter().all(|(_, b)| *b == *core) }
+        Kind::RscOff => { let st = rsc_states(); !st.is_empty() && st.iter().all(|(_, on)| !*on) }
         Kind::HandwritingOff => !handwriting_installed(),
         Kind::ServicesOff { names, only_auto } => names.iter().filter_map(|n| service_start(n)).all(|v| if *only_auto { v != 2 } else { v == 4 }),
         Kind::WinFeaturesOff { features, caps } => win_features().map_or(false, |w| w.present(features, caps).is_empty()),
@@ -3901,6 +3929,7 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
         Kind::FlowControlOff if flowctl_props().is_empty() && b.flow_ctl.is_empty() => return Status::Unsupported,
         Kind::UroOff if uro_state().is_none() && !b.uro_changed => return Status::Unsupported,
         Kind::RssBaseCpu(_) if rss_base_states().is_empty() && b.rss_base.is_empty() => return Status::Unsupported,
+        Kind::RscOff if rsc_states().is_empty() && b.rsc.is_empty() => return Status::Unsupported,
         Kind::MmAgentOff(n) if mmagent(n).is_none() && !b.mmagent_off.iter().any(|x| x == n) => return Status::Unsupported,
         Kind::DevicePowerOff if device_power_states().is_empty() && b.device_power.is_empty() => return Status::Unsupported,
         Kind::PowerSetting { sub, settings, .. } if settings.iter().all(|st| power_setting_ac(sub, st).is_none()) => return Status::Unsupported,
@@ -4016,7 +4045,7 @@ fn apply_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<()
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff | Kind::MmAgentOff(_) | Kind::FlowControlOff | Kind::UroOff | Kind::RssBaseCpu(_) => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff | Kind::MmAgentOff(_) | Kind::FlowControlOff | Kind::UroOff | Kind::RssBaseCpu(_) | Kind::RscOff => apply_extra(t, b)?,
         Kind::CompatClean => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             for (root, name, old, cleaned) in compat_entries(f) {
@@ -4102,6 +4131,16 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
                     b.save();
                 }
                 ps(&format!("Set-NetAdapterRss -Name '{}' -BaseProcessorNumber {}", name.replace('\'', "''"), core))?;
+                Ok(())
+            })?;
+        }
+        Kind::RscOff => {
+            let todo: Vec<String> = rsc_states().into_iter().filter(|(n, on)| *on && !b.is_refused(t.id, n)).map(|(n, _)| n).collect();
+            apply_each(b, t.id, todo, |n| n.clone(), |b, name| {
+                ps(&format!("Disable-NetAdapterRsc -Name '{}'", name.replace('\'', "''")))?;
+                if !b.rsc.contains(name) {
+                    b.rsc.push(name.clone());
+                }
                 Ok(())
             })?;
         }
@@ -4388,6 +4427,11 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
         Kind::RssBaseCpu(_) => {
             restore_list(&mut b.rss_base, |(a, _)| adapter_gone(a), |(name, old)| {
                 ps(&format!("Set-NetAdapterRss -Name '{}' -BaseProcessorNumber {}", name.replace('\'', "''"), old)).map(|_| ())
+            })?;
+        }
+        Kind::RscOff => {
+            restore_list(&mut b.rsc, |n| adapter_gone(n), |name| {
+                ps(&format!("Enable-NetAdapterRsc -Name '{}'", name.replace('\'', "''"))).map(|_| ())
             })?;
         }
         Kind::PowerSetting { sub, settings, default_off, .. } => {
@@ -4681,7 +4725,7 @@ fn revert_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff | Kind::MmAgentOff(_) | Kind::FlowControlOff | Kind::UroOff | Kind::RssBaseCpu(_) => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff | Kind::MmAgentOff(_) | Kind::FlowControlOff | Kind::UroOff | Kind::RssBaseCpu(_) | Kind::RscOff => revert_extra(t, b)?,
         Kind::DefenderProcess => {
             restore_list(&mut b.defender_proc_added, |_| false, |p| ps(&format!("Remove-MpPreference -ExclusionProcess '{}'", p.replace('\'', "''"))).map(|_| ()))?;
         }

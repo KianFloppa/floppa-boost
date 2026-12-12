@@ -1,6 +1,6 @@
 [package]
 name = "floppa-boost"
-version = "0.70.0"
+version = "0.71.0"
 license = "MIT"
 edition = "2021"
 description = "Floppa Boost - safe, reversible Windows 11 gaming tweaks (tuned for THE FINALS)"

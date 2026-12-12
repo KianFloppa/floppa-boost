@@ -120,6 +120,9 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+### 0.71.0 (2026-12-12)
+- New optional boost: TCP packet bundling (RSC) off on wired adapters (Disable-NetAdapterRsc), the TCP counterpart to URO. THE FINALS is UDP, so this mainly helps other traffic; reversible.
+
 ### 0.70.0 (2026-12-12)
 - New optional boosts: game threads get top priority (MMCSS Games profile); memory compression off; page combining off; CPU clocks up fast, down slow (plugged in); network throttling off; flow control off; UDP packet bundling (URO, Windows 11 24H2+) off; network data usage monitor (Ndu) off; fewer service host processes; network interrupts moved off CPU core 0 (RSS base processor).
 - Memory compression shows "Not needed" when SysMain is off (Windows doesn't compress memory without it).

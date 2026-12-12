@@ -15,7 +15,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: game threads get top priority in Windows' multimedia scheduler; memory compression and page combining off; CPU clocks up fast and down slow; network throttling, flow control and UDP packet bundling off; network data usage monitor off; fewer service host processes; network interrupts moved off CPU core 0.";
+pub const WHATS_NEW: &str = "new: TCP packet bundling (RSC) off, the TCP twin of the UDP setting, so other traffic stays snappy while you play.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)
