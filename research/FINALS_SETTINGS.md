@@ -44,3 +44,10 @@ Searched again for 2026 sources on more GameUserSettings.ini keys (dynamic resol
 - Launch options (-threads, -dx11, -cl_forcepreload) only appear in 2024 guides: not used.
 - Update 10.3.0 made FSR 4 the default upscaler; the owner uses FSR Quality.
 - Result: no further file setting gives more FPS; the remaining levers are menu choices the owner already made.
+
+## 2026-12-12, fourth pass: Season 12 patch notes
+- 12.0.0 (20 Oct 2026): new destruction; less memory use by removing unused shader data; fewer hitches at team intros.
+- 12.3.0 (12 Nov 2026): FSR 4.1.1, global illumination optimized, fixed severe stutter when a controller and keyboard are used at the same time, options update/save optimized. 12.3.1 (17 Nov): stutter fixes on the Steam version.
+- 12.7.0 (10 Dec 2026): fewer hitches from mid-round loading of destructible settings and from pings; NVIDIA Reflex 2 Frame Warp (GeForce RTX only, not the owner's AMD card). No crash fixes or known issues listed.
+- The owner's crashes (EXCEPTION_ACCESS_VIOLATION reading 0xffffffffffffffff, build discovery_12.07.x) began 2026-12-10 08:48, the day 12.7.0 came out, and before any Floppa Boost change that day.
+- No new player-side setting in any Season 12 note.
