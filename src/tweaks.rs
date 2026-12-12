@@ -3016,6 +3016,32 @@ pub struct Settings {
     pub leave_defender: bool,
     /// Boost tab: true = grouped by category, false (default) = most impactful first
     pub sort_by_category: bool,
+    /// automatic restore points: RP_DAILY (default), RP_NEVER, RP_EVERY
+    pub restore_mode: u8,
+    /// true = no automatic update checks (only "Check for updates")
+    pub no_auto_update: bool,
+}
+
+/// "Reapply" leaves these out: they remove things (Windows features, pen input, encryption,
+/// reserved space); once removed, running them again only starts long jobs for nothing
+pub fn reapply_skips(t: &Tweak) -> bool {
+    matches!(t.kind, Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff | Kind::HandwritingOff)
+}
+
+/// restore point before the first change of the day (default)
+pub const RP_DAILY: u8 = 0;
+/// never create one automatically (saves disk space)
+pub const RP_NEVER: u8 = 1;
+/// before every change, also single switches; Windows' 24 h limit is lifted for that one point
+pub const RP_EVERY: u8 = 2;
+
+/// should an automatic restore point be made before changing something now?
+pub fn restore_point_due(mode: u8) -> bool {
+    match mode {
+        RP_NEVER => false,
+        RP_EVERY => true,
+        _ => !restore_point_today(),
+    }
 }
 
 impl Settings {
@@ -3904,7 +3930,7 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         if items.is_empty() && matches!(t.kind, Kind::DevicePowerOff | Kind::TasksOff(_)) {
             return false;
         }
-        return items.iter().filter(|(k, _)| !b.is_refused(t.id, k)).all(|(_, done)| *done);
+        return items.iter().filter(|(k, done)| !b.is_refused(t.id, k) && !came_back(t, b, k, *done)).all(|(_, done)| *done);
     }
     if let Some(f) = t.detect {
         return f();
@@ -4215,6 +4241,17 @@ fn apply_props(b: &mut Backup, t: &Tweak, props: Vec<EeeProp>) -> Result<(), Str
 /// Defender is not running (another antivirus is in charge). Updated by the status check.
 static DEFENDER_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// a scheduled task Floppa Boost switched off (and saw off) that is on again: Windows or the task's
+/// own program (e.g. Office's Click-to-Run) switches it back on, so it can't stay off on this PC
+fn came_back(t: &Tweak, b: &Backup, key: &str, done: bool) -> bool {
+    !done && matches!(t.kind, Kind::TasksOff(_)) && b.tasks.iter().any(|k| k == key)
+}
+
+/// a task boost whose tasks keep coming back: "Try again" is offered for it too
+pub fn keeps_coming_back(t: &Tweak, b: &Backup) -> bool {
+    matches!(t.kind, Kind::TasksOff(_)) && item_states(t).is_some_and(|items| items.iter().any(|(k, done)| came_back(t, b, k, *done)))
+}
+
 pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
     if matches!(t.kind, Kind::DefenderExclusion | Kind::DefenderLight | Kind::DefenderProcess) {
         DEFENDER_OFF.store(defender_scan().is_none(), std::sync::atomic::Ordering::SeqCst);
@@ -4253,6 +4290,11 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
     if let Some(items) = item_states(t) {
         // nothing is done and Windows or the driver refused every item: not possible on this PC
         if !items.is_empty() && items.iter().all(|(k, done)| !*done && b.is_refused(t.id, k)) {
+            return Status::Unsupported;
+        }
+        // every task that is still on was switched off before and came back: can't stay off here
+        if !items.is_empty() && items.iter().any(|(k, done)| came_back(t, b, k, *done)) && items.iter().all(|(k, done)| *done || b.is_refused(t.id, k) || came_back(t, b, k, *done)) {
+            remember_reason(t.id, Some("Can't stay off on this PC: Floppa Boost switched these tasks off, but Windows or the program they belong to switched them back on by itself. \"Try again\" tries once more; nothing else is changed."));
             return Status::Unsupported;
         }
     }
@@ -4685,7 +4727,7 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
                 let (p, n) = (path.replace('\'', "''"), name.replace('\'', "''"));
                 // read the state back in the same run: some tasks report success but stay on (protected,
                 // or their program switches them straight back on). Then say so instead of failing silently.
-                let out = ps(&format!("Disable-ScheduledTask -TaskPath '{p}' -TaskName '{n}' | Out-Null; [int](Get-ScheduledTask -TaskPath '{p}' -TaskName '{n}').State"))?;
+                let out = ps(&format!("Disable-ScheduledTask -TaskPath '{p}' -TaskName '{n}' | Out-Null; Start-Sleep -Seconds 3; [int](Get-ScheduledTask -TaskPath '{p}' -TaskName '{n}').State"))?;
                 if !b.tasks.contains(key) {
                     b.tasks.push(key.clone());
                 }
@@ -5116,7 +5158,24 @@ pub fn requirements() -> Requirements {
 
 // ---------------- restore point ----------------
 
-pub fn create_restore_point() -> Result<String, String> {
+const SR_KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore";
+
+/// `no_limit`: Windows normally makes at most one restore point per 24 hours
+/// (SystemRestorePointCreationFrequency, minutes; 0 = no limit, Microsoft Learn "CreateRestorePoint").
+/// For "before every change" that limit is set to 0 for this one point and your value is put back right after.
+pub fn create_restore_point(no_limit: bool) -> Result<String, String> {
+    let old = if no_limit { Some(reg::read(Root::HKLM, SR_KEY, "SystemRestorePointCreationFrequency")) } else { None };
+    if old.is_some() {
+        let _ = reg::write(Root::HKLM, SR_KEY, "SystemRestorePointCreationFrequency", &Val::Dword(0));
+    }
+    let r = create_restore_point_inner();
+    if let Some(v) = old {
+        let _ = reg::write(Root::HKLM, SR_KEY, "SystemRestorePointCreationFrequency", &v);
+    }
+    r
+}
+
+fn create_restore_point_inner() -> Result<String, String> {
     let o = crate::run::ps(
         "Enable-ComputerRestore -Drive \"$env:SystemDrive\\\" -ErrorAction SilentlyContinue; Checkpoint-Computer -Description 'Floppa Boost' -RestorePointType MODIFY_SETTINGS -WarningVariable w 3>$null; if ($w) { 'WARN: ' + $w }",
         240,

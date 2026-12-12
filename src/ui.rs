@@ -96,6 +96,10 @@ pub struct App {
     filter_rec: bool,
     /// "Turn on all" confirmation open
     confirm_all: bool,
+    /// the running batch re-applies boosts that are already on
+    reapplying: bool,
+    /// automatic update checks on (shared with the updater thread)
+    auto_update: Arc<std::sync::atomic::AtomicBool>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -213,9 +217,12 @@ impl App {
             filter_show: Show::All,
             filter_rec: false,
             confirm_all: false,
+            reapplying: false,
+            auto_update: Arc::new(std::sync::atomic::AtomicBool::new(true)),
         };
         tweaks::LEAVE_DEFENDER.store(app.settings.leave_defender, std::sync::atomic::Ordering::SeqCst);
         app.state = vec![Status::Off; app.tweaks.len()];
+        app.auto_update.store(!app.settings.no_auto_update, std::sync::atomic::Ordering::SeqCst);
         app.start_update(&cc.egui_ctx);
         app.refresh_async(&cc.egui_ctx);
         app.system_checks(&cc.egui_ctx);
@@ -416,7 +423,7 @@ impl App {
         }
     }
 
-    /// "Apply recommended" in the background: restore point first (once a day), then every
+    /// "Apply recommended" in the background: restore point first (per the restore point setting), then every
     /// recommended tweak that is really off. Each one is re-checked right before it is applied,
     /// so a power plan switch earlier in the run never causes a double change.
     fn optimize_rest(&mut self, ctx: &egui::Context) {
@@ -425,6 +432,22 @@ impl App {
     }
 
     fn run_batch(&mut self, ctx: &egui::Context, ids: Vec<usize>) {
+        self.reapplying = false;
+        self.run_batch_inner(ctx, ids, false);
+    }
+
+    /// boosts that are on now, applied again so every part of them is set (see Reapply)
+    fn reapply_ids(&self) -> Vec<usize> {
+        (0..self.tweaks.len()).filter(|&i| matches!(self.state[i], Status::On | Status::Pending) && !tweaks::reapply_skips(&self.tweaks[i])).collect()
+    }
+
+    fn reapply(&mut self, ctx: &egui::Context) {
+        let ids = self.reapply_ids();
+        self.reapplying = true;
+        self.run_batch_inner(ctx, ids, true);
+    }
+
+    fn run_batch_inner(&mut self, ctx: &egui::Context, ids: Vec<usize>, force: bool) {
         if ids.is_empty() {
             return;
         }
@@ -433,15 +456,16 @@ impl App {
         let mut b = self.backup.clone();
         let f = self.finals.clone();
         let c = ctx.clone();
+        let mode = self.settings.restore_mode;
         std::thread::spawn(move || {
             let prog = |p: String| {
                 job.lock().unwrap().progress = p;
                 c.request_repaint();
             };
             let mut results = Vec::new();
-            if !tweaks::restore_point_today() {
+            if tweaks::restore_point_due(mode) {
                 prog("creating a Windows restore point first (safety net)...".into());
-                match tweaks::create_restore_point() {
+                match tweaks::create_restore_point(mode == tweaks::RP_EVERY) {
                     Ok(_) => {
                         tweaks::mark_restore_point();
                         tweaks::log_change("Restore point created before optimizing");
@@ -455,7 +479,8 @@ impl App {
                 let t = &all[i];
                 // a crash inside one boost must never leave the batch running forever
                 let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    if tweaks::status(t, &b, &f) != Status::Off {
+                    let st = tweaks::status(t, &b, &f);
+                    if st == Status::Unsupported || (!force && st != Status::Off) {
                         return None;
                     }
                     prog(format!("{}...", t.name));
@@ -550,7 +575,12 @@ impl App {
                     self.say("Scan finished", true);
                 }
             });
-            ui.label(RichText::new("\"Apply recommended\" makes a Windows restore point first (once a day), then only switches on recommended boosts that are really off. Anything already active or waiting for a restart is left alone, so you never restart for nothing.").small().weak());
+            let rp = match self.settings.restore_mode {
+                tweaks::RP_NEVER => "makes no restore point (your setting on the Boost tab)",
+                tweaks::RP_EVERY => "makes a Windows restore point first",
+                _ => "makes a Windows restore point first (once a day)",
+            };
+            ui.label(RichText::new(format!("\"Apply recommended\" {rp}, then only switches on recommended boosts that are really off. Anything already active or waiting for a restart is left alone, so you never restart for nothing.")).small().weak());
 
             ui.add_space(10.0);
             let by_impact = |mut v: Vec<usize>| {
@@ -932,6 +962,16 @@ impl App {
         self.status = Some((msg.into(), ok, Instant::now()));
     }
 
+    /// a switch flipped in a list: with "before every change", switching on goes through the
+    /// background batch (restore point first, window stays responsive)
+    fn flip(&mut self, ctx: &egui::Context, i: usize, on: bool) {
+        if on && self.settings.restore_mode == tweaks::RP_EVERY {
+            self.run_batch(ctx, vec![i]);
+        } else {
+            self.set(i, on);
+        }
+    }
+
     fn set(&mut self, i: usize, on: bool) {
         let t = &self.tweaks[i];
         let r = if on { tweaks::apply(t, &mut self.backup, &self.finals) } else { tweaks::revert(t, &mut self.backup, &self.finals) };
@@ -1003,16 +1043,25 @@ impl App {
                         ui.label(RichText::new(format!("Update check: {e}")).small().color(AMBER));
                     }
                     State::UpToDate => {
-                        ui.label(RichText::new(format!("v{} is the newest version (checks every 30 min)", crate::VERSION)).small().weak());
+                        ui.label(RichText::new(format!("v{} is the newest version", crate::VERSION)).small().weak());
+                    }
+                    State::Manual => {
+                        ui.label(RichText::new(format!("v{}: automatic update checks are off", crate::VERSION)).small().weak());
                     }
                     State::Checking => {
                         ui.add(egui::Spinner::new());
                         ui.label(RichText::new("Checking for updates...").small().weak());
                     }
                 }
-                if matches!(st, State::UpToDate | State::Failed(_)) && ui.small_button("Check for updates").clicked() {
+                if matches!(st, State::UpToDate | State::Failed(_) | State::Manual) && ui.small_button("Check for updates").clicked() {
                     self.check_now.store(true, Ordering::SeqCst);
                     *self.upd.lock().unwrap() = State::Checking;
+                }
+                let mut auto = !self.settings.no_auto_update;
+                if ui.checkbox(&mut auto, RichText::new("Check automatically (every 30 min)").small()).changed() {
+                    self.settings.no_auto_update = !auto;
+                    self.settings.save();
+                    self.auto_update.store(auto, Ordering::SeqCst);
                 }
             });
             if self.after_update {
@@ -1091,7 +1140,7 @@ impl App {
             let label = if todo.is_empty() { "All recommended boosts are on".to_string() } else { format!("Apply recommended ({})", todo.len()) };
             if ui
                 .add_enabled(!todo.is_empty() && !busy, egui::Button::new(RichText::new(label).strong()).fill(Color32::from_rgb(0, 110, 50)))
-                .on_hover_text("Switches on every boost marked Recommended that is still off. A restore point is made first (once a day).")
+                .on_hover_text("Switches on every boost marked Recommended that is still off. A restore point is made first, as set under Restore points.")
                 .clicked()
             {
                 self.optimize_rest(&ctx);
@@ -1105,6 +1154,14 @@ impl App {
             {
                 self.confirm_all = true;
             }
+            let again = self.reapply_ids().len();
+            if ui
+                .add_enabled(again > 0 && !busy, egui::Button::new(format!("Reapply ({again})")))
+                .on_hover_text("Applies every boost that is on again, also the ones Windows or you had on before. Fixes settings that Windows, an update or another tool changed back, and boosts that only looked finished. Removals (Windows features, pen input, BitLocker, reserved storage) are left out. A restore point is made first, as set under Restore points.")
+                .clicked()
+            {
+                self.reapply(&ctx);
+            }
             ui.separator();
             let rp = if self.restore_busy { "Creating restore point..." } else { "Create restore point" };
             if ui.add_enabled(!self.restore_busy, egui::Button::new(rp)).clicked() {
@@ -1112,7 +1169,7 @@ impl App {
                 let slot = self.restore.clone();
                 let c = ctx.clone();
                 std::thread::spawn(move || {
-                    let r = tweaks::create_restore_point();
+                    let r = tweaks::create_restore_point(true);
                     *slot.lock().unwrap() = Some(r);
                     c.request_repaint();
                 });
@@ -1140,6 +1197,26 @@ impl App {
                 self.refresh_async(&ctx);
                 self.say(if ld { "Windows Defender settings will be left untouched" } else { "Defender boosts are available again" }, true);
             }
+            ui.add_space(8.0);
+            ui.label("Restore points");
+            let mut rp = self.settings.restore_mode;
+            let name = |m: u8| match m {
+                tweaks::RP_NEVER => "Never (saves disk space)",
+                tweaks::RP_EVERY => "Before every change (safest)",
+                _ => "Once a day, before the first change",
+            };
+            egui::ComboBox::from_id_salt("rp_mode").selected_text(name(rp)).width(260.0).show_ui(ui, |ui| {
+                for m in [tweaks::RP_DAILY, tweaks::RP_EVERY, tweaks::RP_NEVER] {
+                    ui.selectable_value(&mut rp, m, name(m));
+                }
+            }).response.on_hover_text("A Windows restore point can take a few hundred MB to a few GB (Windows deletes the oldest ones when its space is full). Every switch can be turned back off either way: Floppa Boost keeps your old values itself.");
+            if rp != self.settings.restore_mode {
+                self.settings.restore_mode = rp;
+                self.settings.save();
+                self.say(format!("Restore points: {}", name(rp)), true);
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("Every switch can be turned back off and restores your exact old value.").weak());
         });
         ui.add_space(4.0);
@@ -1252,7 +1329,12 @@ impl App {
                 .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
                 .default_width(560.0)
                 .show(ctx, |ui| {
-                    ui.label(format!("This switches on {} boosts that are off now. A restore point is made first (once a day), and every switch can be turned back off later.", all.len()));
+                    let rp = match self.settings.restore_mode {
+                        tweaks::RP_NEVER => "No restore point is made (your setting)",
+                        tweaks::RP_EVERY => "A restore point is made first",
+                        _ => "A restore point is made first (once a day)",
+                    };
+                    ui.label(format!("This switches on {} that {} off now. {rp}, and every switch can be turned back off later.", plural(all.len(), "boost", "boosts"), if all.len() == 1 { "is" } else { "are" }));
                     if !with.is_empty() {
                         ui.add_space(4.0);
                         ui.label(RichText::new(format!("{} of them change how Windows works:", with.len())).strong());
@@ -1268,7 +1350,7 @@ impl App {
                     }
                     ui.add_space(8.0);
                     ui.horizontal_wrapped(|ui| {
-                        if ui.add(egui::Button::new(RichText::new(format!("Turn on all {}", all.len())).strong()).fill(Color32::from_rgb(0, 80, 110))).clicked() {
+                        if ui.add(egui::Button::new(RichText::new(if all.len() == 1 { "Turn it on".to_string() } else { format!("Turn on all {}", all.len()) }).strong()).fill(Color32::from_rgb(0, 80, 110))).clicked() {
                             run = Some(all.clone());
                         }
                         if !with.is_empty() && !safe.is_empty() && ui.button(format!("Turn on {} (skip these {})", safe.len(), with.len())).clicked() {
@@ -1332,21 +1414,23 @@ impl App {
                     if let Some(w) = tweaks::trade_off(t.id) {
                         ui.label(RichText::new(format!("Trade-off: {w}.")).small().color(AMBER));
                     }
-                    if unsupported && self.backup.refused_count(t.id) > 0 && ui.add_enabled(!self.busy_ui(), egui::Button::new("Try again")).clicked() {
+                    if unsupported && (self.backup.refused_count(t.id) > 0 || tweaks::keeps_coming_back(t, &self.backup)) && ui.add_enabled(!self.busy_ui(), egui::Button::new("Try again")).clicked() {
                         retry = true;
                     }
                 });
             });
         });
         if let Some(on) = flip {
-            self.set(i, on);
+            let ctx = ui.ctx().clone();
+            self.flip(&ctx, i, on);
         }
         if retry {
             let id = self.tweaks[i].id;
+            let back = tweaks::keeps_coming_back(&self.tweaks[i], &self.backup);
             self.backup.clear_refused(id);
             self.backup.save();
             self.state[i] = tweaks::status(&self.tweaks[i], &self.backup, &self.finals);
-            if self.state[i] == Status::Off {
+            if self.state[i] == Status::Off || back {
                 self.set(i, true);
             }
         }
@@ -1503,37 +1587,54 @@ impl App {
         let busy = self.busy.clone();
         let check_now = self.check_now.clone();
         let c = ctx.clone();
-        std::thread::spawn(move || loop {
-            let set = |s: State| {
-                *st.lock().unwrap() = s;
-                c.request_repaint();
-            };
-            set(State::Checking);
-            match update::check() {
-                Ok(None) => set(State::UpToDate),
-                Ok(Some(info)) => {
-                    set(State::Downloading(info.version.clone()));
-                    match update::download_and_swap(&info) {
-                        Ok(()) => {
-                            set(State::Ready(info.version.clone()));
-                            // never restart in the middle of a cleanup or restore point
-                            while busy.load(Ordering::SeqCst) {
-                                std::thread::sleep(Duration::from_secs(2));
+        let auto = self.auto_update.clone();
+        std::thread::spawn(move || {
+            let mut forced = false;
+            loop {
+                let set = |s: State| {
+                    *st.lock().unwrap() = s;
+                    c.request_repaint();
+                };
+                if auto.load(Ordering::SeqCst) || forced {
+                    set(State::Checking);
+                    match update::check() {
+                        Ok(None) => set(State::UpToDate),
+                        Ok(Some(info)) => {
+                            set(State::Downloading(info.version.clone()));
+                            match update::download_and_swap(&info) {
+                                Ok(()) => {
+                                    set(State::Ready(info.version.clone()));
+                                    // never restart in the middle of a cleanup or restore point
+                                    while busy.load(Ordering::SeqCst) {
+                                        std::thread::sleep(Duration::from_secs(2));
+                                    }
+                                    std::thread::sleep(Duration::from_millis(1500));
+                                    update::restart();
+                                }
+                                Err(e) => set(State::Failed(e)),
                             }
-                            std::thread::sleep(Duration::from_millis(1500));
-                            update::restart();
                         }
-                        Err(e) => set(State::Failed(e)),
+                        Err(e) => set(State::Failed(format!("could not reach the update server ({e})"))),
+                    }
+                } else {
+                    set(State::Manual);
+                }
+                forced = false;
+                // automatic: wait 30 minutes; off: wait until "Check for updates" or until switched back on
+                let was_auto = auto.load(Ordering::SeqCst);
+                let mut waited = 0u32;
+                loop {
+                    std::thread::sleep(Duration::from_secs(2));
+                    waited += 2;
+                    if check_now.swap(false, Ordering::SeqCst) {
+                        forced = true;
+                        break;
+                    }
+                    let now_auto = auto.load(Ordering::SeqCst);
+                    if now_auto != was_auto || (now_auto && waited >= 30 * 60) {
+                        break;
                     }
                 }
-                Err(e) => set(State::Failed(format!("could not reach the update server ({e})"))),
-            }
-            // wait 30 minutes, or less if "Check for updates" is pressed
-            for _ in 0..(30 * 60 / 2) {
-                if check_now.swap(false, Ordering::SeqCst) {
-                    break;
-                }
-                std::thread::sleep(Duration::from_secs(2));
             }
         });
     }
@@ -2007,6 +2108,10 @@ fn check_row(ui: &mut egui::Ui, ok: Option<bool>, warn: bool, text: &str, tip: &
     });
 }
 
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
 /// Number cards in rows that always fit the window: as many per row as fit at 170 px, all the same width.
 fn stat_grid(ui: &mut egui::Ui, cards: &[(usize, &str, &str, Color32)]) {
     if cards.is_empty() {
@@ -2118,7 +2223,11 @@ impl eframe::App for App {
             let fails: Vec<&(String, String)> = results.iter().filter(|r| !r.1.is_empty() && r.0 != "Restore point").collect();
             if fails.is_empty() {
                 let n_ok = results.iter().filter(|r| r.1.is_empty() && r.0 != "Restore point").count();
-                self.say(format!("Done: {n_ok} boosts switched on. Your old settings are backed up."), true);
+                if self.reapplying {
+                    self.say(format!("Done: {} applied again.", plural(n_ok, "boost", "boosts")), true);
+                } else {
+                    self.say(format!("Done: {} switched on. Your old settings are backed up.", plural(n_ok, "boost", "boosts")), true);
+                }
             } else {
                 self.say(format!("{} could not be applied: {}", fails[0].0, fails[0].1), false);
             }

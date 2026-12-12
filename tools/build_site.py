@@ -195,7 +195,7 @@ def home():
 <div class="wrap"><div class="facts">
 <a class="fact" href="/features/"><b>Every switch reversible</b><span>{N} switches, {N_REC} recommended with one click. The old value is saved first; flip a switch back and it returns.</span></a>
 <a class="fact" href="/safety/"><b>Hands off the game</b><span>Only Windows settings. The anti-cheat's Memory Integrity and Secure Boot, Defender and Windows Update stay on.</span></a>
-<a class="fact" href="/patch-notes/"><b>Updates itself</b><span>It checks for a new version when it starts and every 30 minutes. {len(LOG)} versions so far.</span></a>
+<a class="fact" href="/patch-notes/"><b>Updates itself</b><span>It checks for a new version when it starts and every 30 minutes (you can switch that off). {len(LOG)} versions so far.</span></a>
 </div></div>
 <div class="wrap"><div class="support">
 <p><b>Free, no ads, no account.</b> Made by KianFloppa. Support on Patreon means more time for Floppa Boost and my other game projects and content.</p>
@@ -325,7 +325,7 @@ def safety():
 <p class="lede">It only changes Windows settings, the same ones you could change yourself. Before it changes one, it writes down the old value.</p>
 <div class="two">
 <section><h2>What it does for safety</h2><ul class="ticks">
-<li><b>Restore point first</b><span>"Apply recommended" and "Turn on all" make a Windows restore point before they change anything (once a day), and there's a button for one any time.</span></li>
+<li><b>Restore point first</b><span>"Apply recommended" and "Turn on all" make a Windows restore point before they change anything: once a day by default, before every change if you want it fully safe, or never if you'd rather save the disk space. There's a button for one any time.</span></li>
 <li><b>Every old value backed up</b><span>Switch a boost off and your original setting comes back. "Revert everything" does it for all of them.</span></li>
 <li><b>No unneeded restarts</b><span>Settings that are already active are left alone, so it never asks for a restart that changes nothing.</span></li>
 <li><b>Shows what you already had</b><span>The overview tells apart what was optimized before, what Floppa Boost changed and what's left.</span></li>
@@ -360,7 +360,7 @@ def patch_notes():
     older_html = f'<details class="older"><summary>Older versions ({len(LOG) - 10})</summary><ul class="notes">{older}</ul></details>' if older else ""
     main = f"""<div class="wrap narrow">
 <h1>Patch notes</h1>
-<p class="lede">The app checks for a new version when it starts and every 30 minutes, then updates and restarts itself. The technical changelog is on <a href="{GITHUB}#changelog" rel="noopener">GitHub</a>.</p>
+<p class="lede">The app checks for a new version when it starts and every 30 minutes, then updates and restarts itself. Automatic checks can be switched off next to the version line; then it only checks when you press "Check for updates". The technical changelog is on <a href="{GITHUB}#changelog" rel="noopener">GitHub</a>.</p>
 <ul class="notes">{newest}</ul>
 {older_html}
 </div>"""
@@ -403,7 +403,7 @@ def privacy():
 <h2>4. Download and update counter</h2>
 <p>When you download FloppaBoost.exe from this site, or when the app downloads an update of itself, a counter adds one, once per device per day, using the same daily one-way code as above. Only the totals are kept (past 30 days and all time). Legal basis: Art. 6(1)(f) GDPR.</p>
 <h2>5. The app</h2>
-<p>Floppa Boost runs on your PC. What it saves (the old value of every setting it changed, which boosts wait for a restart, a log of its changes) stays on your PC in <code>%APPDATA%\\FloppaBoost</code>. The app contacts only this website: it reads <code>/version.json</code> when it starts and every 30 minutes, and downloads an update from here when there is one. Those requests carry your IP address and the app's name and version, and are handled as in sections 2 and 4. It sends no telemetry, no crash reports and nothing about your PC.</p>
+<p>Floppa Boost runs on your PC. What it saves (the old value of every setting it changed, which boosts wait for a restart, a log of its changes) stays on your PC in <code>%APPDATA%\\FloppaBoost</code>. The app contacts only this website: it reads <code>/version.json</code> when it starts and every 30 minutes (or only when you press "Check for updates", if automatic checks are switched off), and downloads an update from here when there is one. Those requests carry your IP address and the app's name and version, and are handled as in sections 2 and 4. It sends no telemetry, no crash reports and nothing about your PC.</p>
 <h2>6. Links to other sites</h2>
 <p>Links to GitHub, Patreon, Discord, floppaland.com and the imprint provider send nothing until you click them. Then their own privacy policies apply.</p>
 <h2>7. Email</h2>

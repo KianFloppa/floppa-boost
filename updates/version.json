@@ -1,7 +1,7 @@
 {
-  "version": "0.75.0",
-  "sha256": "13b27f7ad85055171556c68159653e36340f81b3b73a4210af9a65c841c93f0d",
+  "version": "0.76.0",
+  "sha256": "424d54024f03c883cad7bb5b7d556767140cc5fdb1f2b7de42ad334127aaa42b",
   "file": "FloppaBoost.exe",
-  "notes": "Overview fixed and reworked: number cards fit any window width, boosts can be switched on right there with descriptions shown, long lists fold away. Startup and apps has a heading per part. Fixed: Office telemetry tasks boost no longer stays on Can be optimized forever without an error.",
+  "notes": "Choose when restore points are made: once a day (as before), before every change (safest) or never (saves disk space). New Reapply button: applies every boost that is on again, to fix settings that Windows changed back. Automatic update checks can now be switched off. Boosts that Windows keeps switching back on (like the Office telemetry tasks) now move to Not available with the reason.",
   "date": "2026-12-12"
 }

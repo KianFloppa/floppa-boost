@@ -15,7 +15,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "Overview fixed and reworked: the number cards no longer run off the right edge (they stretched the whole page, so the bar, texts and lists below were cut off too). Boosts can be switched on right in the Overview, descriptions are shown instead of hidden behind hover, and the long \"already on\" lists fold away. Startup and apps has a heading for each part. Turn on all works from the Overview too. Fixed: \"Microsoft Office telemetry tasks off\" (and any task Windows keeps on) no longer stays on \"Can be optimized\" forever without an error.";
+pub const WHATS_NEW: &str = "new: choose when restore points are made (Boost tab, next to the Defender option): once a day before the first change (as before), before every change including single switches (safest), or never (saves disk space). Also new: Reapply applies every boost that is on again (fixes settings Windows changed back), and automatic update checks can be switched off next to the version line. Boosts whose tasks Windows keeps switching back on (like Office telemetry) now show as not available instead of staying on Can be optimized.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

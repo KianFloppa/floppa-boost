@@ -28,6 +28,8 @@ pub enum State {
     Downloading(String),
     Ready(String),
     Failed(String),
+    /// automatic checks switched off by the user; only "Check for updates" checks
+    Manual,
 }
 
 fn parse(v: &str) -> Vec<u32> {

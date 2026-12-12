@@ -1,6 +1,6 @@
 # Floppa Boost
 
-> Floppa Boost is a free, open-source (MIT) Windows 11 tweak app by the indie developer KianFloppa, tuned for the game THE FINALS. It has 144 boosts (70 recommended, 74 optional), each a switch that shows whether Windows already had the setting, saves the old value and puts it back when switched off. It only changes Windows settings: it never touches the game, its anti-cheat requirements (Memory Integrity, Secure Boot), graphics drivers, the BIOS or Windows security. Newest version: 0.75.0 (12 December 2026). It updates itself. Not affiliated with Embark Studios.
+> Floppa Boost is a free, open-source (MIT) Windows 11 tweak app by the indie developer KianFloppa, tuned for the game THE FINALS. It has 144 boosts (70 recommended, 74 optional), each a switch that shows whether Windows already had the setting, saves the old value and puts it back when switched off. It only changes Windows settings: it never touches the game, its anti-cheat requirements (Memory Integrity, Secure Boot), graphics drivers, the BIOS or Windows security. Newest version: 0.76.0 (12 December 2026). It updates itself. Not affiliated with Embark Studios.
 
 Boost areas: gaming and graphics (27), power and CPU (23), network (22), mouse and keyboard (2), storage (11), telemetry, ads and background services (42), unused Windows features (10), desktop look (7).
 
