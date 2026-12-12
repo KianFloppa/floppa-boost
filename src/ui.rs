@@ -221,6 +221,7 @@ impl App {
             auto_update: Arc::new(std::sync::atomic::AtomicBool::new(true)),
         };
         tweaks::LEAVE_DEFENDER.store(app.settings.leave_defender, std::sync::atomic::Ordering::SeqCst);
+        tweaks::NET_LATER.store(!app.settings.net_now, std::sync::atomic::Ordering::SeqCst);
         app.state = vec![Status::Off; app.tweaks.len()];
         app.auto_update.store(!app.settings.no_auto_update, std::sync::atomic::Ordering::SeqCst);
         app.start_update(&cc.egui_ctx);
@@ -410,6 +411,7 @@ impl App {
                 }
             }
             Origin::CanOptimize => "Can be optimized".into(),
+            Origin::WaitingRestart if tweaks::is_queued(&self.tweaks[i], &self.backup) => "Waiting: applied by itself right after your next restart and sign-in, so your internet doesn't drop now".into(),
             Origin::WaitingRestart if self.is_stuck(i) => "Windows has it switched on, but your graphics driver did not activate it after the restart. Floppa Boost can't do more here; it becomes active if a later driver supports it.".into(),
             Origin::WaitingRestart => "Switched on, becomes active after your next restart (no need to switch it on again)".into(),
             Origin::NotSupported if self.backup.refused_count(self.tweaks[i].id) > 0 => "Windows or the driver refused every part of it here (the reason is under \"Last try failed\"). \"Try again\" retries once.".into(),
@@ -1197,6 +1199,17 @@ impl App {
                 self.refresh_async(&ctx);
                 self.say(if ld { "Windows Defender settings will be left untouched" } else { "Defender boosts are available again" }, true);
             }
+            let mut now = self.settings.net_now;
+            if ui
+                .add_enabled(!busy, egui::Checkbox::new(&mut now, "Apply network boosts right away"))
+                .on_hover_text("Network adapter boosts make Windows restart the adapter, so your internet drops for a few seconds (games disconnect, calls drop). Off (default): they wait and are applied by themselves right after your next restart and sign-in. On: they are applied immediately.")
+                .changed()
+            {
+                self.settings.net_now = now;
+                self.settings.save();
+                tweaks::NET_LATER.store(!now, std::sync::atomic::Ordering::SeqCst);
+                self.say(if now { "Network boosts now apply right away (your internet reconnects for a few seconds)" } else { "Network boosts now wait for your next restart" }, true);
+            }
             ui.add_space(8.0);
             ui.label("Restore points");
             let mut rp = self.settings.restore_mode;
@@ -1413,6 +1426,14 @@ impl App {
                     ui.label(RichText::new(t.desc).color(Color32::from_gray(if unsupported { 140 } else { 205 })));
                     if let Some(w) = tweaks::trade_off(t.id) {
                         ui.label(RichText::new(format!("Trade-off: {w}.")).small().color(AMBER));
+                    }
+                    if tweaks::reconnects(t) && !unsupported {
+                        let w = if self.settings.net_now {
+                            "Warning: changing this reconnects your internet for a few seconds, right away (not during a match). Set under \"Apply network boosts right away\" on the Boost tab."
+                        } else {
+                            "Warning: changing this reconnects your internet for a few seconds, so it waits for your next restart. Switching it off again (or Revert) applies right away."
+                        };
+                        ui.label(RichText::new(w).small().color(AMBER));
                     }
                     if unsupported && (self.backup.refused_count(t.id) > 0 || tweaks::keeps_coming_back(t, &self.backup)) && ui.add_enabled(!self.busy_ui(), egui::Button::new("Try again")).clicked() {
                         retry = true;

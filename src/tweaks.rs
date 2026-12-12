@@ -2053,6 +2053,8 @@ pub fn all() -> Vec<Tweak> {
 pub struct Backup {
     /// "tweak|root|path|name" -> original value
     pub reg: BTreeMap<String, Val>,
+    /// network boosts waiting for the next restart (they would reconnect the internet now)
+    pub net_queue: Vec<String>,
     /// tweak id -> original "Key=Value" entry value (None = entry did not exist)
     pub dx: BTreeMap<String, Option<String>>,
     /// (exe path, original value) - v0.1-0.3 single exe
@@ -3055,6 +3057,57 @@ pub fn dual_ccd_x3d() -> bool {
 /// Why a tweak should not be used on this PC (None = fine)
 /// "Leave all Windows Defender settings untouched" (user setting)
 pub static LEAVE_DEFENDER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// network boosts that reconnect the internet wait for the next restart (default)
+pub static NET_LATER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+/// running from the after-restart task: apply network boosts for real
+static NET_HEADLESS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+const NET_TASK: &str = "Floppa Boost network boosts after restart";
+
+/// boosts that change a network adapter setting: Windows restarts the adapter for that, so the
+/// internet drops for a few seconds (games disconnect, calls drop)
+pub fn reconnects(t: &Tweak) -> bool {
+    matches!(
+        t.kind,
+        Kind::EeeOff | Kind::IntModOff | Kind::NicBuffersMax | Kind::FlowControlOff | Kind::LsoOff | Kind::RssQueuesMax | Kind::ChecksumOn | Kind::WifiRoamLow | Kind::RssOn | Kind::RssBaseCpu(_) | Kind::RscOff | Kind::NetPowerSaveOff
+    )
+}
+
+pub fn is_queued(t: &Tweak, b: &Backup) -> bool {
+    b.net_queue.iter().any(|x| x == t.id)
+}
+
+/// a scheduled task for this user that starts Floppa Boost once after the next sign-in, with
+/// administrator rights and no window, to apply the waiting network boosts; it removes itself
+fn schedule_net_task() -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().replace('\'', "''");
+    ps(&format!(
+        "$u = $env:USERDOMAIN + '\\' + $env:USERNAME; $a = New-ScheduledTaskAction -Execute '{exe}' -Argument '--apply-network'; $t = New-ScheduledTaskTrigger -AtLogOn -User $u; $t.Delay = 'PT20S'; $p = New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Highest; $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 10); Register-ScheduledTask -TaskName '{NET_TASK}' -Action $a -Trigger $t -Principal $p -Settings $s -Force | Out-Null"
+    ))
+    .map(|_| ())
+}
+
+fn unschedule_net_task() {
+    let _ = ps(&format!("Unregister-ScheduledTask -TaskName '{NET_TASK}' -Confirm:$false -ErrorAction SilentlyContinue"));
+}
+
+/// "--apply-network": started by the task after a restart. Applies the waiting network boosts.
+pub fn run_network_queue() -> i32 {
+    NET_HEADLESS.store(true, std::sync::atomic::Ordering::SeqCst);
+    let mut b = Backup::load();
+    let ids = std::mem::take(&mut b.net_queue);
+    b.save();
+    let all = all();
+    for id in ids {
+        if let Some(t) = all.iter().find(|t| t.id == id) {
+            match apply(t, &mut b, &None) {
+                Ok(()) => log_change(&format!("ON   {} (after restart)", t.name)),
+                Err(e) => log_change(&format!("FAIL {} after restart: {e}", t.name)),
+            }
+        }
+    }
+    unschedule_net_task();
+    0
+}
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -3066,6 +3119,8 @@ pub struct Settings {
     pub restore_mode: u8,
     /// true = no automatic update checks (only "Check for updates")
     pub no_auto_update: bool,
+    /// true = network boosts that reconnect the internet are applied right away
+    pub net_now: bool,
 }
 
 /// "Reapply" leaves these out: they remove things (Windows features, pen input, encryption,
@@ -4357,7 +4412,13 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
             None => if reg_on { Status::On } else { Status::Off },
         };
     }
-    if is_on(t, b, finals) { Status::On } else { Status::Off }
+    if is_on(t, b, finals) {
+        Status::On
+    } else if is_queued(t, b) {
+        Status::Pending
+    } else {
+        Status::Off
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -4408,6 +4469,19 @@ pub fn windows_info() -> WindowsInfo {
 }
 
 pub fn apply(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), String> {
+    use std::sync::atomic::Ordering;
+    if reconnects(t) && NET_LATER.load(Ordering::SeqCst) && !NET_HEADLESS.load(Ordering::SeqCst) {
+        if !is_queued(t, b) {
+            b.net_queue.push(t.id.to_string());
+        }
+        b.save();
+        if let Err(e) = schedule_net_task() {
+            b.net_queue.retain(|x| x != t.id);
+            b.save();
+            return Err(format!("couldn't set it up for after the restart ({e})"));
+        }
+        return Ok(());
+    }
     cache_clear();
     let r = apply_inner(t, b, finals);
     cache_clear();
@@ -5076,6 +5150,16 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
 }
 
 pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(), String> {
+    if is_queued(t, b) {
+        b.net_queue.retain(|x| x != t.id);
+        b.save();
+        if b.net_queue.is_empty() {
+            unschedule_net_task();
+        }
+        if !b.has(t.id) {
+            return Ok(());
+        }
+    }
     cache_clear();
     let before = b.clone();
     let r = revert_inner(t, b, finals);

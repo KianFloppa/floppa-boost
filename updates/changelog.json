@@ -2,7 +2,7 @@
  {
   "version": "0.77.0",
   "date": "2026-12-12",
-  "notes": "Fixed: boosts whose scheduled tasks don't exist on your PC (like the Office telemetry tasks without Office) now show as not available instead of staying on Can be optimized. New optional boosts: Diagnostic Policy Service off, GPU energy meter off, DNS asks one network at a time, and menus open without delay."
+  "notes": "Network boosts that would reconnect your internet for a few seconds now show a warning and wait for your next restart by default (or switch on Apply network boosts right away). Fixed: boosts whose scheduled tasks don't exist on your PC (like the Office telemetry tasks without Office) now show as not available. New optional boosts: Diagnostic Policy Service off, GPU energy meter off, DNS asks one network at a time, and menus open without delay."
  },
  {
   "version": "0.76.0",

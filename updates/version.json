@@ -1,7 +1,7 @@
 {
   "version": "0.77.0",
-  "sha256": "a2d98c45f52e1320a00c547cc704cb632d0671c0680764480b8e4ae39d48c69e",
+  "sha256": "045c631906d912a988ce9fa1a8aed8f5b7071aac793cd9a7ca44a3263b8c3249",
   "file": "FloppaBoost.exe",
-  "notes": "Fixed: boosts whose scheduled tasks don't exist on your PC (like the Office telemetry tasks without Office) now show as not available instead of staying on Can be optimized. New optional boosts: Diagnostic Policy Service off, GPU energy meter off, DNS asks one network at a time, and menus open without delay.",
+  "notes": "Network boosts that would reconnect your internet for a few seconds now show a warning and wait for your next restart by default (or switch on Apply network boosts right away). Fixed: boosts whose scheduled tasks don't exist on your PC (like the Office telemetry tasks without Office) now show as not available. New optional boosts: Diagnostic Policy Service off, GPU energy meter off, DNS asks one network at a time, and menus open without delay.",
   "date": "2026-12-12"
 }

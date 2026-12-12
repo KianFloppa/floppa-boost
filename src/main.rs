@@ -15,12 +15,15 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "fixed: boosts whose tasks don't exist on your PC (like Office telemetry without Office) now show as not available instead of staying on Can be optimized. New optional boosts: Diagnostic Policy Service off, GPU energy meter off, DNS asks one network at a time, menus open without delay.";
+pub const WHATS_NEW: &str = "fixed: boosts whose tasks don't exist on your PC (like Office telemetry without Office) now show as not available instead of staying on Can be optimized. Network adapter boosts reconnect your internet for a few seconds, so they now wait for your next restart by default (switch: Apply network boosts right away). New optional boosts: Diagnostic Policy Service off, GPU energy meter off, DNS asks one network at a time, menus open without delay.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)
     {
         let args: Vec<String> = std::env::args().collect();
+        if args.iter().any(|a| a == "--apply-network") {
+            std::process::exit(tweaks::run_network_queue());
+        }
         if let Some(i) = args.iter().position(|a| a == "--adlx") {
             std::process::exit(adlx::run(&args[i + 1..]));
         }
