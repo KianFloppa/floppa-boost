@@ -120,6 +120,9 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+### 0.72.0 (2026-12-12)
+- Second audit pass: "THE FINALS uses the high-performance GPU" replaced the game's whole per-app graphics string (`HKCU\Software\Microsoft\DirectX\UserGpuPreferences\<exe>`) with `GpuPreference=2;`, dropping other per-app choices from Settings > Graphics (Auto HDR, windowed-game optimizations). It now changes only the GpuPreference entry; the check reads that entry exactly. Logic test added (dx_merge).
+
 ### 0.71.0 (2026-12-12)
 - New optional boost: TCP packet bundling (RSC) off on wired adapters (Disable-NetAdapterRsc), the TCP counterpart to URO. THE FINALS is UDP, so this mainly helps other traffic; reversible.
 - Full check of every boost (see research/RESEARCH.md, "v0.71.0 audit"):

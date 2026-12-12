@@ -2231,16 +2231,29 @@ fn auto_hdr_off() -> bool {
     !dx_get().iter().any(|(k, v)| k == "AutoHDREnable" && v.trim() != "0")
 }
 
+/// "Key=Value;Key=Value;" strings of Windows' graphics settings (global and per app)
+fn dx_parse(s: &str) -> Vec<(String, String)> {
+    s.split(';')
+        .filter(|p| !p.trim().is_empty())
+        .map(|p| {
+            let mut it = p.splitn(2, '=');
+            (it.next().unwrap_or("").trim().to_string(), it.next().unwrap_or("").trim().to_string())
+        })
+        .collect()
+}
+
+/// a per-app graphics string with one key set; the app's other settings (Auto HDR, windowed
+/// optimizations, ...) stay as they are
+fn dx_merge(old: &str, key: &str, val: &str) -> String {
+    let mut parts = dx_parse(old);
+    parts.retain(|(k, _)| !k.eq_ignore_ascii_case(key));
+    parts.push((key.to_string(), val.to_string()));
+    parts.iter().map(|(k, v)| format!("{k}={v};")).collect()
+}
+
 fn dx_get() -> Vec<(String, String)> {
     match reg::read(Root::HKCU, DX_KEY, "DirectXUserGlobalSettings") {
-        Val::Str(s) => s
-            .split(';')
-            .filter(|p| !p.trim().is_empty())
-            .map(|p| {
-                let mut it = p.splitn(2, '=');
-                (it.next().unwrap_or("").to_string(), it.next().unwrap_or("").to_string())
-            })
-            .collect(),
+        Val::Str(s) => dx_parse(&s),
         _ => vec![],
     }
 }
@@ -3674,7 +3687,7 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::GpuPrefFinals => match finals {
             Some(f) => {
                 let exes = finals_exes_in(f);
-                !exes.is_empty() && exes.iter().all(|p| matches!(reg::read(Root::HKCU, DX_KEY, p), Val::Str(s) if s.contains("GpuPreference=2")))
+                !exes.is_empty() && exes.iter().all(|p| matches!(reg::read(Root::HKCU, DX_KEY, p), Val::Str(s) if dx_parse(&s).iter().any(|(k, v)| k.eq_ignore_ascii_case("GpuPreference") && v == "2")))
             }
             None => false,
         },
@@ -4100,7 +4113,11 @@ fn apply_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<()
             }
             b.save();
             for p in &exes {
-                reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
+                let cur = match reg::read(Root::HKCU, DX_KEY, p) {
+                    Val::Str(s) => s,
+                    _ => String::new(),
+                };
+                reg::write(Root::HKCU, DX_KEY, p, &Val::Str(dx_merge(&cur, "GpuPreference", "2")))?;
             }
         }
         Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff | Kind::MmAgentOff(_) | Kind::FlowControlOff | Kind::UroOff | Kind::RssBaseCpu(_) | Kind::RscOff => apply_extra(t, b)?,
