@@ -120,6 +120,10 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+### 0.84.0 (2026-12-12)
+- **Fix (owner's report: Reload kept showing an old FPS limit):** saving during a match set the settings file read-only, and it stayed that way, so the game could not write changes made in its own menu (the file on the owner's PC was read-only with FrameRateLimit 167). Now a lock set by saving during a match is marked (`finals_lock_until_closed`) and removed when Game settings is opened or reloaded after the game is closed (the game has loaded the values by then and saves them itself afterwards). Switching the lock by hand turns this off. While the file is locked, an amber warning says that in-game changes are not saved.
+- Hidden settings research continued: no new GameUserSettings.ini keys from 2026 sources beyond those already offered (research/FINALS_SETTINGS.md).
+
 ### 0.83.0 (2026-12-12)
 - Clean up, "THE FINALS crash files and old logs": also `Saved\Config\CrashReportClient\UECC-*` (crash reporter folders). The owner's PC had 48 crash folders of 8-19 MB. Kept on purpose: SaveGames, the downloaded menu pictures, the shader pipeline caches, and everything in the install folder (checked by the launcher and the anti-cheat). Details and the crash analysis: research/FINALS_SETTINGS.md.
 

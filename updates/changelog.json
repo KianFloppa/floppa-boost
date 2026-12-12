@@ -1,5 +1,10 @@
 [
  {
+  "version": "0.84.0",
+  "date": "2026-12-12",
+  "notes": "Fixed: after saving THE FINALS settings during a match, the settings file stayed locked, so the game couldn't save changes from its own menu. The lock is now removed by itself once the game is closed, and a warning shows while the file is locked."
+ },
+ {
   "version": "0.83.0",
   "date": "2026-12-12",
   "notes": "Clean up: the THE FINALS crash files item now also removes the game's crash reporter folders, and it says what it never touches (settings, key bindings, shader caches)."

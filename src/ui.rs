@@ -1704,6 +1704,9 @@ impl App {
     fn gs_load(&mut self) {
         use crate::finals_settings as fs;
         self.gs_loaded = true;
+        if fs::auto_unlock() {
+            self.say("THE FINALS is closed: its settings file is unlocked again, so the game can save changes from its menu", true);
+        }
         self.gs_disk = fs::Ini::load(&fs::path());
         self.gs_edit = self.gs_disk.clone();
         self.gs_comp = Some(fs::comp());
@@ -1734,12 +1737,16 @@ impl App {
         ui.label(RichText::new("Game settings").strong().size(16.0).color(ACCENT));
         ui.label(RichText::new("The same settings as the game's menu, saved in its settings file (GameUserSettings.ini). The game reads this file only when it starts, so changes apply the next time you start it; nothing touches the running game. Saving while the game runs locks the file, so the game can't overwrite your values when it closes. A backup is made before every save. Engine.ini is never changed. Field of View and sensitivity aren't in this file, change those in the game.").small().weak());
         let locked = fs::is_locked();
+        if locked {
+            ui.colored_label(AMBER, "The settings file is locked: changes you make in the game's own menu are NOT saved, and the values shown here are what the game loads at its next start. Unlock it to change settings in the game again. (A lock from saving during a match is removed by itself once the game is closed and you press Reload or open this tab.)");
+        }
         let mut lock = locked;
         if ui
             .checkbox(&mut lock, "Lock the settings file (read-only)")
             .on_hover_text("Locked, the game can't overwrite these values when it closes. It also can't save changes you make in its own menu: unlock before changing settings in the game.")
             .changed()
         {
+            fs::clear_auto_unlock();
             match fs::set_locked(lock) {
                 Ok(()) => self.say(if lock { "THE FINALS settings file locked" } else { "THE FINALS settings file unlocked: the game can save its menu changes again" }, true),
                 Err(e) => self.say(format!("Couldn't change the lock: {e}"), false),

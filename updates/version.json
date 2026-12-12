@@ -1,7 +1,7 @@
 {
-  "version": "0.83.0",
-  "sha256": "1815eb685d8467efeb82bc50f0105d7ed20ec98fde25a84e322b0a6ad0efeb36",
+  "version": "0.84.0",
+  "sha256": "9901ad3327b76c010d0a4d9914d4dba8db278ede6b07d0853c49ae6430780b4f",
   "file": "FloppaBoost.exe",
-  "notes": "Clean up: the THE FINALS crash files item now also removes the game's crash reporter folders, and it says what it never touches (settings, key bindings, shader caches).",
+  "notes": "Fixed: after saving THE FINALS settings during a match, the settings file stayed locked, so the game couldn't save changes from its own menu. The lock is now removed by itself once the game is closed, and a warning shows while the file is locked.",
   "date": "2026-12-12"
 }

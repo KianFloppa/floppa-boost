@@ -209,7 +209,28 @@ pub fn save(ini: &Ini) -> Result<bool, String> {
     if was_locked || running {
         set_locked(true)?;
     }
+    if running {
+        // locked only for this game session: unlocked again once the game is closed (see auto_unlock)
+        let _ = std::fs::write(data_dir().join("finals_lock_until_closed"), "1");
+    }
     r.map(|_| running)
+}
+
+/// A lock that saving during a match set is only meant to stop the game from overwriting the
+/// values when that session ends. Once the game is closed it is removed again, so the game can
+/// save changes made in its own menu next time. Returns true when it unlocked.
+pub fn auto_unlock() -> bool {
+    let flag = data_dir().join("finals_lock_until_closed");
+    if !flag.exists() || crate::checks::finals_running() {
+        return false;
+    }
+    let _ = std::fs::remove_file(&flag);
+    is_locked() && set_locked(false).is_ok()
+}
+
+/// the user switched the lock himself: no automatic unlock
+pub fn clear_auto_unlock() {
+    let _ = std::fs::remove_file(data_dir().join("finals_lock_until_closed"));
 }
 
 /// the newest backup, for "Undo last save"

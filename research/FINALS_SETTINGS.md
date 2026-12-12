@@ -33,3 +33,6 @@ Floppa Boost edits it with the game closed or running (src/finals_settings.rs); 
 
 ## Crashes on the owner's PC
 All recent crashes are `EXCEPTION_ACCESS_VIOLATION reading address 0xffffffffffffffff` in build discovery_12.07.x (UE 5.7.4). The crash reporter folders show crashes from 2026-12-10 08:48, before Floppa Boost's first change that day (15:51), and the same error is reported by other players (Steam thread, June 2026), so it is a game bug, not a boost.
+
+## 2026-12-12, second pass
+Searched again for 2026 sources on more GameUserSettings.ini keys (dynamic resolution, secondary resolution scale, performance overlay): only 2023 guides and other games turned up, nothing new and current. `bUseDynamicResolution` is already False on the owner's PC.
