@@ -104,6 +104,14 @@ pub enum Kind {
     PowerMulti(&'static [(&'static str, &'static str, u32)]),
     /// standardized *InterruptModeration keyword set to Disabled on physical adapters
     IntModOff,
+    /// Memory Manager agent feature off (Disable-MMAgent -MemoryCompression / -PageCombining)
+    MmAgentOff(&'static str),
+    /// standardized *FlowControl keyword set to Disabled on physical adapters
+    FlowControlOff,
+    /// UDP Receive Segment Coalescing Offload off (netsh int udp set global uro=disabled, Windows 11 24H2+)
+    UroOff,
+    /// Receive Side Scaling base CPU moved off core 0 (Set-NetAdapterRss -BaseProcessorNumber)
+    RssBaseCpu(u32),
     /// desktop visual effects off (live, via SystemParametersInfo) + Explorer effect values
     VisualFx,
     /// the remaining effects: menu / tooltip fade, cursor shadow, font smoothing, thumbnails
@@ -484,6 +492,43 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::Reg(vec![RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", name: "SystemResponsiveness", on: d(10), default_off: d(20), when_missing: d(20) }]),
         },
         Tweak {
+            id: "mmcss_games",
+            name: "Game threads get top priority (MMCSS)",
+            desc: "Windows' multimedia scheduler has a Games profile. This raises it to Windows' top values: high scheduling category, CPU priority 6 and high disk priority, so game threads that register with the scheduler are served before background work. It only affects games that use this scheduler; nothing changes for others. Restart recommended.",
+            category: Category::Gaming,
+            impact: Impact::Low,
+            restart: true,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games", name: "Priority", on: d(6), default_off: d(2), when_missing: d(2) },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games", name: "Scheduling Category", on: Val::Str("High".into()), default_off: Val::Str("Medium".into()), when_missing: Val::Str("Medium".into()) },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games", name: "SFIO Priority", on: Val::Str("High".into()), default_off: Val::Str("Normal".into()), when_missing: Val::Str("Normal".into()) },
+            ]),
+        },
+        Tweak {
+            id: "memory_compression_off",
+            name: "Memory compression off",
+            desc: "Windows compresses rarely used memory to fit more into RAM, which costs CPU time whenever it compresses or unpacks. With 16 GB of RAM or more that's rarely needed. Turn it back on if you often run out of RAM. Needs a restart.",
+            category: Category::Gaming,
+            impact: Impact::Low,
+            restart: true,
+            recommended: false,
+            detect: None,
+            kind: Kind::MmAgentOff("MemoryCompression"),
+        },
+        Tweak {
+            id: "page_combining_off",
+            name: "Page combining off",
+            desc: "Windows scans RAM in the background for identical memory pages and merges them to save memory. Switching it off saves that background work; with plenty of RAM the saved memory doesn't matter. Needs a restart.",
+            category: Category::Gaming,
+            impact: Impact::Low,
+            restart: true,
+            recommended: false,
+            detect: None,
+            kind: Kind::MmAgentOff("PageCombining"),
+        },
+        Tweak {
             id: "power_throttling_off",
             name: "Power throttling off",
             desc: "Stops Windows from running background apps in its power-saving mode (EcoQoS). Only worth it if a background app you rely on gets slowed down, for example OBS recording while minimized, or Discord on an Intel 12th gen or newer CPU with efficiency cores. Otherwise leave it: Microsoft explains that throttled background work leaves more thermal headroom for the game in the foreground, which also fits the \"background workers yield to the game\" boost. Optional; restart recommended.",
@@ -537,6 +582,22 @@ pub fn all() -> Vec<Tweak> {
             recommended: true,
             detect: None,
             kind: Kind::PowerSetting { sub: "54533251-82be-4824-96c1-47b60b740d00", settings: &["619b7505-003b-4e82-b7a6-4dd29c300971", "619b7505-003b-4e82-b7a6-4dd29c300972"], on: 100, default_off: 99 },
+        },
+        Tweak {
+            id: "cpu_ramp_fast",
+            name: "CPU clocks up fast, down slow (plugged in)",
+            desc: "Power plan: Windows raises the CPU speed straight to the top as soon as load rises (Rocket) and lowers it only one step at a time, with lower thresholds for both. Short load spikes in fights then don't land on a CPU that is still clocking up. On CPUs that manage their own clocks (Windows' autonomous mode, common on newer Ryzen and Intel) the CPU's own logic decides and these settings change little; the CPU energy preference switch matters more there.",
+            category: Category::Power,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::PowerMulti(&[
+                ("54533251-82be-4824-96c1-47b60b740d00", "465e1f50-b610-473a-ab58-00d1077dc418", 2),
+                ("54533251-82be-4824-96c1-47b60b740d00", "40fbefc7-2e9d-4d25-a185-0cfd8574bac6", 1),
+                ("54533251-82be-4824-96c1-47b60b740d00", "06cadf0e-64ed-448a-8927-ce7bf90eb35d", 10),
+                ("54533251-82be-4824-96c1-47b60b740d00", "12a0ab44-fe28-4fa9-b3bd-4b64f44960a6", 8),
+            ]),
         },
         Tweak {
             id: "gpu_power_max",
@@ -731,6 +792,17 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::RssOn,
         },
         Tweak {
+            id: "rss_base_cpu",
+            name: "Network interrupts off CPU core 0",
+            desc: "Windows and many drivers pile their background work onto CPU core 0, so game network packets can queue behind it. This tells your network card to hand its traffic to core 2 instead (Receive Side Scaling base processor). Safe and reversible; the effect is usually small. Only changes adapters that have RSS on.",
+            category: Category::Network,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::RssBaseCpu(2),
+        },
+        Tweak {
             id: "nic_buffers_max",
             name: "Network receive / transmit buffers at maximum",
             desc: "Network drivers often ship with small packet buffers to save memory. Microsoft's network tuning guide: a low receive buffer value results in dropped packets and decreased performance, increase it to the maximum; Intel says the same for its adapters. This sets both buffers to the largest value your driver allows, so a burst of packets (a download next to the game, a moment where the PC is busy) isn't dropped. Costs a few MB of RAM. Your connection drops for a second while it is applied. Optional.",
@@ -751,6 +823,41 @@ pub fn all() -> Vec<Tweak> {
             recommended: false,
             detect: None,
             kind: Kind::IntModOff,
+        },
+        Tweak {
+            id: "network_throttling_off",
+            name: "Network throttling off",
+            desc: "While a game or media app uses Windows' multimedia scheduler, Windows limits how many network packets per millisecond it processes for everything else (NetworkThrottlingIndex, default 10). This removes the limit, so packets aren't held back during play. Restart recommended. Optional.",
+            category: Category::Network,
+            impact: Impact::Low,
+            restart: true,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", name: "NetworkThrottlingIndex", on: d(0xFFFF_FFFF), default_off: d(10), when_missing: d(10) },
+            ]),
+        },
+        Tweak {
+            id: "flow_control_off",
+            name: "Flow control off",
+            desc: "Wired network adapters can pause sending when the router asks for it (flow control). Many routers send these pause requests under load, which shows up as small lag spikes. This switches flow control off on your wired adapters. Your connection drops for a second while it is applied. Optional.",
+            category: Category::Network,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::FlowControlOff,
+        },
+        Tweak {
+            id: "uro_off",
+            name: "UDP packet bundling (URO) off",
+            desc: "Since Windows 11 24H2 the network card may bundle incoming UDP packets before Windows sees them (UDP Receive Segment Coalescing). Games send their traffic as UDP, so this makes sure each packet is handed on at once. The effect is usually small. Only offered on Windows versions that have it. Optional.",
+            category: Category::Network,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::UroOff,
         },
         Tweak {
             id: "checksum_on",
@@ -1385,6 +1492,30 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::ServiceOff("TrkWks"),
         },
         Tweak {
+            id: "ndu_off",
+            name: "Network data usage monitor off",
+            desc: "The Ndu driver counts how much data every app uses. It's known for memory leaks that slowly grow Windows' kernel memory. With it off, Settings > Network > Data usage stays empty. Needs a restart. Optional.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: true,
+            recommended: false,
+            detect: None,
+            kind: Kind::ServiceOff("Ndu"),
+        },
+        Tweak {
+            id: "svchost_grouping",
+            name: "Fewer service host processes",
+            desc: "Windows 11 runs almost every service in its own svchost.exe process once a PC has more than 3.5 GB of RAM. This sets the limit above your RAM size, so Windows groups services into far fewer processes again, as on older Windows. Saves RAM and some background overhead. The trade-off: if one service crashes, the others in its group restart with it. Needs a restart. Optional.",
+            category: Category::Privacy,
+            impact: Impact::Low,
+            restart: true,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control", name: "SvcHostSplitThresholdInKB", on: d(0xFFFF_FFFF), default_off: d(0x0038_0000), when_missing: d(0x0038_0000) },
+            ]),
+        },
+        Tweak {
             id: "handwriting_off",
             name: "Pen handwriting recognition removed (no pen)",
             desc: "Windows installs pen handwriting recognition for every language you have. These are the \"Microsoft Ink Handwriting\" entries under Installed apps, which you can't uninstall there and which come back by themselves. This removes the Handwriting language feature that keeps reinstalling them, then the entries. Only matters if you write with a pen or touch screen. Typing, spell check and text recognition in pictures stay. Switching it back reinstalls it through Windows Update. Optional; takes a minute or two, and it isn't an FPS boost.",
@@ -1867,6 +1998,14 @@ pub struct Backup {
     /// 0.56.0 only: AMD driver settings before Floppa Boost changed them (tweak id -> old value).
     /// The AMD driver boosts were removed in 0.57.0; entries here are restored once and then dropped.
     pub adlx: std::collections::HashMap<String, i32>,
+    /// MMAgent features Floppa Boost switched off ("MemoryCompression", "PageCombining")
+    pub mmagent_off: Vec<String>,
+    /// flow control values before Floppa Boost: (adapter, keyword, old value)
+    pub flow_ctl: Vec<(String, String, String)>,
+    /// Floppa Boost switched UDP receive coalescing off (switching back restores Windows' default)
+    pub uro_changed: bool,
+    /// RSS base processor before Floppa Boost: (adapter, old base number as text)
+    pub rss_base: Vec<(String, String)>,
 }
 
 fn data_dir() -> PathBuf {
@@ -1997,6 +2136,11 @@ impl Backup {
             || (id == "reserved_storage_off" && self.reserved_was_on.is_some())
             || all().iter().find(|t| t.id == id).map_or(false, |t| match t.kind {
                 Kind::ServicesOff { names, .. } => names.iter().any(|n| self.services.contains_key(*n)),
+                Kind::ServiceOff(n) => self.services.contains_key(n),
+                Kind::MmAgentOff(n) => self.mmagent_off.iter().any(|x| x == n),
+                Kind::FlowControlOff => !self.flow_ctl.is_empty(),
+                Kind::UroOff => self.uro_changed,
+                Kind::RssBaseCpu(_) => !self.rss_base.is_empty(),
                 _ => false,
             })
             || (id == "defender_exclusion" && !self.defender_added.is_empty())
@@ -2995,6 +3139,9 @@ pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
             },
         }
     }
+    if matches!(t.kind, Kind::MmAgentOff("MemoryCompression")) && service_start("SysMain") == Some(4) {
+        return Some("Not needed: SysMain is off, and Windows doesn't compress memory without it.");
+    }
     if let Kind::ServiceOff(name) = t.kind {
         if service_start(name).is_none() {
             return Some("Not needed: this service isn't part of your Windows version.");
@@ -3102,6 +3249,19 @@ fn intmod_props() -> Vec<EeeProp> {
         .collect()
 }
 
+/// Standardized *FlowControl keyword (0 Disabled, 1 Tx, 2 Rx, 3 Rx & Tx, 4 Auto): target "0" when the driver offers it.
+fn flowctl_props() -> Vec<EeeProp> {
+    let script = "Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' -and $_.MediaType -eq '802.3' } | ForEach-Object { $a = $_.Name; Get-NetAdapterAdvancedProperty -Name $a -AllProperties -ErrorAction SilentlyContinue | Where-Object { $_.RegistryKeyword -eq '*FlowControl' } | ForEach-Object { if (@($_.ValidRegistryValues) -contains '0') { $a + '|' + $_.RegistryKeyword + '|' + ($_.RegistryValue -join ',') + '|0' } } }";
+    psq(script)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| {
+            let p: Vec<&str> = l.trim().split('|').collect();
+            (p.len() == 4).then(|| EeeProp { adapter: p[0].into(), keyword: p[1].into(), value: p[2].into(), off: p[3].into() })
+        })
+        .collect()
+}
+
 /// Standardized NDIS checksum offload keywords; target = "3" (Rx & Tx Enabled, Microsoft's default) or the highest value the driver offers.
 fn checksum_props() -> Vec<EeeProp> {
     let script = "Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | ForEach-Object { $a = $_.Name; Get-NetAdapterAdvancedProperty -Name $a -AllProperties -ErrorAction SilentlyContinue | Where-Object { $_.RegistryKeyword -match '^\\*(IP|TCP|UDP|TCPUDP)ChecksumOffloadIPv[46]$' } | ForEach-Object { $vals = @($_.ValidRegistryValues | Where-Object { $_ -match '^[0-9]+$' } | ForEach-Object { [int]$_ }); if ($vals.Count) { $t = if ($vals -contains 3) { 3 } else { ($vals | Measure-Object -Maximum).Maximum }; $a + '|' + $_.RegistryKeyword + '|' + ($_.RegistryValue -join ',') + '|' + $t } } }";
@@ -3142,6 +3302,17 @@ fn rss_states() -> Vec<(String, bool)> {
         .collect()
 }
 
+/// RSS base processor per physical, up, RSS-enabled adapter
+fn rss_base_states() -> Vec<(String, u32)> {
+    let out = psq("Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | ForEach-Object { $r = Get-NetAdapterRss -Name $_.Name -ErrorAction SilentlyContinue; if ($r -and $r.Enabled) { $_.Name + '|' + $r.BaseProcessorNumber } }").unwrap_or_default();
+    out.lines()
+        .filter_map(|l| {
+            let (n, v) = l.trim().rsplit_once('|')?;
+            Some((n.to_string(), v.trim().parse().ok()?))
+        })
+        .collect()
+}
+
 /// disablelastaccess 0-3 (registry value is 0x8000000X when system managed)
 fn last_access() -> Option<u32> {
     match reg::read(Root::HKLM, r"SYSTEM\CurrentControlSet\Control\FileSystem", "NtfsDisableLastAccessUpdate") {
@@ -3155,6 +3326,41 @@ fn tcp_autotune() -> Option<String> {
     let o = psq("(Get-NetTCPSetting -SettingName Internet -ErrorAction Stop).AutoTuningLevelLocal").ok()?;
     let v = o.trim().to_lowercase();
     ["disabled", "highlyrestricted", "restricted", "normal", "experimental"].contains(&v.as_str()).then_some(v)
+}
+
+/// Get-MMAgent: Some(true) = feature on
+fn mmagent(name: &str) -> Option<bool> {
+    let o = psq("Get-MMAgent | ForEach-Object { [string]$_.MemoryCompression + '|' + [string]$_.PageCombining }").ok()?;
+    let (mc, pc) = o.trim().split_once('|')?;
+    let v = if name == "MemoryCompression" { mc } else { pc };
+    match v.trim().to_ascii_lowercase().as_str() {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
+    }
+}
+
+/// `netsh int udp show global`: first row is the receive offload (URO) state. Some(true) = on.
+/// None on Windows versions without URO. netsh may print the values in the Windows language.
+fn uro_state() -> Option<bool> {
+    let o = cached("netsh-udp-global", || crate::run::run("netsh", &["int", "udp", "show", "global"], 15).map(|o| o.stdout)).ok()?;
+    parse_uro(&o)
+}
+
+fn parse_uro(out: &str) -> Option<bool> {
+    let line = out.lines().find(|l| l.contains(':'))?;
+    let v = line.rsplit(':').next()?.trim().to_lowercase();
+    match v.as_str() {
+        "enabled" | "aktiviert" | "default" | "standard" => Some(true),
+        "disabled" | "deaktiviert" => Some(false),
+        _ => None,
+    }
+}
+
+fn netsh_uro(state: &str) -> Result<(), String> {
+    let o = crate::run::run("netsh", &["int", "udp", "set", "global", &format!("uro={state}")], 15)?;
+    cache_clear();
+    if o.ok { Ok(()) } else { Err("netsh refused the UDP receive coalescing setting".into()) }
 }
 
 fn netsh_autotune(level: &str) -> Result<(), String> {
@@ -3415,6 +3621,10 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::ChecksumOn => checksum_props().iter().all(|p| p.value == p.off),
         Kind::IntModOff => intmod_props().iter().all(|p| p.value == p.off),
         Kind::NicBuffersMax => nic_buffer_props().iter().all(|p| p.value == p.off),
+        Kind::MmAgentOff(n) => mmagent(n) == Some(false),
+        Kind::FlowControlOff => flowctl_props().iter().all(|p| p.value == p.off),
+        Kind::UroOff => uro_state() == Some(false),
+        Kind::RssBaseCpu(core) => { let st = rss_base_states(); !st.is_empty() && st.iter().all(|(_, b)| *b == *core) }
         Kind::HandwritingOff => !handwriting_installed(),
         Kind::ServicesOff { names, only_auto } => names.iter().filter_map(|n| service_start(n)).all(|v| if *only_auto { v != 2 } else { v == 4 }),
         Kind::WinFeaturesOff { features, caps } => win_features().map_or(false, |w| w.present(features, caps).is_empty()),
@@ -3619,6 +3829,7 @@ fn item_states(t: &Tweak) -> Option<Vec<(String, bool)>> {
         Kind::ChecksumOn => props(checksum_props()),
         Kind::IntModOff => props(intmod_props()),
         Kind::NicBuffersMax => props(nic_buffer_props()),
+        Kind::FlowControlOff => props(flowctl_props()),
         Kind::DevicePowerOff => device_power_states().into_iter().map(|(n, on)| (n, !on)).collect(),
         Kind::RssOn => rss_states(),
         Kind::TasksOff(list) => task_states(list).into_iter().map(|(k, enabled)| (k, !enabled)).collect(),
@@ -3655,6 +3866,7 @@ fn apply_props(b: &mut Backup, t: &Tweak, props: Vec<EeeProp>) -> Result<(), Str
             Kind::WifiRoamLow => &mut b.wifi_roam,
             Kind::ChecksumOn => &mut b.checksum,
             Kind::IntModOff => &mut b.intmod,
+            Kind::FlowControlOff => &mut b.flow_ctl,
             _ => &mut b.nic_buffers,
         }
     }
@@ -3686,6 +3898,10 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
         Kind::ChecksumOn if checksum_props().is_empty() && b.checksum.is_empty() => return Status::Unsupported,
         Kind::IntModOff if intmod_props().is_empty() && b.intmod.is_empty() => return Status::Unsupported,
         Kind::NicBuffersMax if nic_buffer_props().is_empty() && b.nic_buffers.is_empty() => return Status::Unsupported,
+        Kind::FlowControlOff if flowctl_props().is_empty() && b.flow_ctl.is_empty() => return Status::Unsupported,
+        Kind::UroOff if uro_state().is_none() && !b.uro_changed => return Status::Unsupported,
+        Kind::RssBaseCpu(_) if rss_base_states().is_empty() && b.rss_base.is_empty() => return Status::Unsupported,
+        Kind::MmAgentOff(n) if mmagent(n).is_none() && !b.mmagent_off.iter().any(|x| x == n) => return Status::Unsupported,
         Kind::DevicePowerOff if device_power_states().is_empty() && b.device_power.is_empty() => return Status::Unsupported,
         Kind::PowerSetting { sub, settings, .. } if settings.iter().all(|st| power_setting_ac(sub, st).is_none()) => return Status::Unsupported,
         Kind::PowerMulti(list) if list.iter().all(|(sub, st, on)| multi_target(sub, st, *on).is_none()) => return Status::Unsupported,
@@ -3800,7 +4016,7 @@ fn apply_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<()
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str("GpuPreference=2;".into()))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff | Kind::MmAgentOff(_) | Kind::FlowControlOff | Kind::UroOff | Kind::RssBaseCpu(_) => apply_extra(t, b)?,
         Kind::CompatClean => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             for (root, name, old, cleaned) in compat_entries(f) {
@@ -3860,6 +4076,35 @@ fn apply_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<()
 
 fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
     match &t.kind {
+        Kind::MmAgentOff(n) => {
+            if mmagent(n).ok_or("Windows didn't report its memory manager settings")? {
+                if !b.mmagent_off.iter().any(|x| x == n) {
+                    b.mmagent_off.push(n.to_string());
+                    b.save();
+                }
+                ps(&format!("Disable-MMAgent -{n}")).map_err(|e| format!("Windows refused it ({e})"))?;
+                cache_clear();
+            }
+        }
+        Kind::FlowControlOff => apply_props(b, t, flowctl_props())?,
+        Kind::UroOff => {
+            if uro_state().ok_or("this Windows has no UDP receive coalescing setting")? {
+                b.uro_changed = true;
+                b.save();
+                netsh_uro("disabled")?;
+            }
+        }
+        Kind::RssBaseCpu(core) => {
+            let todo: Vec<(String, u32)> = rss_base_states().into_iter().filter(|(n, bse)| bse != core && !b.is_refused(t.id, n)).collect();
+            apply_each(b, t.id, todo, |(n, _)| n.clone(), |b, (name, old)| {
+                if !b.rss_base.iter().any(|(a, _)| a == name) {
+                    b.rss_base.push((name.clone(), old.to_string()));
+                    b.save();
+                }
+                ps(&format!("Set-NetAdapterRss -Name '{}' -BaseProcessorNumber {}", name.replace('\'', "''"), core))?;
+                Ok(())
+            })?;
+        }
         Kind::PowerSetting { sub, settings, on, .. } => {
             let plan = active_plan().ok_or("could not read the active power plan")?;
             let mut any = false;
@@ -4127,6 +4372,24 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
 
 fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
     match &t.kind {
+        Kind::MmAgentOff(n) => {
+            // Windows' default is on: switch it back on if Floppa Boost (or nothing) turned it off
+            ps(&format!("Enable-MMAgent -{n}")).map_err(|e| format!("Windows refused it ({e})"))?;
+            b.mmagent_off.retain(|x| x != n);
+            cache_clear();
+        }
+        Kind::FlowControlOff => {
+            restore_list(&mut b.flow_ctl, |(a, _, _)| adapter_gone(a), |(a, k, v)| set_adv(a, k, v))?;
+        }
+        Kind::UroOff => {
+            netsh_uro("default")?;
+            b.uro_changed = false;
+        }
+        Kind::RssBaseCpu(_) => {
+            restore_list(&mut b.rss_base, |(a, _)| adapter_gone(a), |(name, old)| {
+                ps(&format!("Set-NetAdapterRss -Name '{}' -BaseProcessorNumber {}", name.replace('\'', "''"), old)).map(|_| ())
+            })?;
+        }
         Kind::PowerSetting { sub, settings, default_off, .. } => {
             // back to the old value on the plan it was changed on (Windows default if no backup)
             for (i, st) in settings.iter().enumerate() {
@@ -4418,7 +4681,7 @@ fn revert_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff | Kind::MmAgentOff(_) | Kind::FlowControlOff | Kind::UroOff | Kind::RssBaseCpu(_) => revert_extra(t, b)?,
         Kind::DefenderProcess => {
             restore_list(&mut b.defender_proc_added, |_| false, |p| ps(&format!("Remove-MpPreference -ExclusionProcess '{}'", p.replace('\'', "''"))).map(|_| ()))?;
         }

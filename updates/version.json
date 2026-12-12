@@ -1,7 +1,7 @@
 {
-  "version": "0.68.0",
-  "sha256": "df9493d95cefd5600b626a8401f8ee1a82859c8947f7a364f04bc84004bd77b0",
+  "version": "0.70.0",
+  "sha256": "f4513c4945998314159961192d9ab848893260f8ca9964a94e78fb9203f72db2",
   "file": "FloppaBoost.exe",
-  "notes": "Lock screen widgets off; Chrome and Edge no longer download their 4 GB local AI model; apps can't load Windows' AI models; no Office.com files in File Explorer, no online tips in Settings, no app reopening after a restart; LLMNR off. Remove Fax and Scan, Math Input Panel, OpenSSH Client and the Recall feature. Startup and apps can remove Office, Journal, Whiteboard and promoted apps (Spotify, TikTok, Netflix, Candy Crush and more).",
-  "date": "2026-12-11"
+  "notes": "Game threads get top priority in Windows' multimedia scheduler; memory compression and page combining off; CPU clocks up fast and down slow; network throttling, flow control and UDP packet bundling off; network data usage monitor off; fewer service host processes; network interrupts moved off CPU core 0.",
+  "date": "2026-12-12"
 }

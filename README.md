@@ -120,6 +120,11 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+### 0.70.0 (2026-12-12)
+- New optional boosts: game threads get top priority (MMCSS Games profile); memory compression off; page combining off; CPU clocks up fast, down slow (plugged in); network throttling off; flow control off; UDP packet bundling (URO, Windows 11 24H2+) off; network data usage monitor (Ndu) off; fewer service host processes; network interrupts moved off CPU core 0 (RSS base processor).
+- Memory compression shows "Not needed" when SysMain is off (Windows doesn't compress memory without it).
+- Note: Win32PrioritySeparation 0x26 is already covered by the existing "Processor scheduling: Programs" boost, so no duplicate was added.
+
 ### 0.68.0 (2026-12-11)
 - New boosts: lock screen widgets off (recommended); Chrome and Edge don't download their ~4 GB local AI model; apps can't load Windows' on-device AI models; no Office.com files in File Explorer Home; no online tips in Settings; apps aren't reopened after a restart; LLMNR off.
 - Removable Windows features: Fax and Scan, Math Input Panel, OpenSSH Client, the Recall feature.
