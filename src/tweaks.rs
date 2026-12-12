@@ -108,6 +108,10 @@ pub enum Kind {
     MmAgentOff(&'static str),
     /// standardized *FlowControl keyword set to Disabled on physical adapters
     FlowControlOff,
+    /// TCP large send offload (standardized *LsoV1IPv4 / *LsoV2IPv4 / *LsoV2IPv6) off on connected adapters
+    LsoOff,
+    /// standardized *NumRssQueues set to the largest value the driver offers
+    RssQueuesMax,
     /// UDP Receive Segment Coalescing Offload off (netsh int udp set global uro=disabled, Windows 11 24H2+)
     UroOff,
     /// Receive Side Scaling base CPU moved off core 0 (Set-NetAdapterRss -BaseProcessorNumber)
@@ -535,6 +539,19 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::MmAgentOff("PageCombining"),
         },
         Tweak {
+            id: "kernel_in_ram",
+            name: "Windows kernel and drivers stay in RAM",
+            desc: "Windows may move parts of its own kernel and drivers out of RAM to the page file when they haven't been used for a while; using them again then has to read them back from the SSD, which can show up as a short hitch, for example the first moments after the PC was idle. This keeps them in RAM. Microsoft notes it helps on PCs with a lot of memory; with 16 GB or more the few hundred MB it keeps reserved don't matter. Needs a restart. Optional.",
+            category: Category::Gaming,
+            impact: Impact::Low,
+            restart: true,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", name: "DisablePagingExecutive", on: d(1), default_off: d(0), when_missing: d(0) },
+            ]),
+        },
+        Tweak {
             id: "power_throttling_off",
             name: "Power throttling off",
             desc: "Stops Windows from running background apps in its power-saving mode (EcoQoS). Only worth it if a background app you rely on gets slowed down, for example OBS recording while minimized, or Discord on an Intel 12th gen or newer CPU with efficiency cores. Otherwise leave it: Microsoft explains that throttled background work leaves more thermal headroom for the game in the foreground, which also fits the \"background workers yield to the game\" boost. Optional; restart recommended.",
@@ -592,7 +609,7 @@ pub fn all() -> Vec<Tweak> {
         Tweak {
             id: "cpu_ramp_fast",
             name: "CPU clocks up fast, down slow (plugged in)",
-            desc: "Power plan: Windows raises the CPU speed straight to the top as soon as load rises (Rocket) and lowers it only one step at a time, with lower thresholds for both. Short load spikes in fights then don't land on a CPU that is still clocking up. On CPUs that manage their own clocks (Windows' autonomous mode, common on newer Ryzen and Intel) the CPU's own logic decides and these settings change little; the CPU energy preference switch matters more there.",
+            desc: "Power plan: the CPU reacts to load spikes faster. Newer CPUs (current Ryzen and Intel) manage their own clocks in autonomous mode; for them this sets the autonomous activity window to 1 ms, the time over which the CPU judges how busy it is, so a short spike in a fight gets full clocks right away instead of being averaged out. Older CPUs where Windows picks the clock instead get its settings: straight to top speed when load rises (Rocket), down one step at a time, lower thresholds for both. Windows ignores whichever half doesn't apply to your CPU. Slightly more power use at idle.",
             category: Category::Power,
             impact: Impact::Low,
             restart: false,
@@ -603,6 +620,8 @@ pub fn all() -> Vec<Tweak> {
                 ("54533251-82be-4824-96c1-47b60b740d00", "40fbefc7-2e9d-4d25-a185-0cfd8574bac6", 1),
                 ("54533251-82be-4824-96c1-47b60b740d00", "06cadf0e-64ed-448a-8927-ce7bf90eb35d", 10),
                 ("54533251-82be-4824-96c1-47b60b740d00", "12a0ab44-fe28-4fa9-b3bd-4b64f44960a6", 8),
+                // autonomous activity window (PERFAUTONOMOUSWINDOW, microseconds): the only one of these that CPPC v2 autonomous CPUs use
+                ("54533251-82be-4824-96c1-47b60b740d00", "cfeda3d0-7697-4566-a922-a9086cd49dfa", 1000),
             ]),
         },
         Tweak {
@@ -809,6 +828,17 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::RssBaseCpu(2),
         },
         Tweak {
+            id: "rss_queues_max",
+            name: "More network receive queues",
+            desc: "With Receive Side Scaling on, the network card can split incoming traffic into several queues handled by different CPU cores. This sets the number of queues to the most your driver allows, so a download or voice chat lands on other cores than the game's connection. The game's own traffic is one connection and stays on one core either way. Your connection drops for a second while it is applied. Optional.",
+            category: Category::Network,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::RssQueuesMax,
+        },
+        Tweak {
             id: "rsc_off",
             name: "TCP packet bundling (RSC) off",
             desc: "The network card can bundle incoming TCP packets into bigger chunks before Windows sees them (Receive Segment Coalescing), which saves CPU but adds a little delay. This hands them over one at a time instead. It's the TCP twin of the UDP setting above; THE FINALS uses UDP, so this mainly helps other traffic (downloads, web) feel snappier while you play. Works on any network card that supports it. Your connection drops for a second while it is applied. Optional.",
@@ -818,6 +848,17 @@ pub fn all() -> Vec<Tweak> {
             recommended: false,
             detect: None,
             kind: Kind::RscOff,
+        },
+        Tweak {
+            id: "lso_off",
+            name: "Large send offload off",
+            desc: "The network card can take big chunks of outgoing TCP data (uploads, a stream, a download's replies) and cut them into packets itself. Some network drivers send those as bursts that briefly crowd the line and add small ping spikes to the game's own packets. This switches it off, so Windows sends evenly. Costs a little CPU for big uploads, which a modern CPU doesn't notice. Your connection drops for a second while it is applied. Optional.",
+            category: Category::Network,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::LsoOff,
         },
         Tweak {
             id: "nic_buffers_max",
@@ -982,6 +1023,19 @@ pub fn all() -> Vec<Tweak> {
             detect: None,
             kind: Kind::Reg(vec![
                 RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\Windows NT\DNSClient", name: "EnableMulticast", on: d(0), default_off: Val::Missing, when_missing: Val::Missing },
+            ]),
+        },
+        Tweak {
+            id: "prefer_ipv4",
+            name: "Prefer IPv4 over IPv6",
+            desc: "Windows normally prefers IPv6 when a server has both. Some internet providers route IPv6 worse than IPv4, which can mean a higher ping to game and chat servers. This sets the value Microsoft recommends instead of switching IPv6 off: IPv6 stays fully working, Windows just tries IPv4 first. If your IPv6 settings were already changed by something else, they are left alone. Needs a restart. Optional.",
+            category: Category::Network,
+            impact: Impact::Low,
+            restart: true,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKLM, path: r"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters", name: "DisabledComponents", on: d(0x20), default_off: d(0), when_missing: d(0) },
             ]),
         },
         Tweak {
@@ -2025,6 +2079,10 @@ pub struct Backup {
     pub rss_base: Vec<(String, String)>,
     /// adapters that had TCP RSC enabled before Floppa Boost (revert re-enables)
     pub rsc: Vec<String>,
+    /// large send offload values before Floppa Boost: (adapter, keyword, old value)
+    pub lso: Vec<(String, String, String)>,
+    /// RSS queue counts before Floppa Boost: (adapter, keyword, old value)
+    pub rss_queues: Vec<(String, String, String)>,
 }
 
 fn data_dir() -> PathBuf {
@@ -2173,6 +2231,8 @@ impl Backup {
                 Kind::ServiceOff(n) => self.services.contains_key(n),
                 Kind::MmAgentOff(n) => self.mmagent_off.iter().any(|x| x == n),
                 Kind::FlowControlOff => !self.flow_ctl.is_empty(),
+                Kind::LsoOff => !self.lso.is_empty(),
+                Kind::RssQueuesMax => !self.rss_queues.is_empty(),
                 Kind::UroOff => self.uro_changed,
                 Kind::RssBaseCpu(_) => !self.rss_base.is_empty(),
                 Kind::RscOff => !self.rsc.is_empty(),
@@ -2215,6 +2275,8 @@ impl Backup {
             || (id == "nic_buffers_max" && !self.nic_buffers.is_empty())
     }
 }
+
+const TCPIP6_PARAMS: &str = r"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters";
 
 const MMCSS_GAMES: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games";
 
@@ -3230,7 +3292,16 @@ fn compute_reason(t: &Tweak) -> Option<&'static str> {
         Kind::RscOff if rsc_states().is_empty() => return Some("Not needed: your connected network adapter doesn't bundle TCP packets (no RSC support)."),
         Kind::UroOff if uro_state().is_none() => return Some("Not available: Windows didn't report this setting. UDP packet bundling exists since Windows 11 24H2."),
         Kind::FlowControlOff if flowctl_props().is_empty() => return Some("Not available: no connected wired adapter whose driver offers a flow control setting."),
+        Kind::LsoOff if lso_props().is_empty() => return Some("Not available: your connected network adapter's driver has no large send offload setting."),
+        Kind::RssQueuesMax if rss_queue_props().is_empty() => return Some("Not available: your connected network adapter's driver has no setting for the number of receive queues."),
         _ => {}
+    }
+    if t.id == "prefer_ipv4" {
+        if let Val::Dword(v) = reg::read(Root::HKLM, TCPIP6_PARAMS, "DisabledComponents") {
+            if v != 0 && v != 0x20 {
+                return Some("Left alone: your IPv6 settings were already changed by something else (DisabledComponents), and Floppa Boost doesn't overwrite them.");
+            }
+        }
     }
     if dual_ccd_x3d() && (t.id == "power_plan" || t.id == "core_parking_off") {
         return Some("Skipped on your AMD X3D CPU: it needs the Balanced plan and core parking to keep THE FINALS on the 3D V-Cache cores. Use \"Windows power mode: Best performance\" instead.");
@@ -3325,6 +3396,29 @@ fn nic_buffer_props() -> Vec<EeeProp> {
 fn intmod_props() -> Vec<EeeProp> {
     let script = "Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | ForEach-Object { $a = $_.Name; Get-NetAdapterAdvancedProperty -Name $a -AllProperties -ErrorAction SilentlyContinue | Where-Object { $_.RegistryKeyword -eq '*InterruptModeration' } | ForEach-Object { $off = ''; for ($i = 0; $i -lt $_.ValidRegistryValues.Count; $i++) { if ($_.ValidRegistryValues[$i] -eq '0') { $off = '0' } }; if ($off -ne '') { $a + '|' + $_.RegistryKeyword + '|' + ($_.RegistryValue -join ',') + '|' + $off } } }";
     psq(script)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| {
+            let p: Vec<&str> = l.trim().split('|').collect();
+            (p.len() == 4).then(|| EeeProp { adapter: p[0].into(), keyword: p[1].into(), value: p[2].into(), off: p[3].into() })
+        })
+        .collect()
+}
+
+/// Standardized TCP large send offload keywords (0 Disabled, 1 Enabled): target "0" when the driver offers it.
+fn lso_props() -> Vec<EeeProp> {
+    adv_props("$_.RegistryKeyword -eq '*LsoV1IPv4' -or $_.RegistryKeyword -eq '*LsoV2IPv4' -or $_.RegistryKeyword -eq '*LsoV2IPv6'", "if (@($_.ValidRegistryValues) -contains '0') { $t = '0' }")
+}
+
+/// Standardized *NumRssQueues: target = the largest number the driver lists.
+fn rss_queue_props() -> Vec<EeeProp> {
+    adv_props("$_.RegistryKeyword -eq '*NumRssQueues'", "$vals = @($_.ValidRegistryValues | Where-Object { $_ -match '^[0-9]+$' } | ForEach-Object { [int64]$_ }); if ($vals.Count) { $t = [string]($vals | Measure-Object -Maximum).Maximum }")
+}
+
+/// advanced properties of connected physical adapters matching `filter`; `target` sets $t (no $t = skipped)
+fn adv_props(filter: &str, target: &str) -> Vec<EeeProp> {
+    let script = format!("Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | ForEach-Object {{ $a = $_.Name; Get-NetAdapterAdvancedProperty -Name $a -AllProperties -ErrorAction SilentlyContinue | Where-Object {{ {filter} }} | ForEach-Object {{ $t = $null; {target}; if ($null -ne $t) {{ $a + '|' + $_.RegistryKeyword + '|' + ($_.RegistryValue -join ',') + '|' + $t }} }} }}");
+    psq(&script)
         .unwrap_or_default()
         .lines()
         .filter_map(|l| {
@@ -3719,6 +3813,8 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::NicBuffersMax => nic_buffer_props().iter().all(|p| p.value == p.off),
         Kind::MmAgentOff(n) => mmagent(n) == Some(false),
         Kind::FlowControlOff => flowctl_props().iter().all(|p| p.value == p.off),
+        Kind::LsoOff => lso_props().iter().all(|p| p.value == p.off),
+        Kind::RssQueuesMax => rss_queue_props().iter().all(|p| p.value == p.off),
         Kind::UroOff => uro_state() == Some(false),
         Kind::RssBaseCpu(core) => { let st = rss_base_states(); !st.is_empty() && st.iter().all(|(_, b)| *b == *core) }
         Kind::RscOff => { let st = rsc_states(); !st.is_empty() && st.iter().all(|(_, on)| !*on) }
@@ -3927,6 +4023,8 @@ fn item_states(t: &Tweak) -> Option<Vec<(String, bool)>> {
         Kind::IntModOff => props(intmod_props()),
         Kind::NicBuffersMax => props(nic_buffer_props()),
         Kind::FlowControlOff => props(flowctl_props()),
+        Kind::LsoOff => props(lso_props()),
+        Kind::RssQueuesMax => props(rss_queue_props()),
         Kind::DevicePowerOff => device_power_states().into_iter().map(|(n, on)| (n, !on)).collect(),
         Kind::RssOn => rss_states(),
         Kind::TasksOff(list) => task_states(list).into_iter().map(|(k, enabled)| (k, !enabled)).collect(),
@@ -3964,6 +4062,8 @@ fn apply_props(b: &mut Backup, t: &Tweak, props: Vec<EeeProp>) -> Result<(), Str
             Kind::ChecksumOn => &mut b.checksum,
             Kind::IntModOff => &mut b.intmod,
             Kind::FlowControlOff => &mut b.flow_ctl,
+            Kind::LsoOff => &mut b.lso,
+            Kind::RssQueuesMax => &mut b.rss_queues,
             _ => &mut b.nic_buffers,
         }
     }
@@ -3998,6 +4098,8 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
         Kind::IntModOff if intmod_props().is_empty() && b.intmod.is_empty() => return Status::Unsupported,
         Kind::NicBuffersMax if nic_buffer_props().is_empty() && b.nic_buffers.is_empty() => return Status::Unsupported,
         Kind::FlowControlOff if flowctl_props().is_empty() && b.flow_ctl.is_empty() => return Status::Unsupported,
+        Kind::LsoOff if lso_props().is_empty() && b.lso.is_empty() => return Status::Unsupported,
+        Kind::RssQueuesMax if rss_queue_props().is_empty() && b.rss_queues.is_empty() => return Status::Unsupported,
         Kind::UroOff if uro_state().is_none() && !b.uro_changed => return Status::Unsupported,
         Kind::RssBaseCpu(_) if rss_base_states().is_empty() && b.rss_base.is_empty() => return Status::Unsupported,
         Kind::RscOff if rsc_states().is_empty() && b.rsc.is_empty() => return Status::Unsupported,
@@ -4120,7 +4222,7 @@ fn apply_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<()
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str(dx_merge(&cur, "GpuPreference", "2")))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff | Kind::MmAgentOff(_) | Kind::FlowControlOff | Kind::UroOff | Kind::RssBaseCpu(_) | Kind::RscOff => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff | Kind::MmAgentOff(_) | Kind::FlowControlOff | Kind::UroOff | Kind::RssBaseCpu(_) | Kind::RscOff | Kind::LsoOff | Kind::RssQueuesMax => apply_extra(t, b)?,
         Kind::CompatClean => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             for (root, name, old, cleaned) in compat_entries(f) {
@@ -4191,6 +4293,8 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             }
         }
         Kind::FlowControlOff => apply_props(b, t, flowctl_props())?,
+        Kind::LsoOff => apply_props(b, t, lso_props())?,
+        Kind::RssQueuesMax => apply_props(b, t, rss_queue_props())?,
         Kind::UroOff => {
             if uro_state().ok_or("this Windows has no UDP receive coalescing setting")? {
                 b.uro_changed = true;
@@ -4494,6 +4598,12 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
         }
         Kind::FlowControlOff => {
             restore_list(&mut b.flow_ctl, |(a, _, _)| adapter_gone(a), |(a, k, v)| set_adv(a, k, v))?;
+        }
+        Kind::LsoOff => {
+            restore_list(&mut b.lso, |(a, _, _)| adapter_gone(a), |(a, k, v)| set_adv(a, k, v))?;
+        }
+        Kind::RssQueuesMax => {
+            restore_list(&mut b.rss_queues, |(a, _, _)| adapter_gone(a), |(a, k, v)| set_adv(a, k, v))?;
         }
         Kind::UroOff => {
             netsh_uro("default")?;
@@ -4800,7 +4910,7 @@ fn revert_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff | Kind::MmAgentOff(_) | Kind::FlowControlOff | Kind::UroOff | Kind::RssBaseCpu(_) | Kind::RscOff => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff | Kind::MmAgentOff(_) | Kind::FlowControlOff | Kind::UroOff | Kind::RssBaseCpu(_) | Kind::RscOff | Kind::LsoOff | Kind::RssQueuesMax => revert_extra(t, b)?,
         Kind::DefenderProcess => {
             restore_list(&mut b.defender_proc_added, |_| false, |p| ps(&format!("Remove-MpPreference -ExclusionProcess '{}'", p.replace('\'', "''"))).map(|_| ()))?;
         }

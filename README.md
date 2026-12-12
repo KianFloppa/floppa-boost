@@ -120,6 +120,10 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+### 0.73.0 (2026-12-12)
+- New optional boosts: Windows kernel and drivers stay in RAM (DisablePagingExecutive); large send offload off (*LsoV1IPv4 / *LsoV2IPv4 / *LsoV2IPv6); more network receive queues (*NumRssQueues to the driver's maximum); prefer IPv4 over IPv6 (DisabledComponents 0x20, left alone if the value was already changed).
+- Improved "CPU clocks up fast, down slow": adds the autonomous activity window (1 ms). Microsoft documents the 0.70 settings as not applicable on CPUs in CPPC autonomous mode (current Ryzen and Intel), so the boost did nothing there.
+
 ### 0.72.0 (2026-12-12)
 - Second audit pass: "THE FINALS uses the high-performance GPU" replaced the game's whole per-app graphics string (`HKCU\Software\Microsoft\DirectX\UserGpuPreferences\<exe>`) with `GpuPreference=2;`, dropping other per-app choices from Settings > Graphics (Auto HDR, windowed-game optimizations). It now changes only the GpuPreference entry; the check reads that entry exactly. Logic test added (dx_merge).
 

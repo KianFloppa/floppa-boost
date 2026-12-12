@@ -15,7 +15,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "fix: \"THE FINALS uses the high-performance GPU\" now only changes the GPU choice and keeps the game's other per-app graphics settings (like Auto HDR) instead of replacing them.";
+pub const WHATS_NEW: &str = "new: Windows kernel and drivers stay in RAM; large send offload off; more network receive queues; prefer IPv4 over IPv6. Improved: \"CPU clocks up fast\" now also works on current Ryzen and Intel CPUs (autonomous activity window), which ignored it before.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

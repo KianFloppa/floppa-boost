@@ -1,7 +1,7 @@
 {
-  "version": "0.72.0",
-  "sha256": "40b48181d717e5a70b19bb8038d83d4cc1febed59691ce7a3e0f0cd8033b00fb",
+  "version": "0.73.0",
+  "sha256": "f96197c7ee404993097cdcec48f04a73df5e8a77b350f8f0fede67103148a716",
   "file": "FloppaBoost.exe",
-  "notes": "THE FINALS uses the high-performance GPU: now only changes the GPU choice and keeps the game's other per-app graphics settings (like Auto HDR).",
+  "notes": "New: Windows kernel and drivers stay in RAM; large send offload off; more network receive queues; prefer IPv4 over IPv6. Improved: CPU clocks up fast now also works on current Ryzen and Intel CPUs.",
   "date": "2026-12-12"
 }
