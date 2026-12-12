@@ -1,5 +1,10 @@
 [
  {
+  "version": "0.83.0",
+  "date": "2026-12-12",
+  "notes": "Clean up: the THE FINALS crash files item now also removes the game's crash reporter folders, and it says what it never touches (settings, key bindings, shader caches)."
+ },
+ {
   "version": "0.82.0",
   "date": "2026-12-12",
   "notes": "THE FINALS Game settings: save while the game is running (the values apply when you start it next time, and the file is locked so the game can't overwrite them), a switch to lock the settings file, and two hidden input settings (view acceleration off, raw mouse input on) that are now part of your comp settings."

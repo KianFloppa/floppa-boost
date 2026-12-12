@@ -120,6 +120,9 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+### 0.83.0 (2026-12-12)
+- Clean up, "THE FINALS crash files and old logs": also `Saved\Config\CrashReportClient\UECC-*` (crash reporter folders). The owner's PC had 48 crash folders of 8-19 MB. Kept on purpose: SaveGames, the downloaded menu pictures, the shader pipeline caches, and everything in the install folder (checked by the launcher and the anti-cheat). Details and the crash analysis: research/FINALS_SETTINGS.md.
+
 ### 0.82.0 (2026-12-12)
 - Game settings: two hidden input settings from 2026 community reports, `bViewAccelerationEnabled` and `bRawInputEnabled` in `[/script/engine.inputsettings]` (the second unconfirmed, labelled so). Switches for settings that aren't in the file show "not set (game default)" instead of a misleading Off. Research with sources and dates: research/FINALS_SETTINGS.md.
 - View acceleration off and raw mouse input on are part of the built-in comp settings (owner's choice).

@@ -1,7 +1,7 @@
 {
-  "version": "0.82.0",
-  "sha256": "0acbce30d903f4f5d4caa45572c9543f8523426f5383cafb622ab07156232b90",
+  "version": "0.83.0",
+  "sha256": "1815eb685d8467efeb82bc50f0105d7ed20ec98fde25a84e322b0a6ad0efeb36",
   "file": "FloppaBoost.exe",
-  "notes": "THE FINALS Game settings: save while the game is running (the values apply when you start it next time, and the file is locked so the game can't overwrite them), a switch to lock the settings file, and two hidden input settings (view acceleration off, raw mouse input on) that are now part of your comp settings.",
+  "notes": "Clean up: the THE FINALS crash files item now also removes the game's crash reporter folders, and it says what it never touches (settings, key bindings, shader caches).",
   "date": "2026-12-12"
 }

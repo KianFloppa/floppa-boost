@@ -22,3 +22,14 @@ Floppa Boost edits it with the game closed or running (src/finals_settings.rs); 
 - Upscaler method/mode tokens (TSR, FSR modes): exact accepted values not documented; left to the game's menu.
 - Field of View, sensitivity: not in this file.
 - Old configs (closed beta / playtest gists 2023 with Engine.ini and DeviceProfiles.ini) are outdated and not used.
+
+## Game folders: what can be deleted (checked on the owner's PC 2026-12-12)
+`%LOCALAPPDATA%\Discovery\Saved`:
+- `Crashes\UECC-Windows-*` — 48 crash folders, 8-19 MB each (memory dump, crash context, a copy of GameUserSettings.ini). Deleted by Clean up (older than 2 days).
+- `Config\CrashReportClient\UECC-Windows-*` — 15 tiny crash reporter folders. Added to Clean up in 0.82.0.
+- `Logs` — game logs, in Clean up.
+- Kept: `SaveGames\*.sav` (options, key bindings; the `_PreUpgrade` copies are the game's own backups, about 260 KB in all), `PersistentDownloadDir\UITextureDownloads` (~3 MB of menu pictures, downloaded again), `*.upipelinecache` / `*.ushaderprecache` (shader pipeline caches: deleting causes stutter).
+- Install folder: nothing. Every file there is checked by the launcher and the anti-cheat; a missing file means a re-download or an integrity error.
+
+## Crashes on the owner's PC
+All recent crashes are `EXCEPTION_ACCESS_VIOLATION reading address 0xffffffffffffffff` in build discovery_12.07.x (UE 5.7.4). The crash reporter folders show crashes from 2026-12-10 08:48, before Floppa Boost's first change that day (15:51), and the same error is reported by other players (Steam thread, June 2026), so it is a game bug, not a boost.

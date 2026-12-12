@@ -151,10 +151,11 @@ pub fn categories() -> Vec<Cat> {
             id: "finals_crashes",
             name: "THE FINALS crash files and old logs",
             short: "The game's crash reports and log files older than 2 days (not its settings)",
-            desc: "THE FINALS keeps a crash report folder for every crash and a log file for every start (in %LOCALAPPDATA%\\Discovery\\Saved). This deletes the crash reports and logs older than 2 days. The game's settings (Config folder) are never touched. Only while the game is closed.",
+            desc: "THE FINALS keeps a crash report folder for every crash (about 8-19 MB each, with a memory dump), a small crash reporter folder, and a log file for every start (in %LOCALAPPDATA%\\Discovery\\Saved). This deletes the ones older than 2 days, so the newest crash stays if you want to report it. Never touched: the game's settings file, your key bindings and options (SaveGames), the shader pipeline caches (deleting them causes stutter) and the downloaded menu pictures. Only while the game is closed.",
             default_on: true,
             how: How::Files {
-                dirs: vec![local.join(r"Discovery\Saved\Crashes"), local.join(r"Discovery\Saved\Logs")],
+                // Config\CrashReportClient: one small folder per crash report the game's crash reporter showed
+                dirs: vec![local.join(r"Discovery\Saved\Crashes"), local.join(r"Discovery\Saved\Logs"), local.join(r"Discovery\Saved\Config\CrashReportClient")],
                 files: vec![],
                 min_age_days: 2,
                 only: Some(&[".log", ".dmp", ".xml", ".txt", ".runtime-xml", ".json", ".ini"]),

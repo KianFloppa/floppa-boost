@@ -16,7 +16,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "THE FINALS Game settings: you can now save while the game is running (applies when you start it next time, the file is locked so the game can't overwrite it), a lock switch for the file, and two hidden input settings (view acceleration off, raw mouse input on), now part of your comp settings.";
+pub const WHATS_NEW: &str = "Clean up: THE FINALS crash files now also include the crash reporter folders, and the description lists what is never touched (settings, key bindings, shader caches).";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)
