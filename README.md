@@ -120,6 +120,16 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+### 0.75.0 (2026-12-12)
+- **Overview layout bug (from the owner's screenshot):** the five number cards were frames with a 200 px minimum width in a wrapping row. egui wraps only widgets whose size is known in advance, so the frames never wrapped; at the default 900 px window the row was ~1,050 px wide, and egui widens the page to its widest row, so the progress bar, the small texts and every frame below ran past the right edge. Cards now use `stat_grid`: as many per row as fit at 170 px, equal widths via `ui.columns`.
+- **Overview rows are the Boost tab rows:** switch, name, impact and badges, status, description, trade-off; "Try again" for refused boosts. Recommended and optional sections sorted most impactful first. "Already optimized", "Optimized by Floppa Boost" and "Not available" fold away by default (~105 rows before). "Optional extras (off) (19)" renamed "Optional extras not on yet (19)"; the old text said every optional boost has a trade-off and to hover rows.
+- **Turn on all** also on the Overview; its confirmation window is drawn at app level, so it works from any tab.
+- **Startup and apps:** heading with Refresh at the top; the four parts (startup apps, program services, scheduled tasks, preinstalled apps) are foldable sections with counts.
+- THE FINALS tab: the game-folder box sizes to the window instead of a fixed 460 px.
+- **Fixed: boosts that never turned on with no error ("Microsoft Office telemetry tasks off").** Scheduled-task boosts now read each task's state back right after `Disable-ScheduledTask`. A task that stays on (protected, or Office's Click-to-Run switching it straight back on) is reported as "Windows kept the task ... switched on" and remembered as refused, instead of the row staying "Can be optimized" forever after every click. The "refused" note no longer says "adapter or device" for tasks.
+- Code check: `cargo clippy` found no correctness problems; 35 style fixes applied automatically (simpler `map_or`, `contains`, `sort_by_key`...), 23 naming/type-style notes left as they are. Logic tests and the rule check pass.
+- Layout check: a small Linux test window built from the same helper code (stat_grid, toggle, badge, row layout) rendered at 1150, 900 and 700 px (the app's minimum).
+
 ### 0.74.0 (2026-12-12)
 - **Boost tab reworked:** search box; filters for status (not on yet / on / not available here), category and recommended only; order "Most impactful first" (default, groups High / Medium / Small / No FPS effect) or "By category" (most impactful first inside each area). Rows: toggle on the left, name and badges wrap beside it, trade-off line where a boost changes how Windows works.
 - **Turn on all:** switches on every boost that is off. A confirmation lists the boosts with a trade-off (`tweaks::trade_off`) and offers "skip these"; BitLocker is never included. Same restore point and batch as Apply recommended.

@@ -513,8 +513,8 @@ pub fn hypervisor_launch_off() -> Option<bool> {
     }
     for line in o.stdout.lines() {
         let mut it = line.split_whitespace();
-        if it.next().map_or(false, |k| k.eq_ignore_ascii_case("hypervisorlaunchtype")) {
-            return Some(it.next().map_or(false, |v| v.eq_ignore_ascii_case("off")));
+        if it.next().is_some_and(|k| k.eq_ignore_ascii_case("hypervisorlaunchtype")) {
+            return Some(it.next().is_some_and(|v| v.eq_ignore_ascii_case("off")));
         }
     }
     // the element names are the same in every Windows language; a missing line means the default (Auto)
@@ -723,7 +723,7 @@ pub fn game_files_compressed(game: &std::path::Path) -> (usize, usize) {
     const COMPRESSED: u32 = 0x800;
     let mut files: Vec<std::path::PathBuf> = vec![game.join("Discovery.exe"), game.join("Discovery").join("Binaries").join("Win64").join("Discovery-d.exe")];
     if let Ok(rd) = std::fs::read_dir(game.join("Discovery").join("Content").join("Paks")) {
-        files.extend(rd.flatten().map(|e| e.path()).filter(|p| p.extension().map_or(false, |x| x == "pak" || x == "ucas" || x == "utoc")).take(40));
+        files.extend(rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "pak" || x == "ucas" || x == "utoc")).take(40));
     }
     let mut checked = 0;
     let mut comp = 0;

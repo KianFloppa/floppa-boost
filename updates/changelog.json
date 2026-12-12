@@ -1,5 +1,10 @@
 [
  {
+  "version": "0.75.0",
+  "date": "2026-12-12",
+  "notes": "Overview fixed and reworked: number cards fit any window width, boosts can be switched on right there with descriptions shown, long lists fold away. Startup and apps has a heading per part. Fixed: Office telemetry tasks boost no longer stays on Can be optimized forever without an error."
+ },
+ {
   "version": "0.74.0",
   "date": "2026-12-12",
   "notes": "Boost tab reworked: search, filters and Most impactful first order with every boost rated for THE FINALS. New Turn on all button that shows the boosts with trade-offs first. The Unused Windows features boosts were missing from the list and are back. Long texts no longer push buttons out of the window, and network checks run in one go."

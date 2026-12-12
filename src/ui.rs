@@ -362,7 +362,7 @@ impl App {
         if let Some(d) = self.disks.iter_mut().find(|d| d.letter != 'C') {
             d.label = "THE FINALS drive";
         }
-        if self.finals.as_ref().map_or(false, |p| p.to_string_lossy().to_uppercase().starts_with('C')) {
+        if self.finals.as_ref().is_some_and(|p| p.to_string_lossy().to_uppercase().starts_with('C')) {
             if let Some(d) = self.disks.first_mut() {
                 d.label = "Windows + THE FINALS drive";
             }
@@ -405,7 +405,7 @@ impl App {
             Origin::CanOptimize => "Can be optimized".into(),
             Origin::WaitingRestart if self.is_stuck(i) => "Windows has it switched on, but your graphics driver did not activate it after the restart. Floppa Boost can't do more here; it becomes active if a later driver supports it.".into(),
             Origin::WaitingRestart => "Switched on, becomes active after your next restart (no need to switch it on again)".into(),
-            Origin::NotSupported if self.backup.refused_count(self.tweaks[i].id) > 0 => "Windows or the driver refused it on every adapter or device here. \"Try again\" retries once.".into(),
+            Origin::NotSupported if self.backup.refused_count(self.tweaks[i].id) > 0 => "Windows or the driver refused every part of it here (the reason is under \"Last try failed\"). \"Try again\" retries once.".into(),
             Origin::NotSupported => tweaks::not_available_reason(&self.tweaks[i])
                 .unwrap_or(match self.tweaks[i].category {
                     tweaks::Category::Network => "Not available here: your connected network adapter's driver doesn't offer this setting",
@@ -519,23 +519,28 @@ impl App {
             let on = |want: bool| (0..n).filter(|&i| rec(i) == want && matches!(origins[i], Origin::AlreadyOptimized | Origin::ByBoost | Origin::WaitingRestart)).count();
             let (rec_on, rec_usable, opt_on, opt_usable) = (on(true), usable(true), on(false), usable(false));
 
-            ui.horizontal_wrapped(|ui| {
-                stat(ui, already, "already optimized", "before Floppa Boost / by you", ACCENT);
-                stat(ui, by_boost, "optimized by Floppa Boost", "old values backed up", BLUE);
-                if waiting > 0 {
-                    stat(ui, waiting, "waiting for restart", "already switched on", AMBER);
-                }
-                stat(ui, rec_left, "recommended left", "\"Apply recommended\" does these", if rec_left == 0 { Color32::GRAY } else { AMBER });
-                stat(ui, opt_left, "optional extras off", "only if you want them", Color32::GRAY);
-            });
+            let mut cards: Vec<(usize, &str, &str, Color32)> = vec![
+                (already, "already optimized", "before Floppa Boost or by you", ACCENT),
+                (by_boost, "optimized by Floppa Boost", "old values backed up", BLUE),
+            ];
+            if waiting > 0 {
+                cards.push((waiting, "waiting for restart", "already switched on", AMBER));
+            }
+            cards.push((rec_left, "recommended left", "\"Apply recommended\" does these", if rec_left == 0 { Color32::GRAY } else { AMBER }));
+            cards.push((opt_left, "optional extras off", "pick the ones you want", Color32::GRAY));
+            stat_grid(ui, &cards);
             ui.add_space(4.0);
             ui.add(egui::ProgressBar::new(rec_on as f32 / rec_usable.max(1) as f32).text(format!("{rec_on} of {rec_usable} recommended boosts on")).fill(Color32::from_rgb(0, 140, 60)));
-            ui.label(RichText::new(format!("Optional extras: {opt_on} of {opt_usable} on. They have a trade-off, so Floppa Boost never switches them on by itself: pick the ones you want (hover a row to read what it does). 100 % of the recommended boosts is the goal, not 100 % of everything.")).small().weak());
+            ui.label(RichText::new(format!("Optional extras: {opt_on} of {opt_usable} on. They are smaller or come with a trade-off, so \"Apply recommended\" leaves them alone: switch on the ones you want below, or use \"Turn on all\". All recommended boosts on is the goal, not every switch.")).small().weak());
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
                 let recn = (0..n).filter(|&i| self.tweaks[i].recommended && self.state[i] == Status::Off).count();
                 if ui.add_enabled(recn > 0 && !self.busy_ui(), egui::Button::new(RichText::new(format!("Apply recommended ({recn})")).strong()).fill(Color32::from_rgb(0, 110, 50))).clicked() {
                     self.optimize_rest(&ctx);
+                }
+                let all = self.all_todo(false).len();
+                if ui.add_enabled(all > 0 && !self.busy_ui(), egui::Button::new(format!("Turn on all ({all})"))).on_hover_text("Every boost that is off, optional ones included. You see the ones that change how Windows works first.").clicked() {
+                    self.confirm_all = true;
                 }
                 if ui.add_enabled(!self.busy_ui(), egui::Button::new("Scan again")).clicked() {
                     self.refresh_async(&ctx);
@@ -548,72 +553,33 @@ impl App {
             ui.label(RichText::new("\"Apply recommended\" makes a Windows restore point first (once a day), then only switches on recommended boosts that are really off. Anything already active or waiting for a restart is left alone, so you never restart for nothing.").small().weak());
 
             ui.add_space(10.0);
-            // (title, explanation, rows, colour, button)
-            #[derive(PartialEq, Clone, Copy)]
-            enum Btn {
-                None,
-                Optimize,
-                Retry,
-            }
-            let sections: Vec<(&str, &str, Vec<usize>, Color32, Btn)> = vec![
-                ("Waiting for restart", "", (0..n).filter(|&i| waiting_i(i)).collect(), AMBER, Btn::None),
-                ("Not active after a restart", "", (0..n).filter(|&i| origins[i] == Origin::WaitingRestart && stuckv[i]).collect(), AMBER, Btn::None),
-                ("Recommended, not on yet", "", (0..n).filter(|&i| rec(i) && origins[i] == Origin::CanOptimize).collect(), AMBER, Btn::Optimize),
-                ("Optional extras (off)", "Each one has a trade-off (hover to read it). Switch on only the ones you want.", (0..n).filter(|&i| !rec(i) && origins[i] == Origin::CanOptimize).collect(), Color32::GRAY, Btn::Optimize),
-                ("Already optimized before Floppa Boost", "", (0..n).filter(|&i| origins[i] == Origin::AlreadyOptimized).collect(), ACCENT, Btn::None),
-                ("Optimized by Floppa Boost", "", (0..n).filter(|&i| origins[i] == Origin::ByBoost).collect(), BLUE, Btn::None),
-                ("Not available on this PC", "", (0..n).filter(|&i| origins[i] == Origin::NotSupported).collect(), Color32::GRAY, Btn::Retry),
+            let by_impact = |mut v: Vec<usize>| {
+                v.sort_by_key(|&i| (self.tweaks[i].impact.rank(), i));
+                v
+            };
+            // (title, explanation, rows, colour, folded by default)
+            let sections: Vec<(&str, &str, Vec<usize>, Color32, bool)> = vec![
+                ("Waiting for restart", "Switched on already: Windows uses them after your next restart.", (0..n).filter(|&i| waiting_i(i)).collect(), AMBER, false),
+                ("Not active after a restart", "Windows or the driver didn't take these over after the restart.", (0..n).filter(|&i| origins[i] == Origin::WaitingRestart && stuckv[i]).collect(), AMBER, false),
+                ("Recommended, not on yet", "\"Apply recommended\" switches these on, or flip them one by one.", by_impact((0..n).filter(|&i| rec(i) && origins[i] == Origin::CanOptimize).collect()), AMBER, false),
+                ("Optional extras not on yet", "Most impactful first. Each one says what it does and, where there is one, its trade-off.", by_impact((0..n).filter(|&i| !rec(i) && origins[i] == Origin::CanOptimize).collect()), Color32::from_gray(200), false),
+                ("Already optimized before Floppa Boost", "Windows or you had these set already. Nothing to do.", by_impact((0..n).filter(|&i| origins[i] == Origin::AlreadyOptimized).collect()), ACCENT, true),
+                ("Optimized by Floppa Boost", "Switch any of them off to get your old value back.", by_impact((0..n).filter(|&i| origins[i] == Origin::ByBoost).collect()), BLUE, true),
+                ("Not available on this PC", "Your hardware, driver or Windows version doesn't have these settings.", (0..n).filter(|&i| origins[i] == Origin::NotSupported).collect(), Color32::GRAY, true),
             ];
-            for (title, expl, items, col, btn) in sections {
+            for (title, expl, items, col, folded) in sections {
                 if items.is_empty() {
                     continue;
                 }
-                ui.label(RichText::new(format!("{title} ({})", items.len())).strong().size(16.0).color(col));
-                if !expl.is_empty() {
-                    ui.label(RichText::new(expl).small().weak());
-                }
-                for i in items {
-                    let note = self.origin_note(i);
-                    let err = self.errors.get(self.tweaks[i].id).cloned();
-                    let refused = self.backup.refused_count(self.tweaks[i].id) > 0;
-                    let mut go = false;
-                    let mut retry = false;
-                    let r = egui::Frame::group(ui.style()).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(self.tweaks[i].name).strong());
-                            if !self.tweaks[i].recommended {
-                                ui.label(RichText::new("Optional").small().weak());
-                            }
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if btn == Btn::Optimize && ui.add_enabled(!self.busy_ui(), egui::Button::new("Optimize")).clicked() {
-                                    go = true;
-                                }
-                                if btn == Btn::Retry && refused && ui.add_enabled(!self.busy_ui(), egui::Button::new("Try again")).clicked() {
-                                    retry = true;
-                                }
-                            });
-                        });
-                        ui.label(RichText::new(note).small().color(col));
-                        if let Some(e) = &err {
-                            ui.label(RichText::new(format!("Last try failed: {e}")).small().color(RED));
-                        }
-                    });
-                    r.response.on_hover_text(self.tweaks[i].desc);
-                    if go {
-                        self.set(i, true);
+                let head = RichText::new(format!("{title} ({})", items.len())).strong().size(16.0).color(col);
+                egui::CollapsingHeader::new(head).id_salt(title).default_open(!folded).show(ui, |ui| {
+                    ui.label(RichText::new(expl).weak());
+                    ui.add_space(2.0);
+                    for i in items {
+                        self.boost_row(ui, i, true);
                     }
-                    if retry {
-                        let id = self.tweaks[i].id;
-                        self.backup.clear_refused(id);
-                        self.backup.save();
-                        self.state[i] = tweaks::status(&self.tweaks[i], &self.backup, &self.finals);
-                        if self.state[i] == Status::Off {
-                            self.set(i, true);
-                        }
-                    }
-                }
-                ui.add_space(8.0);
+                });
+                ui.add_space(6.0);
             }
 
             // ---------- PC checks (read only) ----------
@@ -1100,7 +1066,7 @@ impl App {
 
     fn matches_filter(&self, i: usize) -> bool {
         let t = &self.tweaks[i];
-        if self.filter_cat.map_or(false, |c| c != t.category) || (self.filter_rec && !t.recommended) {
+        if self.filter_cat.is_some_and(|c| c != t.category) || (self.filter_rec && !t.recommended) {
             return false;
         }
         let ok = match self.filter_show {
@@ -1207,7 +1173,7 @@ impl App {
                     self.settings.sort_by_category = by_cat;
                     self.settings.save();
                 }
-                let filtered = self.filter_text.trim().len() > 0 || self.filter_cat.is_some() || self.filter_show != Show::All || self.filter_rec;
+                let filtered = !self.filter_text.trim().is_empty() || self.filter_cat.is_some() || self.filter_show != Show::All || self.filter_rec;
                 if filtered && ui.button("Clear filters").clicked() {
                     self.filter_text.clear();
                     self.filter_cat = None;
@@ -1270,7 +1236,10 @@ impl App {
             }
         });
 
-        // ---- "Turn on all" confirmation ----
+    }
+
+    /// "Turn on all" confirmation, shown over any tab
+    fn confirm_all_window(&mut self, ctx: &egui::Context) {
         if self.confirm_all {
             let all = self.all_todo(false);
             let safe = self.all_todo(true);
@@ -1282,7 +1251,7 @@ impl App {
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
                 .default_width(560.0)
-                .show(&ctx, |ui| {
+                .show(ctx, |ui| {
                     ui.label(format!("This switches on {} boosts that are off now. A restore point is made first (once a day), and every switch can be turned back off later.", all.len()));
                     if !with.is_empty() {
                         ui.add_space(4.0);
@@ -1312,7 +1281,7 @@ impl App {
                 });
             if let Some(ids) = run {
                 self.confirm_all = false;
-                self.run_batch(&ctx, ids);
+                self.run_batch(ctx, ids);
             } else if close {
                 self.confirm_all = false;
             }
@@ -1321,6 +1290,7 @@ impl App {
 
     fn boost_row(&mut self, ui: &mut egui::Ui, i: usize, show_impact: bool) {
         let mut flip = None;
+        let mut retry = false;
         let unsupported = self.state[i] == Status::Unsupported;
         egui::Frame::group(ui.style()).show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -1362,11 +1332,23 @@ impl App {
                     if let Some(w) = tweaks::trade_off(t.id) {
                         ui.label(RichText::new(format!("Trade-off: {w}.")).small().color(AMBER));
                     }
+                    if unsupported && self.backup.refused_count(t.id) > 0 && ui.add_enabled(!self.busy_ui(), egui::Button::new("Try again")).clicked() {
+                        retry = true;
+                    }
                 });
             });
         });
         if let Some(on) = flip {
             self.set(i, on);
+        }
+        if retry {
+            let id = self.tweaks[i].id;
+            self.backup.clear_refused(id);
+            self.backup.save();
+            self.state[i] = tweaks::status(&self.tweaks[i], &self.backup, &self.finals);
+            if self.state[i] == Status::Off {
+                self.set(i, true);
+            }
         }
     }
 
@@ -1385,7 +1367,7 @@ impl App {
             };
             ui.label(RichText::new("No Windows user name needed: the app reads Steam's own library list, the Windows uninstall entry and common folders on every drive.").small().weak());
             ui.horizontal_wrapped(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.finals_input).desired_width(460.0).hint_text(r"C:\Program Files (x86)\Steam\steamapps\common\THE FINALS"));
+                ui.add(egui::TextEdit::singleline(&mut self.finals_input).desired_width((ui.available_width() - 260.0).clamp(200.0, 520.0)).hint_text(r"C:\Program Files (x86)\Steam\steamapps\common\THE FINALS"));
                 if ui.button("Paste").clicked() {
                     if let Some(t) = crate::clip::get_text() {
                         self.finals_input = t.trim().to_string();
@@ -1455,7 +1437,7 @@ impl App {
             ui.add_space(10.0);
             ui.label(RichText::new("Shader cache reset (Embark's stutter fix)").strong().size(16.0).color(ACCENT));
             ui.label("Embark's help page for stuttering and freezing: with the game closed, delete your graphics driver's shader cache and Windows' DirectX Shader Cache. Use it when stutter starts after a driver or game update. The first match afterwards loads shaders longer, then it's smooth again.");
-            let busy = self.shader_job.lock().map(|j| j.is_some() && j.as_ref().map_or(false, |r| r.is_none())).unwrap_or(false);
+            let busy = self.shader_job.lock().map(|j| j.is_some() && j.as_ref().is_some_and(|r| r.is_none())).unwrap_or(false);
             ui.horizontal_wrapped(|ui| {
                 if ui.add_enabled(!busy && !self.busy_ui(), egui::Button::new("Clear shader caches")).clicked() {
                     let job = self.shader_job.clone();
@@ -1770,13 +1752,14 @@ impl App {
         }
         let mut reload = false;
         ui.horizontal_wrapped(|ui| {
-            ui.label("Apps that start with Windows and run in the background while you play. Switching one off works exactly like Task Manager: nothing is deleted.");
+            ui.label(RichText::new("Startup and apps").strong().size(20.0).color(ACCENT));
             if ui.button("Refresh").clicked() {
                 self.startup = startup::list();
                 self.apps = None;
                 reload = true;
             }
         });
+        ui.label("Programs that start with Windows or run in the background while you play, and preinstalled apps you can remove. Switching something off works like Task Manager: nothing is deleted.");
         if reload {
             self.load_bg_services(&ctx);
         }
@@ -1786,7 +1769,9 @@ impl App {
         let mut svc_click: Option<(usize, bool)> = None;
         let mut task_click: Option<(usize, bool)> = None;
         let mut app_click: Option<&'static str> = None;
-        egui::ScrollArea::vertical().show(ui, |ui| {
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            let on_start = self.startup.iter().filter(|a| a.enabled).count();
+            egui::CollapsingHeader::new(RichText::new(format!("Apps that start with Windows ({on_start} of {} on)", self.startup.len())).strong().size(16.0).color(ACCENT)).id_salt("st_apps").default_open(true).show(ui, |ui| {
             if self.startup.is_empty() {
                 ui.label("No startup apps found.");
             }
@@ -1811,8 +1796,10 @@ impl App {
                     ui.label(RichText::new(cmd).small().weak().monospace());
                 });
             }
-            ui.add_space(14.0);
-            ui.label(RichText::new("Background services of installed programs").strong().size(16.0));
+            });
+            ui.add_space(8.0);
+            let svc_n = self.bg_services.as_ref().map_or(String::new(), |l| format!(" ({} on)", l.iter().filter(|s| s.auto).count()));
+            egui::CollapsingHeader::new(RichText::new(format!("Background services of installed programs{svc_n}")).strong().size(16.0).color(ACCENT)).id_salt("st_svc").default_open(true).show(ui, |ui| {
             ui.label("RGB, mainboard, audio-effect and updater programs install services that run all the time, even while the program itself is closed. Switching one off sets it to \"Manual\": it no longer starts with Windows, but its program can still start it when you open it. Nothing is deleted or stopped right now; it takes effect at the next Windows start.");
             ui.label(RichText::new("Not listed and never changed here: Windows, drivers, AMD, NVIDIA, Intel, Realtek, security software and anti-cheat.").weak());
             ui.add_space(6.0);
@@ -1845,8 +1832,10 @@ impl App {
                     }
                 }
             }
-            ui.add_space(14.0);
-            ui.label(RichText::new("Scheduled tasks of installed programs").strong().size(16.0));
+            });
+            ui.add_space(8.0);
+            let task_on = self.bg_tasks.iter().filter(|t| t.enabled).count();
+            egui::CollapsingHeader::new(RichText::new(format!("Scheduled tasks of installed programs ({task_on} on)")).strong().size(16.0).color(ACCENT)).id_salt("st_tasks").default_open(true).show(ui, |ui| {
             ui.label("Updaters and helpers that Windows' Task Scheduler starts at sign-in or on a timer, also while you play. Task Manager doesn't show these. Switching one off disables the task; the program itself keeps working, and the switch turns it back on.");
             ui.label(RichText::new("Not listed and never changed here: Windows' own tasks, drivers, AMD, NVIDIA, Intel, Realtek, security software and anti-cheat.").weak());
             ui.add_space(6.0);
@@ -1873,8 +1862,10 @@ impl App {
                     ui.label(RichText::new(a).small().weak().monospace());
                 });
             }
-            ui.add_space(14.0);
-            ui.label(RichText::new("Preinstalled apps").strong().size(16.0));
+            });
+            ui.add_space(8.0);
+            let app_n = self.apps.as_ref().map_or(String::new(), |l| format!(" ({} installed)", l.len()));
+            egui::CollapsingHeader::new(RichText::new(format!("Preinstalled apps{app_n}")).strong().size(16.0).color(ACCENT)).id_salt("st_preapps").default_open(true).show(ui, |ui| {
             ui.label("Apps that Windows or the PC maker puts on many PCs and that a gaming PC rarely needs; only the ones installed here are shown. Store apps are removed for your account and can be reinstalled from the Microsoft Store. OneDrive and Office are removed with their own uninstallers and can be downloaded again from Microsoft.");
             ui.label(RichText::new("Not listed and never removed here: Xbox and Game Bar, Store, Photos, Paint, Notepad, Calculator, Snipping Tool, Media Player, Sticky Notes, Feedback Hub, Edge.").weak());
             ui.add_space(6.0);
@@ -1920,6 +1911,7 @@ impl App {
                 }
                 ui.label(RichText::new("After reinstalling, press Refresh.").small().weak());
             }
+            });
         });
         if let Some(name) = app_click {
             self.app_confirm = None;
@@ -2015,15 +2007,25 @@ fn check_row(ui: &mut egui::Ui, ok: Option<bool>, warn: bool, text: &str, tip: &
     });
 }
 
-fn stat(ui: &mut egui::Ui, n: usize, what: &str, sub: &str, col: Color32) {
-    egui::Frame::group(ui.style()).show(ui, |ui| {
-        ui.set_min_width(200.0);
-        ui.vertical(|ui| {
-            ui.label(RichText::new(n.to_string()).size(30.0).strong().color(col));
-            ui.label(RichText::new(what).strong());
-            ui.label(RichText::new(sub).small().weak());
+/// Number cards in rows that always fit the window: as many per row as fit at 170 px, all the same width.
+fn stat_grid(ui: &mut egui::Ui, cards: &[(usize, &str, &str, Color32)]) {
+    if cards.is_empty() {
+        return;
+    }
+    let gap = ui.spacing().item_spacing.x;
+    let per_row = (((ui.available_width() + gap) / (170.0 + gap)).floor() as usize).clamp(1, cards.len());
+    for chunk in cards.chunks(per_row) {
+        ui.columns(per_row, |cols| {
+            for (col_ui, (n, what, sub, col)) in cols.iter_mut().zip(chunk) {
+                egui::Frame::group(col_ui.style()).show(col_ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(RichText::new(n.to_string()).size(30.0).strong().color(*col));
+                    ui.label(RichText::new(*what).strong());
+                    ui.label(RichText::new(*sub).small().weak());
+                });
+            }
         });
-    });
+    }
 }
 
 fn open(target: &str) {
@@ -2034,7 +2036,6 @@ fn open(target: &str) {
     }
 }
 
-/// iOS-style switch, drawn with shapes only (no font glyphs)
 /// small outlined label (impact, Recommended, Restart)
 fn badge(ui: &mut egui::Ui, text: &str, col: Color32) {
     egui::Frame::NONE
@@ -2046,6 +2047,7 @@ fn badge(ui: &mut egui::Ui, text: &str, col: Color32) {
         });
 }
 
+/// iOS-style switch, drawn with shapes only (no font glyphs)
 fn toggle(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
     let size = egui::vec2(40.0, 22.0);
     let (rect, mut resp) = ui.allocate_exact_size(size, egui::Sense::click());
@@ -2167,6 +2169,7 @@ impl eframe::App for App {
                 }
             }
         });
+        self.confirm_all_window(&ctx);
         egui::CentralPanel::default().show(root, |ui| match self.tab {
             Tab::Overview => self.overview_tab(ui),
             Tab::Boost => self.boost_tab(ui),

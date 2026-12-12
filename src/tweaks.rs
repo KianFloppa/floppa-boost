@@ -2218,7 +2218,7 @@ impl Backup {
     }
     pub fn is_refused(&self, id: &str, item: &str) -> bool {
         let k = format!("{id}|{item}");
-        self.refused.iter().any(|r| *r == k)
+        self.refused.contains(&k)
     }
     fn refuse(&mut self, id: &str, item: &str) {
         let k = format!("{id}|{item}");
@@ -2249,7 +2249,7 @@ impl Backup {
             || self.win_features.iter().any(|k| k.starts_with(&p))
             || (id == "bitlocker_off" && self.bitlocker_was.is_some())
             || (id == "reserved_storage_off" && self.reserved_was_on.is_some())
-            || all_cached().iter().find(|t| t.id == id).map_or(false, |t| match t.kind {
+            || all_cached().iter().find(|t| t.id == id).is_some_and(|t| match t.kind {
                 Kind::ServicesOff { names, .. } => names.iter().any(|n| self.services.contains_key(*n)),
                 Kind::ServiceOff(n) => self.services.contains_key(n),
                 Kind::MmAgentOff(n) => self.mmagent_off.iter().any(|x| x == n),
@@ -3039,7 +3039,7 @@ pub fn insider_pc() -> bool {
 }
 
 fn browser_installed(rel: &str) -> bool {
-    ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"].iter().filter_map(|v| std::env::var_os(v)).any(|base| std::path::Path::new(&base).join(rel).exists())
+    ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"].iter().filter_map(std::env::var_os).any(|base| std::path::Path::new(&base).join(rel).exists())
 }
 
 // ---------------- pen handwriting recognition ----------------
@@ -3203,7 +3203,7 @@ fn query_win_features() -> Option<WinFeat> {
 /// the cached answer; starts a background query when there is none or it's older than a minute
 fn win_features() -> Option<WinFeat> {
     let cached = WINFEAT.lock().unwrap().clone();
-    let old = WINFEAT_AT.lock().unwrap().map_or(true, |t| t.elapsed().as_secs() > 60);
+    let old = WINFEAT_AT.lock().unwrap().is_none_or(|t| t.elapsed().as_secs() > 60);
     if (cached.is_none() || old) && !WINFEAT_LOADING.swap(true, std::sync::atomic::Ordering::SeqCst) {
         std::thread::spawn(|| {
             let w = query_win_features();
@@ -3264,7 +3264,7 @@ fn compute_reason(t: &Tweak) -> Option<&'static str> {
     if matches!(t.kind, Kind::DefenderExclusion | Kind::DefenderLight | Kind::DefenderProcess) && DEFENDER_OFF.load(std::sync::atomic::Ordering::SeqCst) {
         return Some("Not available: Windows Defender isn't running on this PC (another antivirus is in charge). Add THE FINALS to that antivirus' exclusions instead.");
     }
-    if t.id == "power_mode_best" && active_plan().map_or(false, |p| p != BALANCED_PLAN) {
+    if t.id == "power_mode_best" && active_plan().is_some_and(|p| p != BALANCED_PLAN) {
         return Some("Not needed: Windows only has the power mode slider on the Balanced plan. Your power plan (e.g. Ultimate Performance) already decides the CPU speed, and the CPU boost tweaks above cover the rest.");
     }
     if t.id == "chrome_background_off" && !browser_installed(r"Google\Chrome\Application\chrome.exe") {
@@ -3276,7 +3276,7 @@ fn compute_reason(t: &Tweak) -> Option<&'static str> {
     if t.id == "fast_startup_off" && hibernate_on() == Some(false) {
         return Some("Not needed: hibernation is off, and Fast Startup can't run without it.");
     }
-    if t.id == "slideshow_paused" && desktop_state().map_or(false, |(_, _, kind)| kind.is_some() && kind != Some(2)) {
+    if t.id == "slideshow_paused" && desktop_state().is_some_and(|(_, _, kind)| kind.is_some() && kind != Some(2)) {
         return Some("Not needed: your desktop background isn't a slideshow.");
     }
     if let Kind::ServicesOff { names, .. } = t.kind {
@@ -3478,9 +3478,9 @@ fn max_valid(r: &AdvRow) -> Option<i64> {
 fn eee_select(s: &NetSnap) -> Vec<EeeProp> {
     fn energy_efficient(d: &str) -> bool {
         // "Energy.?Efficient": nothing or one character between the words
-        d.find("energy").map_or(false, |i| {
+        d.find("energy").is_some_and(|i| {
             let rest = &d[i + 6..];
-            rest.starts_with("efficient") || rest.chars().next().map_or(false, |c| rest[c.len_utf8()..].starts_with("efficient"))
+            rest.starts_with("efficient") || rest.chars().next().is_some_and(|c| rest[c.len_utf8()..].starts_with("efficient"))
         })
     }
     s.props
@@ -3515,7 +3515,7 @@ fn checksum_select(s: &NetSnap) -> Vec<EeeProp> {
     fn is_checksum(k: &str) -> bool {
         let k = k.to_lowercase();
         let Some(rest) = k.strip_prefix('*') else { return false };
-        ["tcpudp", "tcp", "udp", "ip"].iter().any(|p| rest.strip_prefix(p).map_or(false, |r| r == "checksumoffloadipv4" || r == "checksumoffloadipv6"))
+        ["tcpudp", "tcp", "udp", "ip"].iter().any(|p| rest.strip_prefix(p).is_some_and(|r| r == "checksumoffloadipv4" || r == "checksumoffloadipv6"))
     }
     s.props
         .iter()
@@ -3821,7 +3821,7 @@ fn adapter_names() -> Option<Vec<String>> {
 
 /// true when the adapter was removed or renamed since the backup was made
 fn adapter_gone(name: &str) -> bool {
-    adapter_names().map_or(false, |v| !v.iter().any(|n| n.eq_ignore_ascii_case(name)))
+    adapter_names().is_some_and(|v| !v.iter().any(|n| n.eq_ignore_ascii_case(name)))
 }
 
 fn set_adv(a: &str, k: &str, v: &str) -> Result<(), String> {
@@ -3928,8 +3928,8 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
             let vals: Vec<bool> = list.iter().filter_map(|(sub, st, on)| multi_target(sub, st, *on).and_then(|want| power_setting_ac(sub, st).map(|v| v == want))).collect();
             !vals.is_empty() && vals.iter().all(|ok| *ok)
         }
-        Kind::PowerModeBest => power_mode().map_or(false, |g| guid_str(&g) == guid_str(&BEST_PERF)),
-        Kind::AccessKeys => access_flags().map_or(false, |f| f.iter().all(|x| x & HOTKEYACTIVE == 0)),
+        Kind::PowerModeBest => power_mode().is_some_and(|g| guid_str(&g) == guid_str(&BEST_PERF)),
+        Kind::AccessKeys => access_flags().is_some_and(|f| f.iter().all(|x| x & HOTKEYACTIVE == 0)),
         Kind::HibernateOff => hibernate_on() == Some(false),
         Kind::DefenderExclusion => match finals {
             Some(f) => {
@@ -3954,16 +3954,16 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::RscOff => { let st = rsc_states(); !st.is_empty() && st.iter().all(|(_, on)| !*on) }
         Kind::HandwritingOff => !handwriting_installed(),
         Kind::ServicesOff { names, only_auto } => names.iter().filter_map(|n| service_start(n)).all(|v| if *only_auto { v != 2 } else { v == 4 }),
-        Kind::WinFeaturesOff { features, caps } => win_features().map_or(false, |w| w.present(features, caps).is_empty()),
-        Kind::BitLockerOff => win_features().and_then(|w| w.bitlocker).map_or(false, |(st, _)| st == "FullyDecrypted" || st == "DecryptionInProgress"),
+        Kind::WinFeaturesOff { features, caps } => win_features().is_some_and(|w| w.present(features, caps).is_empty()),
+        Kind::BitLockerOff => win_features().and_then(|w| w.bitlocker).is_some_and(|(st, _)| st == "FullyDecrypted" || st == "DecryptionInProgress"),
         Kind::ReservedStorageOff => win_features().and_then(|w| w.reserved) == Some(false),
         Kind::DevicePowerOff => {
             let d = device_power_states();
             !d.is_empty() && d.iter().all(|(_, on)| !on)
         }
-        Kind::VisualMin => visual_min_state().map_or(false, |v| v.iter().all(|on| !on)) && effective(&icons_only_reg()) == d(1),
-        Kind::BlackDesktop => desktop_state().map_or(false, |(wall, colour, _)| wall.trim().is_empty() && colour.split_whitespace().collect::<Vec<_>>() == ["0", "0", "0"]),
-        Kind::VisualFx => visual_fx_state().map_or(false, |v| v.iter().all(|on| !on)) && visual_fx_regs().iter().all(|r| effective(r) == r.on),
+        Kind::VisualMin => visual_min_state().is_some_and(|v| v.iter().all(|on| !on)) && effective(&icons_only_reg()) == d(1),
+        Kind::BlackDesktop => desktop_state().is_some_and(|(wall, colour, _)| wall.trim().is_empty() && colour.split_whitespace().collect::<Vec<_>>() == ["0", "0", "0"]),
+        Kind::VisualFx => visual_fx_state().is_some_and(|v| v.iter().all(|on| !on)) && visual_fx_regs().iter().all(|r| effective(r) == r.on),
         Kind::QosFinals => qos_finals_on(),
         Kind::DefenderProcess => match finals {
             Some(f) => {
@@ -3975,11 +3975,11 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         },
         Kind::TrimOn => trim_disabled() == Some(0),
         Kind::ServiceOff(name) => service_start(name) == Some(4),
-        Kind::DefenderLight => defender_scan().map_or(false, |(low, load)| low && load <= 30),
+        Kind::DefenderLight => defender_scan().is_some_and(|(low, load)| low && load <= 30),
         Kind::RssOn => rss_states().iter().all(|(_, on)| *on),
-        Kind::LastAccessOff => last_access().map_or(false, |v| v == 1 || v == 3),
-        Kind::TcpAutotune => tcp_autotune().map_or(false, |v| v == "normal"),
-        Kind::CompatClean => finals.as_ref().map_or(true, |f| compat_entries(f).is_empty()),
+        Kind::LastAccessOff => last_access().is_some_and(|v| v == 1 || v == 3),
+        Kind::TcpAutotune => tcp_autotune().is_some_and(|v| v == "normal"),
+        Kind::CompatClean => finals.as_ref().is_none_or(|f| compat_entries(f).is_empty()),
         Kind::TasksOff(list) => {
             let st = task_states(list);
             !st.is_empty() && st.iter().all(|(_, enabled)| !enabled)
@@ -4060,7 +4060,7 @@ impl RestartState {
         if before.0 != self.changed.len() || before.1 != self.pending_seen {
             self.save();
         }
-        keys.iter().filter(|k| self.pending_seen.get(*k).map_or(false, |e| !same_boot(*e, now))).cloned().collect()
+        keys.iter().filter(|k| self.pending_seen.get(*k).is_some_and(|e| !same_boot(*e, now))).cloned().collect()
     }
 }
 
@@ -4483,8 +4483,8 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
                 let Some(old) = power_setting_ac(sub, st) else { continue };
                 any = true;
                 let key = format!("{}|{st}", t.id);
-                if !b.power_settings.contains_key(&key) {
-                    b.power_settings.insert(key, (plan.clone(), old));
+                if let std::collections::btree_map::Entry::Vacant(e) = b.power_settings.entry(key) {
+                    e.insert((plan.clone(), old));
                     b.save();
                 }
                 powercfg(&["/setacvalueindex", "SCHEME_CURRENT", sub, st, &on.to_string()])?;
@@ -4629,7 +4629,7 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
         Kind::ServicesOff { names, only_auto } => {
             let todo: Vec<String> = names
                 .iter()
-                .filter(|n| service_start(n).map_or(false, |v| if *only_auto { v == 2 } else { v != 4 }))
+                .filter(|n| service_start(n).is_some_and(|v| if *only_auto { v == 2 } else { v != 4 }))
                 .map(|n| n.to_string())
                 .filter(|n| !b.is_refused(t.id, n))
                 .collect();
@@ -4682,9 +4682,15 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             let todo: Vec<String> = task_states(list).into_iter().filter(|(k, enabled)| *enabled && !b.is_refused(t.id, k)).map(|(k, _)| k).collect();
             apply_each(b, t.id, todo, |k| k.clone(), |b, key| {
                 let (path, name) = key.split_once('|').unwrap_or(("", ""));
-                ps(&format!("Disable-ScheduledTask -TaskPath '{}' -TaskName '{}' | Out-Null", path.replace('\'', "''"), name.replace('\'', "''")))?;
+                let (p, n) = (path.replace('\'', "''"), name.replace('\'', "''"));
+                // read the state back in the same run: some tasks report success but stay on (protected,
+                // or their program switches them straight back on). Then say so instead of failing silently.
+                let out = ps(&format!("Disable-ScheduledTask -TaskPath '{p}' -TaskName '{n}' | Out-Null; [int](Get-ScheduledTask -TaskPath '{p}' -TaskName '{n}').State"))?;
                 if !b.tasks.contains(key) {
                     b.tasks.push(key.clone());
+                }
+                if out.trim() != "1" {
+                    return Err(format!("Windows kept the task \"{name}\" switched on (it is protected, or its program switches it back on)"));
                 }
                 Ok(())
             })?;
@@ -4964,11 +4970,10 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
                 }
             }
         }
-        Kind::HibernateOff => {
-            if b.hibernate_was_on.take().unwrap_or(true) {
+        Kind::HibernateOff
+            if b.hibernate_was_on.take().unwrap_or(true) => {
                 powercfg(&["/hibernate", "on"])?;
             }
-        }
         _ => {}
     }
     Ok(())

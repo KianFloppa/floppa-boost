@@ -15,7 +15,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "Boost tab reworked: search, filters (not on yet, on, not available, category, recommended only) and \"Most impactful first\" order with every boost rated for THE FINALS. New \"Turn on all\" button that shows you the boosts with trade-offs first. The \"Unused Windows features\" boosts were missing from the list and are back. Long texts no longer push buttons out of the window, and network checks run in one go instead of a dozen.";
+pub const WHATS_NEW: &str = "Overview fixed and reworked: the number cards no longer run off the right edge (they stretched the whole page, so the bar, texts and lists below were cut off too). Boosts can be switched on right in the Overview, descriptions are shown instead of hidden behind hover, and the long \"already on\" lists fold away. Startup and apps has a heading for each part. Turn on all works from the Overview too. Fixed: \"Microsoft Office telemetry tasks off\" (and any task Windows keeps on) no longer stays on \"Can be optimized\" forever without an error.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

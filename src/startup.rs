@@ -234,7 +234,7 @@ pub fn services(off_by_us: &[String]) -> Vec<BgService> {
             (s.auto || off_by_us.iter().any(|n| n.eq_ignore_ascii_case(&s.name))).then_some(s)
         })
         .collect();
-    v.sort_by(|a, b| a.display.to_lowercase().cmp(&b.display.to_lowercase()));
+    v.sort_by_key(|a| a.display.to_lowercase());
     v
 }
 
@@ -318,7 +318,7 @@ pub fn tasks(off_by_us: &[String]) -> Vec<BgTask> {
             }
             // 1 = Disabled
             let enabled = p[4].trim() != "1";
-            if !enabled && !off_by_us.iter().any(|k| *k == key) {
+            if !enabled && !off_by_us.contains(&key) {
                 return None;
             }
             let when: Vec<&str> = p[3]
@@ -340,7 +340,7 @@ pub fn tasks(off_by_us: &[String]) -> Vec<BgTask> {
             Some(BgTask { key, name: p[1].to_string(), action: p[2].to_string(), when: if when.is_empty() { "only when started by its program".into() } else { when.join(", ") }, enabled })
         })
         .collect();
-    v.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    v.sort_by_key(|a| a.name.to_lowercase());
     v
 }
 

@@ -1,7 +1,7 @@
 {
-  "version": "0.74.0",
-  "sha256": "49762c9c133da9e77834abdf2fa096d14cffc80966906253a7286fffe113979b",
+  "version": "0.75.0",
+  "sha256": "13b27f7ad85055171556c68159653e36340f81b3b73a4210af9a65c841c93f0d",
   "file": "FloppaBoost.exe",
-  "notes": "Boost tab reworked: search, filters and Most impactful first order with every boost rated for THE FINALS. New Turn on all button that shows the boosts with trade-offs first. The Unused Windows features boosts were missing from the list and are back. Long texts no longer push buttons out of the window, and network checks run in one go.",
+  "notes": "Overview fixed and reworked: number cards fit any window width, boosts can be switched on right there with descriptions shown, long lists fold away. Startup and apps has a heading per part. Fixed: Office telemetry tasks boost no longer stays on Can be optimized forever without an error.",
   "date": "2026-12-12"
 }
