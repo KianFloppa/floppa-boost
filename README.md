@@ -25,7 +25,7 @@ On start and then every 30 minutes (or with **Check for updates**) the app check
 - **Optimized by Floppa Boost**: changed by the app; your old value is in the backup.
 - **Can be optimized**: each has an **Optimize** button, plus **Optimize the rest** for all of them.
 
-**Real state, no restart for nothing:** GPU scheduling is asked directly from the graphics driver, not guessed from the registry. Anything already active is never switched on again. A setting that's already switched on but needs a restart shows as **Waiting for restart**, so you never apply it twice or restart for nothing. "Optimize the rest" only touches settings that are really off. A GPU that can't do hardware scheduling shows **Not available on this PC**.
+**Real state, no restart for nothing:** GPU scheduling is asked directly from the graphics driver, not guessed from the registry. Anything already active is never switched on again. A setting that's already switched on but needs a restart shows as **Waiting for restart**, so you never apply it twice or restart for nothing. "Apply recommended" and "Turn on all" only touch settings that are really off. A GPU that can't do hardware scheduling shows **Not available on this PC**.
 
 **PC checks (read only):** free space on the Windows drive and the THE FINALS drive (OK at 50 GB and 15 % free), SSD or HDD, monitor running at its highest refresh rate, GPU driver age, and whether the page file is on.
 
@@ -119,6 +119,15 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 | `build.rs`, `assets/` | Icon, version info, administrator manifest |
 
 ## Changelog
+
+### 0.74.0 (2026-12-12)
+- **Boost tab reworked:** search box; filters for status (not on yet / on / not available here), category and recommended only; order "Most impactful first" (default, groups High / Medium / Small / No FPS effect) or "By category" (most impactful first inside each area). Rows: toggle on the left, name and badges wrap beside it, trade-off line where a boost changes how Windows works.
+- **Turn on all:** switches on every boost that is off. A confirmation lists the boosts with a trade-off (`tweaks::trade_off`) and offers "skip these"; BitLocker is never included. Same restore point and batch as Apply recommended.
+- **Impact ratings redone for THE FINALS** (4 levels instead of 3, 114 of 144 used to be "small"): 9 High, 29 Medium, 51 Small, 55 No FPS effect. Rule: how much a boost can help when it applies on the PC. List and reasons in research/RESEARCH.md.
+- **Fixed:** the "Unused Windows features" category (10 boosts since 0.67) was missing from the Boost tab. Rows with long text (update notice with its OK button, Startup tab intro with Refresh, warnings) used non-wrapping rows and pushed buttons out of the window; all rows wrap now.
+- **Same name everywhere:** "Optimize the rest" (Overview) and "Apply all recommended" (Boost tab) are now both "Apply recommended".
+- **Faster checks:** all network boosts read one shared adapter snapshot (one PowerShell run with UTF-8 output; concurrent checks wait for it instead of each starting their own). Logic tests cover the parsing and every selector, including German driver texts.
+- Website: features page has the impact ranking (High and Medium lists) and impact tags; boosts are sorted most impactful first inside each area.
 
 ### 0.73.0 (2026-12-12)
 - New optional boosts: Windows kernel and drivers stay in RAM (DisablePagingExecutive); large send offload off (*LsoV1IPv4 / *LsoV2IPv4 / *LsoV2IPv6); more network receive queues (*NumRssQueues to the driver's maximum); prefer IPv4 over IPv6 (DisabledComponents 0x20, left alone if the value was already changed).

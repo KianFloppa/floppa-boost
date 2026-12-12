@@ -1,5 +1,10 @@
 [
  {
+  "version": "0.74.0",
+  "date": "2026-12-12",
+  "notes": "Boost tab reworked: search, filters and Most impactful first order with every boost rated for THE FINALS. New Turn on all button that shows the boosts with trade-offs first. The Unused Windows features boosts were missing from the list and are back. Long texts no longer push buttons out of the window, and network checks run in one go."
+ },
+ {
   "version": "0.73.0",
   "date": "2026-12-12",
   "notes": "New: Windows kernel and drivers stay in RAM; large send offload off; more network receive queues; prefer IPv4 over IPv6. Improved: CPU clocks up fast now also works on current Ryzen and Intel CPUs."

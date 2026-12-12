@@ -62,7 +62,7 @@ cargo build --release   # target/x86_64-pc-windows-gnu/release/FloppaBoost.exe
 
 - Only real settings switches. No info-only checks or benchmark features as new additions, no driver update advice (drivers are up to date).
 - Never touch AMD graphics drivers or their settings, by any route (registry, ADLX, AMD Software). Never change the BIOS; information about BIOS settings is fine.
-- No custom presets or one-click bundles of optional boosts. "Optimize the rest" applies the recommended boosts only.
+- No custom presets. Two one-click buttons only, both asked for by the owner: "Apply recommended" (recommended boosts) and "Turn on all" (every boost that is off, after a confirmation listing the ones with a trade-off, see `tweaks::trade_off`; BitLocker is never included).
 - Nothing that conflicts with THE FINALS' anti-cheat: Memory Integrity, Secure Boot and driver signing stay on, no bcdedit / timer / HPET tweaks, nothing that touches the game process, no NVIDIA Profile Inspector style driver profiles.
 - Security stays on: Windows Update, Defender real-time protection, SmartScreen, CPU vulnerability mitigations, no hosts-file blocking.
 - Only performance settings. Comfort changes (for example audio volume during calls) don't belong in the app.

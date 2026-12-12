@@ -58,7 +58,7 @@ def boosts():
     for m in re.finditer(r'Tweak \{\s*id: "([^"]+)",\s*name: "((?:[^"\\]|\\.)*)",\s*desc: "((?:[^"\\]|\\.)*)",\s*'
                          r'category: Category::(\w+),\s*impact: Impact::(\w+),\s*restart: (\w+),\s*recommended: (\w+)', body):
         out.append({"id": m.group(1), "name": rust_str(m.group(2)), "desc": rust_str(m.group(3)), "cat": m.group(4),
-                    "cat_title": titles.get(m.group(4), m.group(4)), "restart": m.group(6) == "true", "rec": m.group(7) == "true"})
+                    "cat_title": titles.get(m.group(4), m.group(4)), "imp": m.group(5), "restart": m.group(6) == "true", "rec": m.group(7) == "true"})
     return out
 
 
@@ -240,7 +240,7 @@ def download():
 </details>
 <details><summary>Why it needs administrator rights</summary>
 <p>Almost every setting it changes lives in a protected part of Windows: the power plan, system services, network adapter options, Defender. Without administrator rights those switches simply fail, so the app asks once when it starts.</p>
-<p>Floppa Boost saves your old value before it changes any setting, and "Optimize the rest" makes a Windows restore point first. Flip a switch back and your exact old setting returns. More on the <a href="/safety/">safety page</a>.</p>
+<p>Floppa Boost saves your old value before it changes any setting, and "Apply recommended" and "Turn on all" make a Windows restore point first. Flip a switch back and your exact old setting returns. More on the <a href="/safety/">safety page</a>.</p>
 </details>
 <details id="check"><summary>Check that you got the real file</summary>
 <p>Open a command window in your Downloads folder and run <code>certutil -hashfile FloppaBoost.exe SHA256</code>. The result must be exactly this (version {VER}):</p>
@@ -269,15 +269,28 @@ CAT_TEXT_SHORT = {"Gaming": "gaming and graphics", "Power": "power and CPU", "Ne
                   "Storage": "storage", "Privacy": "telemetry, ads and background services", "Features": "unused Windows features", "Visual": "desktop look"}
 
 
+IMP_ORDER = ["High", "Medium", "Low", "Minimal"]
+IMP_LABEL = {"High": "High impact", "Medium": "Medium impact", "Low": "Small impact", "Minimal": "No FPS effect"}
+
+
 def features():
+    top = []
+    for imp, why in (("High", "The biggest levers for FPS and smooth frame times in THE FINALS."),
+                     ("Medium", "Clear gains, or big ones on PCs where Windows or another tool changed the setting.")):
+        items = [b for b in BOOSTS if b["imp"] == imp]
+        links = "".join(f'<li><a href="#{e(b["id"])}">{e(b["name"])}</a></li>' for b in items)
+        top.append(f'<section class="imp"><h3>{IMP_LABEL[imp]} ({len(items)})</h3><p class="small">{why}</p><ul class="imp-list">{links}</ul></section>')
+    n_small = sum(b["imp"] == "Low" for b in BOOSTS)
+    n_none = sum(b["imp"] == "Minimal" for b in BOOSTS)
     cats = []
     for i, c in enumerate(CAT_ORDER):
-        items = [b for b in BOOSTS if b["cat"] == c]
+        items = sorted((b for b in BOOSTS if b["cat"] == c), key=lambda b: IMP_ORDER.index(b["imp"]))
         if not items:
             continue
         lis = []
         for b in items:
-            tags = '<span class="tag rec">Recommended</span>' if b["rec"] else '<span class="tag">Optional</span>'
+            tags = f'<span class="tag imp-{b["imp"].lower()}">{IMP_LABEL[b["imp"]]}</span>'
+            tags += '<span class="tag rec">Recommended</span>' if b["rec"] else '<span class="tag">Optional</span>'
             if b["restart"]:
                 tags += '<span class="tag">Restart</span>'
             lis.append(f'<li id="{e(b["id"])}"><h3>{e(b["name"])}</h3><p class="tags">{tags}</p><p>{e(b["desc"])}</p></li>')
@@ -286,14 +299,18 @@ def features():
 <p class="cat-intro">{e(CAT_TEXT.get(c, ""))}</p><ul class="boosts">{"".join(lis)}</ul></details>""")
     main = f"""<div class="wrap narrow">
 <h1>Everything Floppa Boost changes</h1>
-<p class="lede">{N} switches. The {N_REC} recommended ones go on with one click; the other {N - N_REC} are optional and you pick them yourself. Each one shows whether Windows already had it, saves the old value first, and goes back to exactly that value when you switch it off. Open an area to see its boosts.</p>
+<p class="lede">{N} switches. "Apply recommended" turns on the {N_REC} recommended ones, "Turn on all" every one after showing you which change how Windows works, or you pick them yourself. Each one shows whether Windows already had it, saves the old value first, and goes back to exactly that value when you switch it off.</p>
+<h2 class="sub">Most impactful first</h2>
+<p>Rated for THE FINALS by how much a boost can help when it applies on your PC. The other {n_small} have a small impact and {n_none} have no FPS effect (privacy, disk space, tidy-up, looks); they're in the areas below, most impactful first.</p>
+{"".join(top)}
+<h2 class="sub">All boosts by area</h2>
 {"".join(cats)}
 <h2 class="sub">More than switches</h2>
 <ul class="ticks">
 <li><b>Startup and apps</b><span>Startup apps, program services and scheduled tasks you can turn off one by one, and preinstalled Windows apps like News, Clipchamp or Teams you can remove and get back from the Store.</span></li>
 <li><b>Clean up</b><span>Temp files, old Windows Update files, crash dumps and logs.</span></li>
 <li><b>THE FINALS tools</b><span>A shader cache reset (Embark suggests it when stutter starts after an update), your monitor's highest refresh rate, and unpacking game files that Windows compressed.</span></li>
-<li><b>Revert everything</b><span>One button puts every changed setting back, and "Optimize the rest" makes a restore point first.</span></li>
+<li><b>Revert everything</b><span>One button puts every changed setting back, and "Apply recommended" and "Turn on all" make a restore point first.</span></li>
 </ul>
 <p class="small">The sources behind every boost, and every idea that was checked and left out, are in the <a href="{GITHUB}/blob/main/research/RESEARCH.md" rel="noopener">research notes</a>.</p>
 </div>"""
@@ -308,7 +325,7 @@ def safety():
 <p class="lede">It only changes Windows settings, the same ones you could change yourself. Before it changes one, it writes down the old value.</p>
 <div class="two">
 <section><h2>What it does for safety</h2><ul class="ticks">
-<li><b>Restore point first</b><span>"Optimize the rest" makes a Windows restore point before it changes anything (once a day), and there's a button for one any time.</span></li>
+<li><b>Restore point first</b><span>"Apply recommended" and "Turn on all" make a Windows restore point before they change anything (once a day), and there's a button for one any time.</span></li>
 <li><b>Every old value backed up</b><span>Switch a boost off and your original setting comes back. "Revert everything" does it for all of them.</span></li>
 <li><b>No unneeded restarts</b><span>Settings that are already active are left alone, so it never asks for a restart that changes nothing.</span></li>
 <li><b>Shows what you already had</b><span>The overview tells apart what was optimized before, what Floppa Boost changed and what's left.</span></li>
@@ -430,7 +447,7 @@ def contact():
 <ul class="ticks"><li><b>The Floppa Boost version</b><span>It's in the app and on the <a href="/patch-notes/">patch notes</a>.</span></li>
 <li><b>Your Windows version</b><span>Press Windows+R, type winver, press Enter.</span></li>
 <li><b>Which boost, and what it says</b><span>A screenshot of the row, including any red "Last try failed" text.</span></li>
-<li><b>What you did right before</b><span>For example: pressed "Optimize the rest", then restarted.</span></li></ul>
+<li><b>What you did right before</b><span>For example: pressed "Apply recommended", then restarted.</span></li></ul>
 <p class="small">Security problems: please report them privately by email first. What happens with your email is in the <a href="/privacy/">privacy policy</a>.</p>
 </div>"""
     page("/contact/", "Contact – Floppa Boost",

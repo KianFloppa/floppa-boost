@@ -15,7 +15,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: Windows kernel and drivers stay in RAM; large send offload off; more network receive queues; prefer IPv4 over IPv6. Improved: \"CPU clocks up fast\" now also works on current Ryzen and Intel CPUs (autonomous activity window), which ignored it before.";
+pub const WHATS_NEW: &str = "Boost tab reworked: search, filters (not on yet, on, not available, category, recommended only) and \"Most impactful first\" order with every boost rated for THE FINALS. New \"Turn on all\" button that shows you the boosts with trade-offs first. The \"Unused Windows features\" boosts were missing from the list and are back. Long texts no longer push buttons out of the window, and network checks run in one go instead of a dozen.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

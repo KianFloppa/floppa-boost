@@ -1,7 +1,7 @@
 {
-  "version": "0.73.0",
-  "sha256": "f96197c7ee404993097cdcec48f04a73df5e8a77b350f8f0fede67103148a716",
+  "version": "0.74.0",
+  "sha256": "49762c9c133da9e77834abdf2fa096d14cffc80966906253a7286fffe113979b",
   "file": "FloppaBoost.exe",
-  "notes": "New: Windows kernel and drivers stay in RAM; large send offload off; more network receive queues; prefer IPv4 over IPv6. Improved: CPU clocks up fast now also works on current Ryzen and Intel CPUs.",
+  "notes": "Boost tab reworked: search, filters and Most impactful first order with every boost rated for THE FINALS. New Turn on all button that shows the boosts with trade-offs first. The Unused Windows features boosts were missing from the list and are back. Long texts no longer push buttons out of the window, and network checks run in one go.",
   "date": "2026-12-12"
 }

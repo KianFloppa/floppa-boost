@@ -1,5 +1,5 @@
 //! Runs Windows tools (powercfg, PowerShell, sc, fsutil...) with a time limit, so a tool that
-//! hangs (it happens, e.g. network adapter queries) can never freeze a check or "Optimize the rest".
+//! hangs (it happens, e.g. network adapter queries) can never freeze a check or "Apply recommended".
 
 use std::io::Read;
 use std::os::windows::process::CommandExt;
