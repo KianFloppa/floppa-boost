@@ -15,7 +15,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: when something fails, a list of every failed boost with its reason opens (also under Problems on the Boost tab and in the bottom bar). Switching the power plan now keeps your CPU and power boosts. Memory compression and page combining show as not needed while SysMain is off. The app also does less work while you look at it.";
+pub const WHATS_NEW: &str = "Clean up got four new items (Windows setup leftovers, graphics driver crash reports, THE FINALS crash files, older restore points), a total on the clean button, a result list with free space before and after, and it remembers your ticks.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

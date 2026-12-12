@@ -10,11 +10,14 @@ use std::time::{Duration, SystemTime};
 #[derive(Clone)]
 pub enum How {
     /// delete files in these folders that are at least `min_age_days` old (and only names matching `only`, if set)
-    Files { dirs: Vec<PathBuf>, min_age_days: u64, only: Option<&'static [&'static str]>, recursive: bool },
+    /// `files`: single files deleted on their own (never a whole folder)
+    Files { dirs: Vec<PathBuf>, files: Vec<PathBuf>, min_age_days: u64, only: Option<&'static [&'static str]>, recursive: bool },
     /// Microsoft's own component store cleanup (superseded Windows Update files)
     Dism,
     /// Microsoft's own cmdlet for the Delivery Optimization cache
     DeliveryOpt,
+    /// every restore point (shadow copy) of the Windows drive except the newest one
+    RestorePoints,
 }
 
 #[derive(Clone)]
@@ -22,9 +25,39 @@ pub struct Cat {
     #[allow(dead_code)]
     pub id: &'static str,
     pub name: &'static str,
+    /// one line under the name
+    pub short: &'static str,
+    /// full explanation (hover)
     pub desc: &'static str,
     pub default_on: bool,
     pub how: How,
+    /// Some(reason) = skip it right now (checked when measuring and again right before cleaning)
+    pub guard: fn() -> Option<&'static str>,
+}
+
+fn no_guard() -> Option<&'static str> {
+    None
+}
+
+fn guard_finals() -> Option<&'static str> {
+    if crate::checks::finals_running() { Some("skipped: THE FINALS is running, close it first") } else { None }
+}
+
+/// Windows setup leftovers: not while an update waits for a restart, and not while Windows can still
+/// go back to the previous version (the files can be part of that)
+fn guard_setup() -> Option<&'static str> {
+    use crate::reg::{key_exists, Root};
+    if key_exists(Root::HKLM, r"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired")
+        || key_exists(Root::HKLM, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending")
+    {
+        return Some("skipped: an update waits for a restart, restart first");
+    }
+    let sys = env("SystemDrive");
+    let sys = if sys.as_os_str().is_empty() { PathBuf::from("C:") } else { sys };
+    if sys.join("\\Windows.old").exists() {
+        return Some("skipped: Windows can still go back to the previous version (Windows.old exists)");
+    }
+    None
 }
 
 fn env(v: &str) -> PathBuf {
@@ -34,40 +67,60 @@ fn env(v: &str) -> PathBuf {
 pub fn categories() -> Vec<Cat> {
     let win = env("SystemRoot");
     let win = if win.as_os_str().is_empty() { PathBuf::from(r"C:\Windows") } else { win };
+    let sys = env("SystemDrive");
+    let sys = if sys.as_os_str().is_empty() { PathBuf::from("C:") } else { sys };
     let local = env("LOCALAPPDATA");
     let pdata = env("ProgramData");
     vec![
         Cat {
             id: "user_temp",
             name: "Your temporary files",
+            short: "Installer and app leftovers in your Temp folder, older than 1 day",
             desc: "Leftovers from installers and apps in your Temp folder. Only files older than 1 day, files in use are skipped.",
             default_on: true,
-            how: How::Files { dirs: vec![std::env::temp_dir()], min_age_days: 1, only: None, recursive: true },
+            how: How::Files { dirs: vec![std::env::temp_dir()], files: vec![], min_age_days: 1, only: None, recursive: true },
+            guard: no_guard,
         },
         Cat {
             id: "win_temp",
             name: "Windows temporary files",
+            short: "The Windows Temp folder, older than 1 day",
             desc: "The Windows Temp folder. Only files older than 1 day, files in use are skipped.",
             default_on: true,
-            how: How::Files { dirs: vec![win.join("Temp")], min_age_days: 1, only: None, recursive: true },
+            how: How::Files { dirs: vec![win.join("Temp")], files: vec![], min_age_days: 1, only: None, recursive: true },
+            guard: no_guard,
         },
         Cat {
             id: "win_update",
             name: "Old Windows Update files",
+            short: "Updates that newer ones replaced (Microsoft's DISM cleanup, 5-30 min)",
             desc: "Removes update files that newer updates have replaced, with Microsoft's own tool (DISM component cleanup, same as Disk Cleanup's \"Windows Update Cleanup\"). Runs last and can take 5-30 minutes, progress is shown. Recent updates stay uninstallable. Closing Floppa Boost meanwhile is safe: Windows finishes it in the background.",
             default_on: true,
             how: How::Dism,
+            guard: no_guard,
+        },
+        Cat {
+            id: "setup_leftovers",
+            name: "Windows setup leftovers",
+            short: "Files left after feature and Insider updates ($WINDOWS.~BT / ~WS), older than 10 days",
+            desc: "Windows Setup leaves its working folders ($WINDOWS.~BT and $WINDOWS.~WS on the Windows drive) after feature updates and Insider builds, often several GB. Only files older than 10 days. Skipped while an update waits for a restart, and while Windows can still go back to the previous version (Windows.old exists), so going back keeps working. Files Windows protects are left alone.",
+            default_on: true,
+            how: How::Files { dirs: vec![sys.join("\\$WINDOWS.~BT"), sys.join("\\$WINDOWS.~WS")], files: vec![], min_age_days: 10, only: None, recursive: true },
+            guard: guard_setup,
         },
         Cat {
             id: "delivery_opt",
             name: "Delivery Optimization cache",
+            short: "Update pieces Windows keeps to share (Microsoft's own command)",
             desc: "Downloaded update pieces Windows keeps to share. Cleared with Microsoft's own command, Windows re-downloads anything it still needs.",
             default_on: true,
             how: How::DeliveryOpt,
+            guard: no_guard,
         },
         Cat {
             id: "wer",
             name: "Error reports",
+            short: "Old Windows Error Reporting files",
             desc: "Old Windows Error Reporting files (already sent or never needed).",
             default_on: true,
             how: How::Files {
@@ -78,36 +131,78 @@ pub fn categories() -> Vec<Cat> {
                     local.join(r"Microsoft\Windows\WER\ReportArchive"),
                     local.join(r"Microsoft\Windows\WER\ReportQueue"),
                 ],
+                files: vec![],
                 min_age_days: 0,
                 only: None,
                 recursive: true,
             },
+            guard: no_guard,
+        },
+        Cat {
+            id: "gpu_reports",
+            name: "Graphics driver crash reports",
+            short: "Reports Windows writes when the graphics driver hangs, older than 3 days",
+            desc: "When the graphics driver stops responding (a black screen or \"display driver stopped responding\"), Windows writes a report to LiveKernelReports. These can be hundreds of MB to several GB each. Only reports older than 3 days, so a recent one stays if you want to look into it. Your graphics driver itself is not touched.",
+            default_on: true,
+            how: How::Files { dirs: vec![win.join("LiveKernelReports")], files: vec![], min_age_days: 3, only: None, recursive: true },
+            guard: no_guard,
+        },
+        Cat {
+            id: "finals_crashes",
+            name: "THE FINALS crash files and old logs",
+            short: "The game's crash reports and log files older than 2 days (not its settings)",
+            desc: "THE FINALS keeps a crash report folder for every crash and a log file for every start (in %LOCALAPPDATA%\\Discovery\\Saved). This deletes the crash reports and logs older than 2 days. The game's settings (Config folder) are never touched. Only while the game is closed.",
+            default_on: true,
+            how: How::Files {
+                dirs: vec![local.join(r"Discovery\Saved\Crashes"), local.join(r"Discovery\Saved\Logs")],
+                files: vec![],
+                min_age_days: 2,
+                only: Some(&[".log", ".dmp", ".xml", ".txt", ".runtime-xml", ".json", ".ini"]),
+                recursive: true,
+            },
+            guard: guard_finals,
         },
         Cat {
             id: "logs",
             name: "Old Windows log files",
+            short: "Component servicing logs (CBS) older than 7 days",
             desc: "Component servicing logs (CBS) older than 7 days. The current log is kept.",
             default_on: true,
-            how: How::Files { dirs: vec![win.join(r"Logs\CBS")], min_age_days: 7, only: Some(&[".log", ".cab"]), recursive: false },
+            how: How::Files { dirs: vec![win.join(r"Logs\CBS")], files: vec![], min_age_days: 7, only: Some(&[".log", ".cab"]), recursive: false },
+            guard: no_guard,
         },
         Cat {
             id: "thumbs",
             name: "Thumbnail cache",
+            short: "Picture and video previews in Explorer (rebuilt when needed)",
             desc: "Picture and video previews in Explorer. Windows rebuilds them when you open a folder. Files Explorer is using are skipped.",
             default_on: true,
-            how: How::Files { dirs: vec![local.join(r"Microsoft\Windows\Explorer")], min_age_days: 0, only: Some(&["thumbcache_"]), recursive: false },
+            how: How::Files { dirs: vec![local.join(r"Microsoft\Windows\Explorer")], files: vec![], min_age_days: 0, only: Some(&["thumbcache_"]), recursive: false },
+            guard: no_guard,
         },
         Cat {
             id: "dumps",
             name: "Crash dumps",
-            desc: "Memory dumps from crashes and bluescreens. Keep them if you are still trying to find the cause of a crash.",
+            short: "Memory dumps from app crashes and bluescreens",
+            desc: "Memory dumps from crashes and bluescreens (Minidump, CrashDumps and MEMORY.DMP). Keep them if you are still trying to find the cause of a crash.",
             default_on: false,
             how: How::Files {
-                dirs: vec![win.join("Minidump"), local.join("CrashDumps"), win.join("LiveKernelReports")],
+                dirs: vec![win.join("Minidump"), local.join("CrashDumps")],
+                files: vec![win.join("MEMORY.DMP")],
                 min_age_days: 0,
                 only: None,
                 recursive: true,
             },
+            guard: no_guard,
+        },
+        Cat {
+            id: "restore_points",
+            name: "Older restore points",
+            short: "All restore points of the Windows drive except the newest one",
+            desc: "Deletes every restore point (shadow copy) of the Windows drive except the newest one, like Disk Cleanup's \"System Restore and Shadow Copies\". The newest stays as your safety net. Older restore points can't be used afterwards.",
+            default_on: false,
+            how: How::RestorePoints,
+            guard: no_guard,
         },
     ]
 }
@@ -134,13 +229,55 @@ fn matches(name: &str, only: Option<&[&str]>) -> bool {
     }
 }
 
-/// Walks a folder. `delete` = actually delete; returns (bytes, files, skipped).
-fn walk(dir: &Path, min_age_days: u64, only: Option<&[&str]>, recursive: bool, delete: bool, depth: u32) -> (u64, u64, u64) {
-    let (mut bytes, mut files, mut skipped) = (0u64, 0u64, 0u64);
-    if depth > 32 {
-        return (0, 0, 0);
+#[derive(Default, Clone, Copy)]
+struct Walk {
+    bytes: u64,
+    files: u64,
+    /// in use or protected (only when deleting)
+    skipped: u64,
+    /// matching files kept because they are newer than the age limit
+    newer: u64,
+}
+
+impl std::ops::AddAssign for Walk {
+    fn add_assign(&mut self, o: Walk) {
+        self.bytes += o.bytes;
+        self.files += o.files;
+        self.skipped += o.skipped;
+        self.newer += o.newer;
     }
-    let Ok(rd) = std::fs::read_dir(dir) else { return (0, 0, 0) };
+}
+
+/// One file: counted or deleted if it matches and is old enough.
+fn one(p: &Path, meta: &std::fs::Metadata, min_age_days: u64, only: Option<&[&str]>, delete: bool) -> Walk {
+    let mut w = Walk::default();
+    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    if !matches(&name, only) {
+        return w;
+    }
+    if !old_enough(meta, min_age_days) {
+        w.newer = 1;
+        return w;
+    }
+    if !delete {
+        w.bytes = meta.len();
+        w.files = 1;
+    } else if std::fs::remove_file(p).is_ok() {
+        w.bytes = meta.len();
+        w.files = 1;
+    } else {
+        w.skipped = 1; // in use or protected: left alone
+    }
+    w
+}
+
+/// Walks a folder. `delete` = actually delete.
+fn walk(dir: &Path, min_age_days: u64, only: Option<&[&str]>, recursive: bool, delete: bool, depth: u32) -> Walk {
+    let mut w = Walk::default();
+    if depth > 32 {
+        return w;
+    }
+    let Ok(rd) = std::fs::read_dir(dir) else { return w };
     for e in rd.flatten() {
         let p = e.path();
         // symlink_metadata: never follow links or junctions out of the folder
@@ -151,10 +288,7 @@ fn walk(dir: &Path, min_age_days: u64, only: Option<&[&str]>, recursive: bool, d
         }
         if ft.is_dir() {
             if recursive {
-                let (b, f, s) = walk(&p, min_age_days, only, recursive, delete, depth + 1);
-                bytes += b;
-                files += f;
-                skipped += s;
+                w += walk(&p, min_age_days, only, recursive, delete, depth + 1);
                 if delete {
                     // removes the folder only if it is empty now
                     let _ = std::fs::remove_dir(&p);
@@ -162,23 +296,25 @@ fn walk(dir: &Path, min_age_days: u64, only: Option<&[&str]>, recursive: bool, d
             }
             continue;
         }
-        let name = e.file_name().to_string_lossy().into_owned();
-        if !matches(&name, only) || !old_enough(&meta, min_age_days) {
-            continue;
-        }
-        if delete {
-            if std::fs::remove_file(&p).is_ok() {
-                bytes += meta.len();
-                files += 1;
-            } else {
-                skipped += 1; // in use or protected: left alone
+        w += one(&p, &meta, min_age_days, only, delete);
+    }
+    w
+}
+
+/// folders plus single files of a Files category
+fn walk_all(dirs: &[PathBuf], files: &[PathBuf], min_age_days: u64, only: Option<&[&str]>, recursive: bool, delete: bool) -> Walk {
+    let mut w = Walk::default();
+    for d in dirs {
+        w += walk(d, min_age_days, only, recursive, delete, 0);
+    }
+    for f in files {
+        if let Ok(meta) = std::fs::symlink_metadata(f) {
+            if meta.is_file() && !is_reparse(&meta) {
+                w += one(f, &meta, min_age_days, None, delete);
             }
-        } else {
-            bytes += meta.len();
-            files += 1;
         }
     }
-    (bytes, files, skipped)
+    w
 }
 
 fn is_reparse(meta: &std::fs::Metadata) -> bool {
@@ -193,27 +329,41 @@ fn delivery_dir() -> PathBuf {
 }
 
 pub struct Scan {
-    /// None = size only known after cleaning (DISM)
+    /// None = size only known after cleaning (DISM, restore points)
     pub bytes: Option<u64>,
     pub files: u64,
+    /// matching files kept because they are too new
+    pub newer: u64,
+    /// why it is skipped right now, or extra information (restore points)
+    pub note: Option<String>,
+}
+
+/// restore points of the Windows drive: (count, bytes used by all of them)
+fn restore_points() -> Option<(u64, u64)> {
+    let out = ps("$v = (Get-CimInstance Win32_Volume | Where-Object { $_.DriveLetter -eq $env:SystemDrive }).DeviceID; $n = @(Get-CimInstance Win32_ShadowCopy | Where-Object { $_.VolumeName -eq $v }).Count; $u = (Get-CimInstance Win32_ShadowStorage | Where-Object { $_.Volume.DeviceID -eq $v } | Measure-Object -Property UsedSpace -Sum).Sum; [string]$n + '|' + [string][uint64]$u").ok()?;
+    let (n, u) = out.trim().split_once('|')?;
+    Some((n.trim().parse().ok()?, u.trim().parse().unwrap_or(0)))
 }
 
 pub fn scan(c: &Cat) -> Scan {
+    if let Some(why) = (c.guard)() {
+        return Scan { bytes: Some(0), files: 0, newer: 0, note: Some(why.to_string()) };
+    }
     match &c.how {
-        How::Files { dirs, min_age_days, only, recursive } => {
-            let (mut b, mut f) = (0, 0);
-            for d in dirs {
-                let (bb, ff, _) = walk(d, *min_age_days, *only, *recursive, false, 0);
-                b += bb;
-                f += ff;
-            }
-            Scan { bytes: Some(b), files: f }
+        How::Files { dirs, files, min_age_days, only, recursive } => {
+            let w = walk_all(dirs, files, *min_age_days, *only, *recursive, false);
+            Scan { bytes: Some(w.bytes), files: w.files, newer: w.newer, note: None }
         }
         How::DeliveryOpt => {
-            let (b, f, _) = walk(&delivery_dir(), 0, None, true, false, 0);
-            Scan { bytes: Some(b), files: f }
+            let w = walk(&delivery_dir(), 0, None, true, false, 0);
+            Scan { bytes: Some(w.bytes), files: w.files, newer: 0, note: None }
         }
-        How::Dism => Scan { bytes: None, files: 0 },
+        How::Dism => Scan { bytes: None, files: 0, newer: 0, note: Some("size measured by Windows while cleaning".into()) },
+        How::RestorePoints => match restore_points() {
+            Some((n, _)) if n <= 1 => Scan { bytes: Some(0), files: 0, newer: n, note: Some(if n == 1 { "only 1 restore point, it stays".into() } else { "no restore points".into() }) },
+            Some((n, used)) => Scan { bytes: None, files: n - 1, newer: 1, note: Some(format!("{} older restore points, all restore points use {}", n - 1, fmt(used))) },
+            None => Scan { bytes: None, files: 0, newer: 0, note: Some("Windows didn't list the restore points".into()) },
+        },
     }
 }
 
@@ -228,22 +378,41 @@ fn ps(cmd: &str) -> std::result::Result<String, String> {
     if o.ok && o.stderr.is_empty() { Ok(o.stdout) } else { Err(o.stderr.lines().next().unwrap_or("failed").to_string()) }
 }
 
+fn sys_free() -> (char, f64) {
+    let sys = env("SystemDrive");
+    let drive = sys.to_string_lossy().chars().next().unwrap_or('C');
+    (drive, crate::checks::disk_space(drive).map(|(f, _)| f).unwrap_or(0.0))
+}
+
 pub fn clean(c: &Cat, progress: &mut dyn FnMut(String)) -> Result {
+    if let Some(why) = (c.guard)() {
+        return Result { freed: 0, skipped: 0, note: why.to_string() };
+    }
     match &c.how {
-        How::Files { dirs, min_age_days, only, recursive } => {
-            let (mut b, mut s) = (0, 0);
-            for d in dirs {
-                let (bb, _, ss) = walk(d, *min_age_days, *only, *recursive, true, 0);
-                b += bb;
-                s += ss;
-            }
-            Result { freed: b, skipped: s, note: String::new() }
+        How::Files { dirs, files, min_age_days, only, recursive } => {
+            let w = walk_all(dirs, files, *min_age_days, *only, *recursive, true);
+            Result { freed: w.bytes, skipped: w.skipped, note: String::new() }
         }
         How::DeliveryOpt => {
             let before = scan(c).bytes.unwrap_or(0);
             let r = ps("Delete-DeliveryOptimizationCache -Force");
             let after = scan(c).bytes.unwrap_or(0);
             Result { freed: before.saturating_sub(after), skipped: 0, note: r.err().unwrap_or_default() }
+        }
+        How::RestorePoints => {
+            let (drive, before) = sys_free();
+            progress("deleting older restore points...".into());
+            let r = ps("$v = (Get-CimInstance Win32_Volume | Where-Object { $_.DriveLetter -eq $env:SystemDrive }).DeviceID; $s = @(Get-CimInstance Win32_ShadowCopy | Where-Object { $_.VolumeName -eq $v } | Sort-Object InstallDate); if ($s.Count -gt 1) { $s | Select-Object -First ($s.Count - 1) | Remove-CimInstance }; $s.Count");
+            let after = crate::checks::disk_space(drive).map(|(f, _)| f).unwrap_or(0.0);
+            let freed = ((after - before).max(0.0) * 1024f64.powi(3)) as u64;
+            let note = match r {
+                Ok(n) => match n.trim().parse::<u64>() {
+                    Ok(n) if n > 1 => format!("{} older restore points deleted, the newest stays", n - 1),
+                    _ => "nothing to delete, the only restore point stays".into(),
+                },
+                Err(e) => format!("Windows refused: {e}"),
+            };
+            Result { freed, skipped: 0, note }
         }
         How::Dism => {
             use std::io::Read as _;

@@ -120,6 +120,15 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+### 0.79.0 (2026-12-12)
+- **New Clean up items** (src/clean.rs):
+  - *Windows setup leftovers*: `$WINDOWS.~BT` and `$WINDOWS.~WS` on the Windows drive, files older than 10 days. Skipped while an update waits for a restart (`...\WindowsUpdate\Auto Update\RebootRequired` or `...\Component Based Servicing\RebootPending`) and while `Windows.old` exists, so going back to the previous version keeps working.
+  - *Graphics driver crash reports*: `%SystemRoot%\LiveKernelReports` (written on driver timeouts, often GBs), older than 3 days. Moved out of "Crash dumps", which now also covers `%SystemRoot%\MEMORY.DMP` (single file; the Windows folder itself is never walked: new `files` list for single files).
+  - *THE FINALS crash files and old logs*: `%LOCALAPPDATA%\Discovery\Saved\Crashes` and `\Logs`, only log/dump/report file types, older than 2 days, never `Saved\Config`. Skipped while the game runs (process list only).
+  - *Older restore points* (unticked by default): every shadow copy of the Windows drive except the newest (`Win32_ShadowCopy`, sorted by InstallDate, `Remove-CimInstance`); freed space from free space before/after.
+  - Every item can have a guard checked when measuring and again right before cleaning.
+- **Clean up page:** compact rows (name and size on one line, one short line, full text on hover); items with something found come first, biggest first; "Nothing found right now (N)" is folded but ticked items there are still cleaned, because every folder is walked again while cleaning (measuring is a snapshot; it also shows "N newer kept" for files under the age limit, so 0 KB is explained). The button shows the selected total ("Clean 4.2 GB", plus items Windows measures itself) and is greyed out with nothing selected. Results: freed per item, biggest first, files left alone, notes, and free space before and after. Ticks are saved in settings.json (`clean_sel`). All items are measured in parallel in the background.
+
 ### 0.78.0 (2026-12-12)
 - **Problem list instead of one short message:** a batch (Apply recommended, Turn on all, Reapply) with failures opens a "What didn't work" window listing every failed boost with its reason (and a skipped restore point), with "Copy list". "Problems (N)" on the Boost tab and a link in the bottom bar reopen it from the per-boost errors at any time. "Revert everything" collects its failures the same way instead of always saying everything was put back, and now also cancels network boosts waiting for a restart.
 - **Conflicts checked between all 148 boosts.** The audit already fails on two boosts writing the same registry value, task, power setting, service or Windows feature. Two real interactions it can't see were found and fixed:

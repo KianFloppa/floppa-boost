@@ -1,5 +1,10 @@
 [
  {
+  "version": "0.79.0",
+  "date": "2026-12-12",
+  "notes": "Clean up: four new items (Windows setup leftovers after feature and Insider updates, graphics driver crash reports, THE FINALS crash files and old logs, older restore points), the clean button shows the total, a result list with free space before and after, empty items are folded but still cleaned, and your ticks are remembered."
+ },
+ {
   "version": "0.78.0",
   "date": "2026-12-12",
   "notes": "When something fails, a list of every failed boost with its reason now opens (and stays available under Problems). Switching the power plan now keeps your CPU and power boosts instead of resetting them. Memory compression and page combining show as not needed while SysMain is off. The app does less work while it is open."

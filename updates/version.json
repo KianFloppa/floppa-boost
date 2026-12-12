@@ -1,7 +1,7 @@
 {
-  "version": "0.78.0",
-  "sha256": "441a5fea9d4b4aafdeefb5d0f1bd024ebbd49a768bb8f3a645a29f3394cdb438",
+  "version": "0.79.0",
+  "sha256": "d3fa038db5702bb424a6e6cdd30a5054556ea5ecb568a969c3b4c082b330a83a",
   "file": "FloppaBoost.exe",
-  "notes": "When something fails, a list of every failed boost with its reason now opens (and stays available under Problems). Switching the power plan now keeps your CPU and power boosts instead of resetting them. Memory compression and page combining show as not needed while SysMain is off. The app does less work while it is open.",
+  "notes": "Clean up: four new items (Windows setup leftovers after feature and Insider updates, graphics driver crash reports, THE FINALS crash files and old logs, older restore points), the clean button shows the total, a result list with free space before and after, empty items are folded but still cleaned, and your ticks are remembered.",
   "date": "2026-12-12"
 }

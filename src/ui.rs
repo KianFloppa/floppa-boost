@@ -149,6 +149,11 @@ struct CleanJob {
     /// (name, freed, skipped, note)
     results: Vec<(String, u64, u64, String)>,
     finished: bool,
+    /// free space on the Windows drive in GB: before the clean, and after it
+    free_before: f64,
+    free_after: Option<f64>,
+    /// how many items this clean has
+    total: usize,
 }
 
 impl App {
@@ -198,7 +203,7 @@ impl App {
             drivers: vec![],
             disks: vec![],
             pagefile_on: true,
-            clean_sel: crate::clean::categories().iter().map(|c| c.default_on).collect(),
+            clean_sel: Vec::new(),
             clean_cats: crate::clean::categories(),
             clean_scan: Arc::new(Mutex::new(None)),
             clean_sizes: None,
@@ -225,6 +230,7 @@ impl App {
         };
         tweaks::LEAVE_DEFENDER.store(app.settings.leave_defender, std::sync::atomic::Ordering::SeqCst);
         tweaks::NET_LATER.store(!app.settings.net_now, std::sync::atomic::Ordering::SeqCst);
+        app.clean_sel = app.clean_cats.iter().map(|c| app.settings.clean_sel.get(c.id).copied().unwrap_or(c.default_on)).collect();
         app.state = vec![Status::Off; app.tweaks.len()];
         app.auto_update.store(!app.settings.no_auto_update, std::sync::atomic::Ordering::SeqCst);
         app.start_update(&cc.egui_ctx);
@@ -1753,10 +1759,58 @@ impl App {
         let slot = self.clean_scan.clone();
         let c = ctx.clone();
         std::thread::spawn(move || {
-            let r: Vec<crate::clean::Scan> = cats.iter().map(crate::clean::scan).collect();
+            // every item measured at the same time (the restore point list alone takes a few seconds)
+            let r: Vec<crate::clean::Scan> = std::thread::scope(|sc| {
+                let hs: Vec<_> = cats.iter().map(|c| sc.spawn(move || crate::clean::scan(c))).collect();
+                hs.into_iter()
+                    .map(|h| h.join().unwrap_or(crate::clean::Scan { bytes: None, files: 0, newer: 0, note: Some("couldn't be measured".into()) }))
+                    .collect()
+            });
             *slot.lock().unwrap() = Some(r);
             c.request_repaint();
         });
+    }
+
+    /// one Clean up row: tick and name with the size on the right, a short line below, full text on hover
+    fn clean_row(&mut self, ui: &mut egui::Ui, i: usize, running: bool) {
+        use crate::clean::fmt;
+        let c = &self.clean_cats[i];
+        let (size, note) = match (&self.clean_sizes, self.clean_scanning) {
+            (Some(v), _) => {
+                let s = &v[i];
+                let mut size = match s.bytes {
+                    Some(b) => format!("{} ({})", fmt(b), plural(s.files as usize, "file", "files")),
+                    None if s.files > 0 => plural(s.files as usize, "item", "items"),
+                    None => "measured while cleaning".into(),
+                };
+                if s.newer > 0 && s.bytes.is_some() {
+                    size.push_str(&format!(", {} newer kept", s.newer));
+                }
+                (size, s.note.clone())
+            }
+            (None, true) => ("measuring...".into(), None),
+            (None, false) => (String::new(), None),
+        };
+        let (name, short, desc) = (c.name, c.short, c.desc);
+        let mut changed = false;
+        egui::Frame::group(ui.style()).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                changed = ui.add_enabled(!running, egui::Checkbox::new(&mut self.clean_sel[i], RichText::new(name).strong())).on_hover_text(desc).changed();
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new(size).color(BLUE));
+                });
+            });
+            ui.label(RichText::new(short).small().weak()).on_hover_text(desc);
+            if let Some(n) = note {
+                ui.label(RichText::new(n).small().color(AMBER));
+            }
+        });
+        if changed {
+            let id = self.clean_cats[i].id.to_string();
+            self.settings.clean_sel.insert(id, self.clean_sel[i]);
+            self.settings.save();
+        }
     }
 
     fn clean_tab(&mut self, ui: &mut egui::Ui) {
@@ -1775,57 +1829,69 @@ impl App {
         }
 
         egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.label(RichText::new("Clean up").strong().size(20.0).color(ACCENT));
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("Clean up").strong().size(20.0).color(ACCENT));
+                if let Some(d) = self.disks.first() {
+                    ui.label(RichText::new(format!("Windows drive {}: {:.0} GB free of {:.0} GB", d.letter, d.free_gb, d.total_gb)).weak());
+                }
+            });
             ui.label("Only junk that Windows itself would also throw away. Files in use are skipped and nothing personal is touched.");
-            ui.label(RichText::new("Never touched: shader caches (deleting them causes stutter in games while they rebuild), Recycle Bin, Downloads, Windows.old, Prefetch.").small().weak());
-            if let Some(d) = self.disks.first() {
-                ui.label(RichText::new(format!("Windows drive {}: {:.0} GB free of {:.0} GB", d.letter, d.free_gb, d.total_gb)).weak());
-            }
+            ui.label(RichText::new("Never touched: shader caches (deleting them causes stutter in games while they rebuild), Recycle Bin, Downloads, Windows.old, Prefetch, your graphics driver's files.").small().weak());
             ui.add_space(6.0);
 
-            let mut total = 0u64;
-            for i in 0..self.clean_cats.len() {
-                let c = &self.clean_cats[i];
-                let size = match (&self.clean_sizes, self.clean_scanning) {
-                    (Some(v), _) => match v[i].bytes {
-                        Some(b) => {
-                            if self.clean_sel[i] {
-                                total += b;
-                            }
-                            format!("{} ({} files)", fmt(b), v[i].files)
-                        }
-                        None => "size measured by Windows while cleaning".into(),
-                    },
-                    (None, true) => "measuring...".into(),
-                    (None, false) => String::new(),
-                };
-                egui::Frame::group(ui.style()).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        ui.add_enabled(!running, egui::Checkbox::new(&mut self.clean_sel[i], RichText::new(c.name).strong()));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.label(RichText::new(size).color(BLUE));
-                        });
-                    });
-                    ui.label(RichText::new(c.desc).small().weak());
-                });
+            // what was found first, biggest first; "nothing found" folded below (still cleaned when ticked:
+            // the folders are checked again while cleaning, so files that appeared since are included)
+            let n = self.clean_cats.len();
+            let bytes = |s: &Self, i: usize| s.clean_sizes.as_ref().and_then(|v| v[i].bytes);
+            let found = |s: &Self, i: usize| match &s.clean_sizes {
+                None => true,
+                Some(v) => v[i].bytes.is_none_or(|b| b > 0),
+            };
+            let mut big: Vec<usize> = (0..n).filter(|&i| found(self, i)).collect();
+            big.sort_by_key(|&i| std::cmp::Reverse(bytes(self, i).unwrap_or(u64::MAX)));
+            let empty: Vec<usize> = (0..n).filter(|&i| !found(self, i)).collect();
+            for &i in &big {
+                self.clean_row(ui, i, running);
             }
+            if !empty.is_empty() {
+                egui::CollapsingHeader::new(RichText::new(format!("Nothing found right now ({})", empty.len())).weak())
+                    .id_salt("clean_empty")
+                    .default_open(false)
+                    .show(ui, |ui| {
+                        ui.label(RichText::new("Ticked ones are still checked again while cleaning, so anything that turned up since measuring is included.").small().weak());
+                        for &i in &empty {
+                            self.clean_row(ui, i, running);
+                        }
+                    });
+            }
+
+            let sel: Vec<usize> = (0..n).filter(|&i| self.clean_sel[i]).collect();
+            let total: u64 = sel.iter().filter_map(|&i| bytes(self, i)).sum();
+            let unknown = sel.iter().filter(|&&i| self.clean_sizes.is_some() && bytes(self, i).is_none()).count();
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
-                let any = self.clean_sel.iter().any(|s| *s);
+                let label = if sel.is_empty() {
+                    "Nothing selected".to_string()
+                } else if unknown > 0 {
+                    format!("Clean {} (+ {} measured while cleaning)", fmt(total), plural(unknown, "item", "items"))
+                } else {
+                    format!("Clean {}", fmt(total))
+                };
                 if !self.clean_confirm {
-                    if ui.add_enabled(any && !running, egui::Button::new(RichText::new(format!("Clean selected ({} + Windows Update)", fmt(total))).strong()).fill(Color32::from_rgb(0, 110, 50))).clicked() {
+                    if ui.add_enabled(!sel.is_empty() && !running, egui::Button::new(RichText::new(label).strong()).fill(Color32::from_rgb(0, 110, 50))).clicked() {
                         self.clean_confirm = true;
                     }
                 } else {
-                    ui.colored_label(AMBER, "Delete the selected files now? This can't be undone.");
+                    ui.colored_label(AMBER, format!("Delete the selected files now ({})? This can't be undone.", plural(sel.len(), "item", "items")));
                     if ui.button(RichText::new("Yes, clean").strong()).clicked() {
                         self.clean_confirm = false;
-                        let mut cats: Vec<crate::clean::Cat> = self.clean_cats.iter().zip(&self.clean_sel).filter(|(_, s)| **s).map(|(c, _)| c.clone()).collect();
+                        let mut cats: Vec<crate::clean::Cat> = sel.iter().map(|&i| self.clean_cats[i].clone()).collect();
                         // the slow Windows Update cleanup goes last, so everything quick is done first
                         cats.sort_by_key(|c| matches!(c.how, crate::clean::How::Dism));
                         let job = self.clean_job.clone();
-                        *job.lock().unwrap() = CleanJob { running: true, ..Default::default() };
+                        let sys = std::env::var("SystemDrive").ok().and_then(|s| s.chars().next()).unwrap_or('C');
+                        let before = crate::checks::disk_space(sys).map(|(f, _)| f).unwrap_or(0.0);
+                        *job.lock().unwrap() = CleanJob { running: true, free_before: before, total: cats.len(), ..Default::default() };
                         let c2 = ctx.clone();
                         std::thread::spawn(move || {
                             for c in cats {
@@ -1846,7 +1912,9 @@ impl App {
                                 .unwrap_or_else(|_| crate::clean::Result { freed: 0, skipped: 0, note: "stopped by an internal error, nothing else was changed (please report this)".into() });
                                 job.lock().unwrap().results.push((c.name.to_string(), r.freed, r.skipped, r.note));
                             }
+                            let after = crate::checks::disk_space(sys).map(|(f, _)| f);
                             let mut j = job.lock().unwrap();
+                            j.free_after = after;
                             j.running = false;
                             j.finished = true;
                             j.current.clear();
@@ -1868,26 +1936,41 @@ impl App {
 
             let j = self.clean_job.lock().unwrap();
             if j.running {
-                ui.add(egui::Spinner::new());
-                ui.label(format!("Cleaning: {}", j.current));
+                ui.horizontal_wrapped(|ui| {
+                    ui.add(egui::Spinner::new());
+                    ui.label(format!("Cleaning: {} ({} of {} done)", j.current, j.results.len(), j.total));
+                });
                 if j.current.starts_with("Old Windows Update") {
                     ui.label(RichText::new("This one is slow on purpose (Windows checks every update). You can keep using your PC; closing Floppa Boost is safe too.").small().weak());
                 }
             }
             if !j.results.is_empty() {
                 ui.add_space(6.0);
-                let freed: u64 = j.results.iter().map(|r| r.1).sum();
-                ui.label(RichText::new(format!("Freed {}", fmt(freed))).strong().size(16.0).color(ACCENT));
-                for (name, f, s, note) in j.results.iter() {
-                    let mut line = format!("{name}: {}", fmt(*f));
-                    if *s > 0 {
-                        line.push_str(&format!(", {s} files in use were left alone"));
+                egui::Frame::group(ui.style()).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    let freed: u64 = j.results.iter().map(|r| r.1).sum();
+                    ui.label(RichText::new(format!("Freed {}", fmt(freed))).strong().size(16.0).color(ACCENT));
+                    if let Some(after) = j.free_after {
+                        ui.label(format!("Free space on the Windows drive: {:.1} GB before, {:.1} GB after", j.free_before, after));
                     }
-                    ui.label(line);
-                    if !note.is_empty() {
-                        ui.label(RichText::new(note).small().color(AMBER));
+                    let mut rows: Vec<&(String, u64, u64, String)> = j.results.iter().collect();
+                    rows.sort_by_key(|r| std::cmp::Reverse(r.1));
+                    egui::Grid::new("clean_results").striped(true).num_columns(3).show(ui, |ui| {
+                        for (name, f, s, _) in &rows {
+                            ui.label(name);
+                            ui.label(RichText::new(fmt(*f)).color(BLUE));
+                            ui.label(RichText::new(if *s > 0 { format!("{s} files in use or protected, left alone") } else { String::new() }).small().weak());
+                            ui.end_row();
+                        }
+                    });
+                    let notes: Vec<&(String, u64, u64, String)> = rows.iter().copied().filter(|r| !r.3.is_empty()).collect();
+                    if !notes.is_empty() {
+                        ui.add_space(4.0);
+                        for (name, _, _, note) in notes {
+                            ui.label(RichText::new(format!("{name}: {note}")).small().color(AMBER));
+                        }
                     }
-                }
+                });
             }
             drop(j);
             if finished && !running {

@@ -3170,6 +3170,8 @@ pub struct Settings {
     pub no_auto_update: bool,
     /// true = network boosts that reconnect the internet are applied right away
     pub net_now: bool,
+    /// Clean up: the user's own ticks (category id -> ticked); missing = the category's default
+    pub clean_sel: BTreeMap<String, bool>,
 }
 
 /// "Reapply" leaves these out: they remove things (Windows features, pen input, encryption,
