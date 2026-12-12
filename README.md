@@ -120,6 +120,10 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+### 0.81.0 (2026-12-12)
+- **My comp settings at the top** of Game settings, and built in: the owner's own values from his file (2026-12-12) are the default comp settings (`finals_settings::BUILT_IN`), with two changes: `MotionBlurScale` 0 (it was 65, but `MotionBlurMode=Off` already disables motion blur, so the strength did nothing) and the hidden `sg.LandscapeQuality` 0 (was 3 = Epic). A comp file counts as the owner's own only when saved with the button (marker line); the auto-saved file of 0.80.0 is ignored.
+- **Hidden settings research:** the game's menu doesn't show `sg.ShadingQuality` and `sg.LandscapeQuality`; both are now in the list. Going below the lowest menu level is not possible through this file: Unreal clamps every quality group to its defined levels (0 = Low is the floor), and the lower-than-Low tricks other Unreal games use are console variables in Engine.ini, which THE FINALS ignores (community reports) and Floppa Boost doesn't write. `AudioQualityLevel` is already 0 on the owner's PC.
+
 ### 0.80.0 (2026-12-12)
 - **THE FINALS tab: Game settings** (src/finals_settings.rs, owner's request). Edits only `%LOCALAPPDATA%\Discovery\Saved\Config\WindowsClient\GameUserSettings.ini`, the file the game's own menu writes, and only while the game is closed (process list check; the game overwrites the file when it closes). Never Engine.ini, never the running game: Embark's integrity rules flag programs that alter the game's files, memory or behaviour while it runs, so there is no in-game changing.
   - Settings (mapped from the owner's file and menu screenshots): Window Mode (0 Fullscreen, 1 Borderless Fullscreen, 2 Windowed, with LastConfirmed/Preferred kept equal), display width/height, VSync, AMD Anti-Lag 2, Frame Rate Limit, Upscaled Resolution, the ten quality levels (0 Low to 3 Epic), lens distortion, motion blur strength, mouse smoothing, Idle and Inactive Window Energy Saving. Upscaler method and mode, Field of View and sensitivity are not offered (token values unknown / not in this file).

@@ -46,7 +46,8 @@ pub fn defs() -> Vec<Def> {
         lvl("sg.ReflectionQuality", "Reflections"),
         lvl("sg.FoliageQuality", "Foliage"),
         lvl("sg.GlobalIlluminationQuality", "Global Illumination"),
-        lvl("sg.ShadingQuality", "Shading"),
+        lvl("sg.ShadingQuality", "Shading (hidden, not in the game's menu)"),
+        lvl("sg.LandscapeQuality", "Landscape (hidden, not in the game's menu)"),
         Def { section: EM, key: "LensDistortionEnabled", label: "Lens distortion", group: "Quality", kind: Kind::Bool, also: &[] },
         Def { section: EM, key: "MotionBlurScale", label: "Motion blur strength (%)", group: "Quality", kind: Kind::Number { min: 0.0, max: 100.0, float: true }, also: &[] },
         Def { section: "/script/engine.inputsettings", key: "bEnableMouseSmoothing", label: "Mouse smoothing", group: "Input", kind: Kind::Bool, also: &[] },
@@ -198,7 +199,53 @@ pub fn last_backup() -> Option<PathBuf> {
     v.pop()
 }
 
+/// marks a comp file the owner saved himself with the button
+const MINE: &str = "; FloppaBoost: saved with the button";
+
 pub fn save_comp(ini: &Ini) -> Result<(), String> {
     std::fs::create_dir_all(data_dir()).map_err(|e| e.to_string())?;
-    std::fs::write(comp_path(), ini.text()).map_err(|e| e.to_string())
+    let mut i = ini.clone();
+    i.lines.retain(|l| l != MINE);
+    i.lines.insert(0, MINE.to_string());
+    std::fs::write(comp_path(), i.text()).map_err(|e| e.to_string())
+}
+
+/// The owner's comp settings (his own menu values, 2026-12-12), the default to put back.
+/// Two changes on top, both no visual loss for play: motion blur strength 0 (motion blur is off
+/// anyway) and the hidden landscape quality Low instead of Epic.
+const BUILT_IN: &str = "[ScalabilityGroups]
+sg.ResolutionQuality=100
+sg.ViewDistanceQuality=0
+sg.AntiAliasingQuality=0
+sg.ShadowQuality=0
+sg.GlobalIlluminationQuality=0
+sg.ReflectionQuality=0
+sg.PostProcessQuality=0
+sg.TextureQuality=0
+sg.EffectsQuality=0
+sg.FoliageQuality=0
+sg.ShadingQuality=0
+sg.LandscapeQuality=0
+
+[/Script/EmbarkUserSettings.EmbarkGameUserSettings]
+bAntiLag2Enabled=True
+MotionBlurScale=0.000000
+LensDistortionEnabled=False
+bUseVSync=False
+ResolutionSizeX=2560
+ResolutionSizeY=1440
+FullscreenMode=1
+FrameRateLimit=165.000000
+bIdleEnergySavingEnabled=True
+bInactiveWindowEnergySavingEnabled=True
+
+[/script/engine.inputsettings]
+bEnableMouseSmoothing=False";
+
+/// your saved comp settings if you saved them with the button, else the built-in ones
+pub fn comp() -> Ini {
+    match Ini::load(&comp_path()) {
+        Some(i) if i.lines.first().is_some_and(|l| l == MINE) => i,
+        _ => Ini::parse(BUILT_IN),
+    }
 }

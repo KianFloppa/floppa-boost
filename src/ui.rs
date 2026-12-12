@@ -1706,15 +1706,7 @@ impl App {
         self.gs_loaded = true;
         self.gs_disk = fs::Ini::load(&fs::path());
         self.gs_edit = self.gs_disk.clone();
-        self.gs_comp = fs::Ini::load(&fs::comp_path());
-        // first time: your current settings become "my comp settings"
-        if self.gs_comp.is_none() {
-            if let Some(d) = &self.gs_disk {
-                if fs::save_comp(d).is_ok() {
-                    self.gs_comp = Some(d.clone());
-                }
-            }
-        }
+        self.gs_comp = Some(fs::comp());
     }
 
     fn gs_write(&mut self, ini: crate::finals_settings::Ini, what: &str) {
@@ -1744,6 +1736,54 @@ impl App {
             }
             return;
         };
+        let disk = self.gs_disk.clone().unwrap_or_default();
+        ui.add_space(4.0);
+        ui.label(RichText::new("My comp settings").strong());
+        match self.gs_comp.clone() {
+            None => {
+                ui.label(RichText::new("Not saved yet.").small().weak());
+            }
+            Some(comp) => {
+                let d = fs::diff(&disk, &comp);
+                if d.is_empty() {
+                    ui.label(RichText::new("The game uses your comp settings right now.").small().color(ACCENT));
+                } else {
+                    ui.label(RichText::new(format!("{} differ from your comp settings (for example after a patch reset them):", plural(d.len(), "setting", "settings"))).small().color(AMBER));
+                    for (l, o, n) in &d {
+                        ui.label(RichText::new(format!("{l}: {o} -> {n}")).small());
+                    }
+                    if !self.gs_confirm_comp {
+                        if ui.button(RichText::new("Put my comp settings back").strong()).clicked() {
+                            self.gs_confirm_comp = true;
+                        }
+                    } else {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.colored_label(AMBER, "Save these values to the game?");
+                            if ui.button("Yes").clicked() {
+                                self.gs_confirm_comp = false;
+                                let mut ini = disk.clone();
+                                fs::merge(&mut ini, &comp);
+                                self.gs_write(ini, "comp settings put back");
+                            }
+                            if ui.button("Cancel").clicked() {
+                                self.gs_confirm_comp = false;
+                            }
+                        });
+                    }
+                }
+            }
+        }
+        if ui.button("Save the game's current settings as my comp settings").clicked() {
+            if let Some(d) = &self.gs_disk {
+                match fs::save_comp(d) {
+                    Ok(()) => {
+                        self.gs_comp = Some(d.clone());
+                        self.say("Saved as your comp settings", true);
+                    }
+                    Err(e) => self.say(format!("Couldn't save comp settings: {e}"), false),
+                }
+            }
+        }
         let mut group = "";
         for d in fs::defs() {
             if d.group != group {
@@ -1796,7 +1836,6 @@ impl App {
             }
         }
         self.gs_edit = Some(edit.clone());
-        let disk = self.gs_disk.clone().unwrap_or_default();
         let pending = fs::diff(&disk, &edit);
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
@@ -1824,53 +1863,6 @@ impl App {
             }
         }
 
-        ui.add_space(6.0);
-        ui.label(RichText::new("My comp settings").strong());
-        match self.gs_comp.clone() {
-            None => {
-                ui.label(RichText::new("Not saved yet.").small().weak());
-            }
-            Some(comp) => {
-                let d = fs::diff(&disk, &comp);
-                if d.is_empty() {
-                    ui.label(RichText::new("The game uses your comp settings right now.").small().color(ACCENT));
-                } else {
-                    ui.label(RichText::new(format!("{} differ from your comp settings (for example after a patch reset them):", plural(d.len(), "setting", "settings"))).small().color(AMBER));
-                    for (l, o, n) in &d {
-                        ui.label(RichText::new(format!("{l}: {o} -> {n}")).small());
-                    }
-                    if !self.gs_confirm_comp {
-                        if ui.button(RichText::new("Put my comp settings back").strong()).clicked() {
-                            self.gs_confirm_comp = true;
-                        }
-                    } else {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.colored_label(AMBER, "Save these values to the game?");
-                            if ui.button("Yes").clicked() {
-                                self.gs_confirm_comp = false;
-                                let mut ini = disk.clone();
-                                fs::merge(&mut ini, &comp);
-                                self.gs_write(ini, "comp settings put back");
-                            }
-                            if ui.button("Cancel").clicked() {
-                                self.gs_confirm_comp = false;
-                            }
-                        });
-                    }
-                }
-            }
-        }
-        if ui.button("Save the game's current settings as my comp settings").clicked() {
-            if let Some(d) = &self.gs_disk {
-                match fs::save_comp(d) {
-                    Ok(()) => {
-                        self.gs_comp = Some(d.clone());
-                        self.say("Saved as your comp settings", true);
-                    }
-                    Err(e) => self.say(format!("Couldn't save comp settings: {e}"), false),
-                }
-            }
-        }
     }
 
     /// Background updater: checks on start and every 30 minutes (or when "Check for updates" is

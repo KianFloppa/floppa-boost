@@ -1,5 +1,10 @@
 [
  {
+  "version": "0.81.0",
+  "date": "2026-12-12",
+  "notes": "THE FINALS Game settings: My comp settings are at the top and use your own settings by default (motion blur strength 0, hidden landscape quality Low). The hidden Shading and Landscape quality settings, which the game's menu doesn't show, can now be changed."
+ },
+ {
   "version": "0.80.0",
   "date": "2026-12-12",
   "notes": "New on the THE FINALS tab: Game settings. Change the game's menu settings (window mode, FPS limit, quality, energy saving and more) while the game is closed, with a backup before every save. My comp settings puts your own settings back after a patch resets them."
