@@ -1,5 +1,10 @@
 [
  {
+  "version": "0.82.0",
+  "date": "2026-12-12",
+  "notes": "THE FINALS Game settings: save while the game is running (the values apply when you start it next time, and the file is locked so the game can't overwrite them), a switch to lock the settings file, and two hidden input settings (view acceleration off, raw mouse input on) that are now part of your comp settings."
+ },
+ {
   "version": "0.81.0",
   "date": "2026-12-12",
   "notes": "THE FINALS Game settings: My comp settings are at the top and use your own settings by default (motion blur strength 0, hidden landscape quality Low). The hidden Shading and Landscape quality settings, which the game's menu doesn't show, can now be changed."

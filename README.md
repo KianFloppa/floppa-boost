@@ -120,6 +120,11 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+### 0.82.0 (2026-12-12)
+- Game settings: two hidden input settings from 2026 community reports, `bViewAccelerationEnabled` and `bRawInputEnabled` in `[/script/engine.inputsettings]` (the second unconfirmed, labelled so). Switches for settings that aren't in the file show "not set (game default)" instead of a misleading Off. Research with sources and dates: research/FINALS_SETTINGS.md.
+- View acceleration off and raw mouse input on are part of the built-in comp settings (owner's choice).
+- Saving while the game runs is allowed: the game reads the file only at start, so nothing changes live and nothing touches the running process. The file is then set read-only so the game can't overwrite it when it closes; the values apply on the next start. "Lock the settings file (read-only)" shows and switches that state (locked, the game also can't save its own menu changes). Saving into a locked file unlocks it for the write and locks it again.
+
 ### 0.81.0 (2026-12-12)
 - **My comp settings at the top** of Game settings, and built in: the owner's own values from his file (2026-12-12) are the default comp settings (`finals_settings::BUILT_IN`), with two changes: `MotionBlurScale` 0 (it was 65, but `MotionBlurMode=Off` already disables motion blur, so the strength did nothing) and the hidden `sg.LandscapeQuality` 0 (was 3 = Epic). A comp file counts as the owner's own only when saved with the button (marker line); the auto-saved file of 0.80.0 is ignored.
 - **Hidden settings research:** the game's menu doesn't show `sg.ShadingQuality` and `sg.LandscapeQuality`; both are now in the list. Going below the lowest menu level is not possible through this file: Unreal clamps every quality group to its defined levels (0 = Low is the floor), and the lower-than-Low tricks other Unreal games use are console variables in Engine.ini, which THE FINALS ignores (community reports) and Floppa Boost doesn't write. `AudioQualityLevel` is already 0 on the owner's PC.

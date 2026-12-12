@@ -1711,9 +1711,13 @@ impl App {
 
     fn gs_write(&mut self, ini: crate::finals_settings::Ini, what: &str) {
         match crate::finals_settings::save(&ini) {
-            Ok(()) => {
+            Ok(running) => {
                 tweaks::log_change(&format!("THE FINALS settings: {what}"));
-                self.say(format!("THE FINALS settings saved ({what}). They apply the next time the game starts."), true);
+                if running {
+                    self.say(format!("THE FINALS settings saved ({what}). The game is running: they apply when you start it next time, and the file is locked so the game can't overwrite them when it closes."), true);
+                } else {
+                    self.say(format!("THE FINALS settings saved ({what}). They apply the next time the game starts."), true);
+                }
                 self.gs_load();
             }
             Err(e) => self.say(format!("THE FINALS settings not saved: {e}"), false),
@@ -1728,7 +1732,19 @@ impl App {
         }
         ui.add_space(10.0);
         ui.label(RichText::new("Game settings").strong().size(16.0).color(ACCENT));
-        ui.label(RichText::new("The same settings as the game's menu, saved in its settings file (GameUserSettings.ini). Only while THE FINALS is closed: the game reads them when it starts, and nothing touches the running game. A backup is made before every save. Engine.ini is never changed. Field of View and sensitivity aren't in this file, change those in the game.").small().weak());
+        ui.label(RichText::new("The same settings as the game's menu, saved in its settings file (GameUserSettings.ini). The game reads this file only when it starts, so changes apply the next time you start it; nothing touches the running game. Saving while the game runs locks the file, so the game can't overwrite your values when it closes. A backup is made before every save. Engine.ini is never changed. Field of View and sensitivity aren't in this file, change those in the game.").small().weak());
+        let locked = fs::is_locked();
+        let mut lock = locked;
+        if ui
+            .checkbox(&mut lock, "Lock the settings file (read-only)")
+            .on_hover_text("Locked, the game can't overwrite these values when it closes. It also can't save changes you make in its own menu: unlock before changing settings in the game.")
+            .changed()
+        {
+            match fs::set_locked(lock) {
+                Ok(()) => self.say(if lock { "THE FINALS settings file locked" } else { "THE FINALS settings file unlocked: the game can save its menu changes again" }, true),
+                Err(e) => self.say(format!("Couldn't change the lock: {e}"), false),
+            }
+        }
         let Some(mut edit) = self.gs_edit.clone() else {
             ui.colored_label(AMBER, "THE FINALS' settings file wasn't found. Start the game once, then press Reload.");
             if ui.button("Reload").clicked() {
@@ -1820,7 +1836,8 @@ impl App {
                         if toggle(ui, &mut on).clicked() {
                             v = if on { 1.0 } else { 0.0 };
                         }
-                        ui.label(if on { "On" } else { "Off" });
+                        // not in the file: the game uses its own default, which the file doesn't show
+                        ui.label(if raw.is_empty() { "not set (game default)" } else if on { "On" } else { "Off" });
                     }
                     fs::Kind::Number { min, max, float } => {
                         ui.add(egui::DragValue::new(&mut v).range(min..=max).speed(1.0).max_decimals(if float { 0 } else { 0 }));

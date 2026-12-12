@@ -1,7 +1,7 @@
 {
-  "version": "0.81.0",
-  "sha256": "2b20ba4bc03eaa8af7b17aecefde464248b2921b1e1b65eb630aa87e209bcc34",
+  "version": "0.82.0",
+  "sha256": "0acbce30d903f4f5d4caa45572c9543f8523426f5383cafb622ab07156232b90",
   "file": "FloppaBoost.exe",
-  "notes": "THE FINALS Game settings: My comp settings are at the top and use your own settings by default (motion blur strength 0, hidden landscape quality Low). The hidden Shading and Landscape quality settings, which the game's menu doesn't show, can now be changed.",
+  "notes": "THE FINALS Game settings: save while the game is running (the values apply when you start it next time, and the file is locked so the game can't overwrite them), a switch to lock the settings file, and two hidden input settings (view acceleration off, raw mouse input on) that are now part of your comp settings.",
   "date": "2026-12-12"
 }

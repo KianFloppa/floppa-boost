@@ -51,6 +51,8 @@ pub fn defs() -> Vec<Def> {
         Def { section: EM, key: "LensDistortionEnabled", label: "Lens distortion", group: "Quality", kind: Kind::Bool, also: &[] },
         Def { section: EM, key: "MotionBlurScale", label: "Motion blur strength (%)", group: "Quality", kind: Kind::Number { min: 0.0, max: 100.0, float: true }, also: &[] },
         Def { section: "/script/engine.inputsettings", key: "bEnableMouseSmoothing", label: "Mouse smoothing", group: "Input", kind: Kind::Bool, also: &[] },
+        Def { section: "/script/engine.inputsettings", key: "bViewAccelerationEnabled", label: "View acceleration (hidden)", group: "Input", kind: Kind::Bool, also: &[] },
+        Def { section: "/script/engine.inputsettings", key: "bRawInputEnabled", label: "Raw mouse input (hidden, community report)", group: "Input", kind: Kind::Bool, also: &[] },
         Def { section: EM, key: "bIdleEnergySavingEnabled", label: "Idle Energy Saving", group: "Energy saving", kind: Kind::Bool, also: &[] },
         Def { section: EM, key: "bInactiveWindowEnergySavingEnabled", label: "Inactive Window Energy Saving", group: "Energy saving", kind: Kind::Bool, also: &[] },
     ]
@@ -163,12 +165,26 @@ pub fn merge(into: &mut Ini, from: &Ini) {
     }
 }
 
-/// Writes the settings file: refuses while the game runs, backs up the current file first
-/// (the very first one is kept forever, plus the last 10).
-pub fn save(ini: &Ini) -> Result<(), String> {
-    if crate::checks::finals_running() {
-        return Err("close THE FINALS first: it writes its own settings when it closes".into());
-    }
+pub fn is_locked() -> bool {
+    std::fs::metadata(path()).is_ok_and(|m| m.permissions().readonly())
+}
+
+/// read-only on/off: locked, the game can't overwrite the file when it closes (and can't save
+/// changes made in its own menu either)
+pub fn set_locked(on: bool) -> Result<(), String> {
+    let p = path();
+    let mut perm = std::fs::metadata(&p).map_err(|e| e.to_string())?.permissions();
+    #[allow(clippy::permissions_set_readonly_false)]
+    perm.set_readonly(on);
+    std::fs::set_permissions(&p, perm).map_err(|e| e.to_string())
+}
+
+/// Writes the settings file, backs up the current file first (the very first one is kept forever,
+/// plus the last 10). Returns true when the game was running: then the file is locked (read-only)
+/// so the game can't overwrite it when it closes, and the values apply on its next start. The
+/// running game is never touched; it only reads this file when it starts.
+pub fn save(ini: &Ini) -> Result<bool, String> {
+    let running = crate::checks::finals_running();
     let p = path();
     let dir = data_dir().join("finals_settings_backup");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -184,11 +200,16 @@ pub fn save(ini: &Ini) -> Result<(), String> {
         while old.len() > 10 {
             let _ = std::fs::remove_file(old.remove(0));
         }
-        if std::fs::metadata(&p).is_ok_and(|m| m.permissions().readonly()) {
-            return Err("the settings file is read-only; remove the read-only mark first".into());
-        }
     }
-    std::fs::write(&p, ini.text()).map_err(|e| e.to_string())
+    let was_locked = is_locked();
+    if was_locked {
+        set_locked(false)?;
+    }
+    let r = std::fs::write(&p, ini.text()).map_err(|e| e.to_string());
+    if was_locked || running {
+        set_locked(true)?;
+    }
+    r.map(|_| running)
 }
 
 /// the newest backup, for "Undo last save"
@@ -240,7 +261,9 @@ bIdleEnergySavingEnabled=True
 bInactiveWindowEnergySavingEnabled=True
 
 [/script/engine.inputsettings]
-bEnableMouseSmoothing=False";
+bEnableMouseSmoothing=False
+bViewAccelerationEnabled=False
+bRawInputEnabled=True";
 
 /// your saved comp settings if you saved them with the button, else the built-in ones
 pub fn comp() -> Ini {

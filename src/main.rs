@@ -16,7 +16,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "THE FINALS Game settings: My comp settings are now at the top and are your own settings by default, with motion blur strength 0 and the hidden Landscape quality on Low. Two hidden settings that the game menu doesn't show (Shading, Landscape) can now be changed.";
+pub const WHATS_NEW: &str = "THE FINALS Game settings: you can now save while the game is running (applies when you start it next time, the file is locked so the game can't overwrite it), a lock switch for the file, and two hidden input settings (view acceleration off, raw mouse input on), now part of your comp settings.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)
