@@ -1036,6 +1036,19 @@ pub fn all() -> Vec<Tweak> {
             }]),
         },
         Tweak {
+            id: "smart_dns_off",
+            name: "DNS asks one network at a time",
+            desc: "With several network connections (Wi-Fi and cable, VPN, virtual adapters), Windows sends every name lookup to all of them at once and takes the fastest answer. This makes it use the preferred connection first, like Microsoft's security baselines do. Fewer duplicate lookups, and they don't leak past a VPN. Normal internet keeps working. Optional.",
+            category: Category::Network,
+            impact: Impact::Minimal,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Policies\Microsoft\Windows NT\DNSClient", name: "DisableSmartNameResolution", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+            ]),
+        },
+        Tweak {
             id: "llmnr_off",
             name: "LLMNR name lookups off",
             desc: "Turns off LLMNR, an old way for Windows to find other PCs by name by asking everyone on the network. Microsoft's own security baselines switch it off, because other devices can answer with fake replies. Normal internet, DNS and finding devices on your network keep working. Optional.",
@@ -1496,6 +1509,28 @@ pub fn all() -> Vec<Tweak> {
             recommended: true,
             detect: None,
             kind: Kind::ServicesOff { names: &["MSDTC", "RetailDemo", "workfolderssvc", "wlpasvc", "Wcncsvc", "shpamsvc"], only_auto: true },
+        },
+        Tweak {
+            id: "diag_service_off",
+            name: "Diagnostic Policy Service off",
+            desc: "Starts with every boot and keeps watching for problems, and also records how much CPU, network and battery every app uses (the resource usage history). Microsoft's service guide lists it as one that can be disabled. Windows troubleshooters and the App history page in Task Manager stop working without it; games and the internet are not affected. Optional.",
+            category: Category::Privacy,
+            impact: Impact::Minimal,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::ServiceOff("DPS"),
+        },
+        Tweak {
+            id: "gpu_energy_off",
+            name: "GPU energy meter off",
+            desc: "A small Windows driver (GpuEnergyDrv) that keeps estimating how much power the graphics card uses, only for the power columns in Task Manager. Switching it off removes that bookkeeping; your graphics driver is not touched. Task Manager then shows no GPU power usage. Fully takes effect after a restart. Optional.",
+            category: Category::Gaming,
+            impact: Impact::Minimal,
+            restart: true,
+            recommended: false,
+            detect: None,
+            kind: Kind::ServiceOff("GpuEnergyDrv"),
         },
         Tweak {
             id: "lanman_server_off",
@@ -1985,6 +2020,17 @@ pub fn all() -> Vec<Tweak> {
             recommended: false,
             detect: None,
             kind: Kind::AnimationsOff,
+        },
+        Tweak {
+            id: "menu_delay_fast",
+            name: "Menus open without delay",
+            desc: "Windows waits 400 ms before a submenu opens when you point at it. This makes submenus (right-click menus, Start, classic menus) open right away. Only changes how fast menus react, nothing else. Takes effect for newly started apps or after signing in again. Optional.",
+            category: Category::Visual,
+            impact: Impact::Minimal,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::Reg(vec![RegSet { root: Root::HKCU, path: r"Control Panel\Desktop", name: "MenuShowDelay", on: Val::Str("0".into()), default_off: Val::Str("400".into()), when_missing: Val::Str("400".into()) }]),
         },
         Tweak {
             id: "transparency_off",
@@ -4284,7 +4330,11 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
         Kind::RssOn if rss_states().is_empty() && b.rss.is_empty() => return Status::Unsupported,
         Kind::CompatClean if finals.is_none() && b.compat.is_empty() => return Status::Unsupported,
         Kind::TcpAutotune if tcp_autotune().is_none() && b.tcp_autotune_old.is_none() => return Status::Unsupported,
-        Kind::TasksOff(list) if task_states(list).is_empty() && b.tasks.is_empty() => return Status::Unsupported,
+        // several boosts share the task backup list: only this boost's own tasks count
+        Kind::TasksOff(list) if task_states(list).is_empty() && !list.iter().any(|(p, n)| b.tasks.iter().any(|k| *k == format!("{p}|{n}"))) => {
+            remember_reason(t.id, Some("Not needed: none of these scheduled tasks exist on this PC (the program they belong to isn't installed, or doesn't create them on your version)."));
+            return Status::Unsupported;
+        }
         _ => {}
     }
     if let Some(items) = item_states(t) {
@@ -4721,7 +4771,11 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
             } else { e })?;
         }
         Kind::TasksOff(list) => {
-            let todo: Vec<String> = task_states(list).into_iter().filter(|(k, enabled)| *enabled && !b.is_refused(t.id, k)).map(|(k, _)| k).collect();
+            let states = task_states(list);
+            if states.is_empty() {
+                return Err("none of these scheduled tasks exist on this PC, so there is nothing to switch off".into());
+            }
+            let todo: Vec<String> = states.into_iter().filter(|(k, enabled)| *enabled && !b.is_refused(t.id, k)).map(|(k, _)| k).collect();
             apply_each(b, t.id, todo, |k| k.clone(), |b, key| {
                 let (path, name) = key.split_once('|').unwrap_or(("", ""));
                 let (p, n) = (path.replace('\'', "''"), name.replace('\'', "''"));
@@ -5233,6 +5287,9 @@ pub fn mark_restore_point() {
 pub fn trade_off(id: &str) -> Option<&'static str> {
     Some(match id {
         "spooler_off" => "printing stops",
+        "diag_service_off" => "Windows troubleshooters and Task Manager's App history stop",
+        "gpu_energy_off" => "Task Manager shows no GPU power usage",
+        "smart_dns_off" => "with several connections, a lookup can take a moment longer if the first network doesn't answer",
         "lanman_server_off" => "other PCs can't open shared folders or printers on this PC",
         "ip_helper_off" => "IPv6 transition technologies (Teredo) stop; some Xbox party chat setups need them",
         "connected_devices_off" => "Phone Link, Nearby sharing and some Bluetooth features stop",

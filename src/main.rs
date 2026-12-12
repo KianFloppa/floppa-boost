@@ -15,7 +15,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: choose when restore points are made (Boost tab, next to the Defender option): once a day before the first change (as before), before every change including single switches (safest), or never (saves disk space). Also new: Reapply applies every boost that is on again (fixes settings Windows changed back), and automatic update checks can be switched off next to the version line. Boosts whose tasks Windows keeps switching back on (like Office telemetry) now show as not available instead of staying on Can be optimized.";
+pub const WHATS_NEW: &str = "fixed: boosts whose tasks don't exist on your PC (like Office telemetry without Office) now show as not available instead of staying on Can be optimized. New optional boosts: Diagnostic Policy Service off, GPU energy meter off, DNS asks one network at a time, menus open without delay.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

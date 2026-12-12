@@ -1,7 +1,7 @@
 {
-  "version": "0.76.0",
-  "sha256": "424d54024f03c883cad7bb5b7d556767140cc5fdb1f2b7de42ad334127aaa42b",
+  "version": "0.77.0",
+  "sha256": "a2d98c45f52e1320a00c547cc704cb632d0671c0680764480b8e4ae39d48c69e",
   "file": "FloppaBoost.exe",
-  "notes": "Choose when restore points are made: once a day (as before), before every change (safest) or never (saves disk space). New Reapply button: applies every boost that is on again, to fix settings that Windows changed back. Automatic update checks can now be switched off. Boosts that Windows keeps switching back on (like the Office telemetry tasks) now move to Not available with the reason.",
+  "notes": "Fixed: boosts whose scheduled tasks don't exist on your PC (like the Office telemetry tasks without Office) now show as not available instead of staying on Can be optimized. New optional boosts: Diagnostic Policy Service off, GPU energy meter off, DNS asks one network at a time, and menus open without delay.",
   "date": "2026-12-12"
 }

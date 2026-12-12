@@ -120,6 +120,14 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+### 0.77.0 (2026-12-12)
+- **Office telemetry stuck on "Can be optimized" (owner's PC, found in history.log):** every switch-on was logged as done, but none of the four Office telemetry tasks exist there, so there was nothing to switch off. The "not available" check for task boosts looked at the whole task backup list, which five task boosts share; it was not empty (other boosts' tasks), so the Office boost never counted as not available. It now checks only the boost's own tasks, shows "Not needed: none of these scheduled tasks exist on this PC", and switching on with no tasks reports that instead of a silent success.
+- New optional boosts (all off by default, all reversible):
+  - **Diagnostic Policy Service off** (`DPS`, ServiceOff): problem detection and the resource usage history (SRUM). Trade-off: troubleshooters and Task Manager's App history stop.
+  - **GPU energy meter off** (`GpuEnergyDrv` driver service, start 4, restart): only feeds Task Manager's GPU power columns. Not the graphics driver; AMD driver untouched. Rated "No FPS effect".
+  - **DNS asks one network at a time** (`HKLM\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient DisableSmartNameResolution = 1`, Microsoft security baseline setting).
+  - **Menus open without delay** (`HKCU\Control Panel\Desktop MenuShowDelay` "400" to "0").
+
 ### 0.76.0 (2026-12-12)
 - **Restore point setting** (Boost tab, saved in settings.json as `restore_mode`): *Once a day, before the first change* (default, as before), *Before every change* (every batch and every single switch-on; single switches then run in the background batch so the window stays responsive), *Never* (no automatic restore points; the manual button stays). For "before every change" Windows' one-per-24-hours limit (`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore SystemRestorePointCreationFrequency`, minutes, 0 = no limit) is set to 0 for that one restore point and the previous value is written back right after; the manual "Create restore point" button uses the same.
 - Texts follow the setting (Overview, Turn on all confirmation, tooltips, website safety page); "1 boosts" grammar fixed.
