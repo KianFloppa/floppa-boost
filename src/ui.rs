@@ -98,6 +98,8 @@ pub struct App {
     confirm_all: bool,
     /// the running batch re-applies boosts that are already on
     reapplying: bool,
+    /// the running batch switches boosts off (single switch, Revert everything)
+    reverting: bool,
     /// "What didn't work" window: title and (boost, reason) for every problem
     report: Option<(String, Vec<(String, String)>)>,
     /// THE FINALS settings file: as on disk, the edited copy, my comp settings; loaded once
@@ -106,6 +108,9 @@ pub struct App {
     gs_comp: Option<crate::finals_settings::Ini>,
     gs_loaded: bool,
     gs_confirm_comp: bool,
+    /// file state read when loading or saving, not every frame: (exists, minutes since change, read-only), newest backup
+    gs_info: (bool, Option<u64>, bool),
+    gs_backup: Option<std::path::PathBuf>,
     /// automatic update checks on (shared with the updater thread)
     auto_update: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -231,12 +236,15 @@ impl App {
             filter_rec: false,
             confirm_all: false,
             reapplying: false,
+            reverting: false,
             report: None,
             gs_disk: None,
             gs_edit: None,
             gs_comp: None,
             gs_loaded: false,
             gs_confirm_comp: false,
+            gs_info: (false, None, false),
+            gs_backup: None,
             auto_update: Arc::new(std::sync::atomic::AtomicBool::new(true)),
         };
         tweaks::LEAVE_DEFENDER.store(app.settings.leave_defender, std::sync::atomic::Ordering::SeqCst);
@@ -455,7 +463,16 @@ impl App {
 
     fn run_batch(&mut self, ctx: &egui::Context, ids: Vec<usize>) {
         self.reapplying = false;
-        self.run_batch_inner(ctx, ids, false);
+        self.reverting = false;
+        self.run_batch_inner(ctx, ids, false, false, true);
+    }
+
+    /// switches boosts off in the background (the window never freezes on a slow revert).
+    /// `carry`: keep per-plan power boosts when the power plan is switched back
+    fn run_revert(&mut self, ctx: &egui::Context, ids: Vec<usize>, carry: bool) {
+        self.reapplying = false;
+        self.reverting = true;
+        self.run_batch_inner(ctx, ids, false, true, carry);
     }
 
     /// boosts that are on now, applied again so every part of them is set (see Reapply)
@@ -466,10 +483,11 @@ impl App {
     fn reapply(&mut self, ctx: &egui::Context) {
         let ids = self.reapply_ids();
         self.reapplying = true;
-        self.run_batch_inner(ctx, ids, true);
+        self.reverting = false;
+        self.run_batch_inner(ctx, ids, true, false, true);
     }
 
-    fn run_batch_inner(&mut self, ctx: &egui::Context, ids: Vec<usize>, force: bool) {
+    fn run_batch_inner(&mut self, ctx: &egui::Context, ids: Vec<usize>, force: bool, off: bool, carry_ok: bool) {
         if ids.is_empty() {
             return;
         }
@@ -485,7 +503,7 @@ impl App {
                 c.request_repaint();
             };
             let mut results = Vec::new();
-            if tweaks::restore_point_due(mode) {
+            if !off && tweaks::restore_point_due(mode) {
                 prog("creating a Windows restore point first (safety net)...".into());
                 match tweaks::create_restore_point(mode == tweaks::RP_EVERY) {
                     Ok(_) => {
@@ -499,11 +517,16 @@ impl App {
             let mut restart: Vec<String> = Vec::new();
             // a power plan switch in this batch would lose the per-plan boosts that are on now
             let plan_in = ids.iter().any(|&i| matches!(all[i].kind, tweaks::Kind::PowerPlan));
+            let plan_in = plan_in && carry_ok;
             let carry = if plan_in { tweaks::plan_carry_before(&all, &b, &f) } else { Vec::new() };
             for i in ids {
                 let t = &all[i];
                 // a crash inside one boost must never leave the batch running forever
                 let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    if off {
+                        prog(format!("{} (back to your setting)...", t.name));
+                        return Some(tweaks::revert(t, &mut b, &f));
+                    }
                     let st = tweaks::status(t, &b, &f);
                     if st == Status::Unsupported || (!force && st != Status::Off) {
                         return None;
@@ -515,7 +538,7 @@ impl App {
                 match r {
                     None => continue,
                     Some(Ok(())) => {
-                        tweaks::log_change(&format!("ON   {}", t.name));
+                        tweaks::log_change(&format!("{} {}", if off { "OFF " } else { "ON  " }, t.name));
                         if t.restart && t.id != "hags" {
                             restart.push(t.id.to_string());
                         }
@@ -993,55 +1016,13 @@ impl App {
 
     /// a switch flipped in a list: with "before every change", switching on goes through the
     /// background batch (restore point first, window stays responsive)
+    /// a switch flipped in a list: always done in the background, so a slow PowerShell or
+    /// network change never freezes the window (restore point first when the setting asks for it)
     fn flip(&mut self, ctx: &egui::Context, i: usize, on: bool) {
-        if on && self.settings.restore_mode == tweaks::RP_EVERY {
+        if on {
             self.run_batch(ctx, vec![i]);
         } else {
-            self.set(i, on);
-        }
-    }
-
-    fn set(&mut self, i: usize, on: bool) {
-        let replan = matches!(self.tweaks[i].kind, tweaks::Kind::PowerPlan);
-        let carry = if replan { tweaks::plan_carry_before(&self.tweaks, &self.backup, &self.finals) } else { Vec::new() };
-        self.set_inner(i, on);
-        if replan {
-            let res = tweaks::plan_carry_after(&self.tweaks, &carry, &mut self.backup, &self.finals);
-            let fails: Vec<(String, String)> = res.into_iter().filter(|r| !r.1.is_empty()).collect();
-            if !fails.is_empty() {
-                self.report = Some(("Some power settings could not be kept in the new power plan".into(), fails));
-            }
-            self.refresh();
-        }
-    }
-
-    fn set_inner(&mut self, i: usize, on: bool) {
-        let t = &self.tweaks[i];
-        let r = if on { tweaks::apply(t, &mut self.backup, &self.finals) } else { tweaks::revert(t, &mut self.backup, &self.finals) };
-        match r {
-            Ok(()) => {
-                // GPU scheduling reports its real state itself ("waiting for restart");
-                // other restart tweaks can't be checked, so remember it until the next real restart
-                if t.restart && t.id != "hags" {
-                    self.restart_state.note_change(t.id);
-                }
-                self.errors.remove(t.id);
-                tweaks::log_change(&format!("{} {}", if on { "ON  " } else { "OFF " }, t.name));
-                let msg = format!("{}: {}", t.name, if on { "on" } else { "back to your original setting" });
-                self.say(msg, true);
-            }
-            Err(e) => {
-                self.errors.insert(t.id, e.clone());
-                let msg = format!("{}: {e}", t.name);
-                self.say(msg, false);
-            }
-        }
-        // a power plan switch changes the power settings of the active plan too: re-check everything
-        if matches!(self.tweaks[i].kind, tweaks::Kind::PowerPlan) {
-            self.refresh();
-        } else {
-            self.state[i] = tweaks::status(&self.tweaks[i], &self.backup, &self.finals);
-            self.update_restart();
+            self.run_revert(ctx, vec![i], true);
         }
     }
 
@@ -1223,23 +1204,9 @@ impl App {
             let mine = |s: &Self, i: usize| s.backup.has(s.tweaks[i].id) || tweaks::is_queued(&s.tweaks[i], &s.backup);
             let any = (0..self.tweaks.len()).any(|i| mine(self, i));
             if ui.add_enabled(any && !busy, egui::Button::new("Revert everything")).on_hover_text("Puts back your original value for everything Floppa Boost changed, and cancels network boosts waiting for a restart.").clicked() {
-                let mut fails = Vec::new();
-                for i in 0..self.tweaks.len() {
-                    if mine(self, i) {
-                        // set_inner: no carrying power settings over, they are all reverted anyway
-                        self.set_inner(i, false);
-                        if let Some(e) = self.errors.get(self.tweaks[i].id) {
-                            fails.push((self.tweaks[i].name.to_string(), e.clone()));
-                        }
-                    }
-                }
-                if fails.is_empty() {
-                    self.say("Everything is back to your original settings.", true);
-                } else {
-                    let title = format!("{} could not be put back", plural(fails.len(), "boost", "boosts"));
-                    self.say(format!("{title}. The full list is open."), false);
-                    self.report = Some((title, fails));
-                }
+                // in the background; no carrying power settings over, they are all reverted anyway
+                let ids: Vec<usize> = (0..self.tweaks.len()).filter(|&i| mine(self, i)).collect();
+                self.run_revert(&ctx, ids, false);
             }
         });
         ui.horizontal_wrapped(|ui| {
@@ -1551,9 +1518,15 @@ impl App {
             let back = tweaks::keeps_coming_back(&self.tweaks[i], &self.backup);
             self.backup.clear_refused(id);
             self.backup.save();
-            self.state[i] = tweaks::status(&self.tweaks[i], &self.backup, &self.finals);
-            if self.state[i] == Status::Off || back {
-                self.set(i, true);
+            // run_batch checks the status itself in the background; a task boost whose tasks came
+            // back is forced, the others only run when they are off
+            let ctx = ui.ctx().clone();
+            if back {
+                self.reapplying = false;
+                self.reverting = false;
+                self.run_batch_inner(&ctx, vec![i], true, false, true);
+            } else {
+                self.run_batch(&ctx, vec![i]);
             }
         }
     }
@@ -1710,6 +1683,8 @@ impl App {
         self.gs_disk = fs::Ini::load(&fs::path());
         self.gs_edit = self.gs_disk.clone();
         self.gs_comp = Some(fs::comp());
+        self.gs_info = fs::file_info();
+        self.gs_backup = fs::last_backup();
     }
 
     fn gs_write(&mut self, ini: crate::finals_settings::Ini, what: &str) {
@@ -1737,7 +1712,7 @@ impl App {
         ui.label(RichText::new("Game settings").strong().size(16.0).color(ACCENT));
         ui.label(RichText::new("The same settings as the game's menu, saved in its settings file (GameUserSettings.ini). The game reads this file only when it starts, so changes apply the next time you start it; nothing touches the running game. Saving while the game runs locks the file, so the game can't overwrite your values when it closes. A backup is made before every save. Engine.ini is never changed. Field of View and sensitivity aren't in this file, change those in the game.").small().weak());
         // where the file is and what state it is in, so it is clear what the game will load
-        let (exists, mins, ro) = fs::file_info();
+        let (exists, mins, ro) = self.gs_info;
         egui::Frame::group(ui.style()).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new(format!("File: {}", fs::path().display())).small());
@@ -1755,7 +1730,7 @@ impl App {
                 }
             }
         });
-        let locked = fs::is_locked();
+        let locked = self.gs_info.2;
         if locked {
             ui.colored_label(AMBER, "The settings file is locked: changes you make in the game's own menu are NOT saved, and the values shown here are what the game loads at its next start. Unlock it to change settings in the game again. (A lock from saving during a match is removed by itself once the game is closed and you press Reload or open this tab.)");
         }
@@ -1766,7 +1741,9 @@ impl App {
             .changed()
         {
             fs::clear_auto_unlock();
-            match fs::set_locked(lock) {
+            let r = fs::set_locked(lock);
+            self.gs_info = fs::file_info();
+            match r {
                 Ok(()) => self.say(if lock { "THE FINALS settings file locked" } else { "THE FINALS settings file unlocked: the game can save its menu changes again" }, true),
                 Err(e) => self.say(format!("Couldn't change the lock: {e}"), false),
             }
@@ -1866,7 +1843,7 @@ impl App {
                         ui.label(if raw.is_empty() { "not set (game default)" } else if on { "On" } else { "Off" });
                     }
                     fs::Kind::Number { min, max, float } => {
-                        ui.add(egui::DragValue::new(&mut v).range(min..=max).speed(1.0).max_decimals(if float { 0 } else { 0 }));
+                        ui.add(egui::DragValue::new(&mut v).range(min..=max).speed(1.0).max_decimals(if float { 2 } else { 0 }));
                     }
                 }
             });
@@ -1892,7 +1869,7 @@ impl App {
             if ui.button("Reload").on_hover_text("Reads the file again, e.g. after changing settings in the game").clicked() {
                 self.gs_load();
             }
-            if let Some(b) = fs::last_backup() {
+            if let Some(b) = self.gs_backup.clone() {
                 if ui.button("Undo last save").on_hover_text("Puts the settings file from before the last save back").clicked() {
                     if let Some(old) = fs::Ini::load(&b) {
                         self.gs_write(old, "last save undone");
@@ -2631,14 +2608,24 @@ impl eframe::App for App {
             let fails: Vec<&(String, String)> = results.iter().filter(|r| !r.1.is_empty() && r.0 != "Restore point").collect();
             if fails.is_empty() {
                 let n_ok = results.iter().filter(|r| r.1.is_empty() && r.0 != "Restore point").count();
-                if self.reapplying {
+                if self.reverting {
+                    if n_ok == 1 {
+                        let name = results.iter().find(|r| r.1.is_empty()).map(|r| r.0.clone()).unwrap_or_default();
+                        self.say(format!("{name}: back to your original setting"), true);
+                    } else {
+                        self.say(format!("Done: {} back to your original settings.", plural(n_ok, "boost", "boosts")), true);
+                    }
+                } else if self.reapplying {
                     self.say(format!("Done: {} applied again.", plural(n_ok, "boost", "boosts")), true);
+                } else if n_ok == 1 && results.iter().filter(|r| r.0 != "Restore point").count() == 1 {
+                    let name = results.iter().find(|r| r.1.is_empty() && r.0 != "Restore point").map(|r| r.0.clone()).unwrap_or_default();
+                    self.say(format!("{name}: on"), true);
                 } else {
                     self.say(format!("Done: {} switched on. Your old settings are backed up.", plural(n_ok, "boost", "boosts")), true);
                 }
             } else {
                 let total = results.iter().filter(|r| r.0 != "Restore point").count();
-                let title = format!("{} of {} could not be applied", plural(fails.len(), "boost", "boosts"), total);
+                let title = format!("{} of {} could not be {}", plural(fails.len(), "boost", "boosts"), total, if self.reverting { "put back" } else { "applied" });
                 self.say(format!("{title}. The full list is open."), false);
                 let mut items: Vec<(String, String)> = fails.iter().map(|(n, e)| (n.clone(), e.clone())).collect();
                 if let Some(rp) = results.iter().find(|r| r.0 == "Restore point" && !r.1.is_empty()) {

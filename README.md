@@ -121,6 +121,9 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 ## Changelog
 
 ### 0.85.0 (2026-12-12)
+- **Window no longer freezes on a switch (code audit):** a single switch (on without "restore point before every change", and every switch off), "Try again" and "Revert everything" ran apply/revert on the UI thread; boosts that call PowerShell, netsh or DISM froze the window for seconds (Revert everything for minutes). All of them now go through the background batch (`run_batch` / `run_revert`), with progress shown and the same problem list; power-plan carry-over works for switches off too, and Revert everything skips it. The synchronous `set`/`set_inner` are gone.
+- Game settings: file state and newest backup are read when loading/saving instead of every frame (was a directory listing per frame on the THE FINALS tab); motion blur strength allows decimals.
+- Clean up: Windows setup and Windows.old paths are built explicitly (clippy: joining a path starting with a separator); one duplicated branch removed.
 - Built-in comp settings: FrameRateLimit 167 (the owner's choice, was 165).
 - **New optional boost: Packet coalescing off** (`*PacketCoalescing` = 0, Microsoft's standardized INF keyword; only adapters whose driver has it, old value backed up, reconnects the adapter so it follows the network-boosts-after-restart setting). Packet coalescing holds received packets back to batch them for power saving, which adds delay in light, steady traffic like a game's. Rated Low, optional.
 - Research for this round (2026 sources only): Windows-side gaming guides from Nov 2026 list only settings Floppa Boost already has (power mode, Game Mode, windowed-game optimizations, VRR, Game Bar recording off, startup apps); USO (UDP send offload) only splits large outgoing UDP datagrams, which game packets aren't, so no boost.

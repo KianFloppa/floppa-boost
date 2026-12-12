@@ -16,7 +16,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new optional boost: Packet coalescing off (network cards that hold back incoming packets to save power). THE FINALS Game settings now shows the exact settings file, whether it was found, when it last changed and whether it is locked.";
+pub const WHATS_NEW: &str = "fixed: flipping a switch or Revert everything could freeze the window for several seconds; every change now runs in the background. New optional boost: Packet coalescing off. THE FINALS Game settings shows the exact settings file and its state.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

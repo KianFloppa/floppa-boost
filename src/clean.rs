@@ -54,7 +54,7 @@ fn guard_setup() -> Option<&'static str> {
     }
     let sys = env("SystemDrive");
     let sys = if sys.as_os_str().is_empty() { PathBuf::from("C:") } else { sys };
-    if sys.join("\\Windows.old").exists() {
+    if PathBuf::from(format!("{}\\Windows.old", sys.display())).exists() {
         return Some("skipped: Windows can still go back to the previous version (Windows.old exists)");
     }
     None
@@ -105,7 +105,7 @@ pub fn categories() -> Vec<Cat> {
             short: "Files left after feature and Insider updates ($WINDOWS.~BT / ~WS), older than 10 days",
             desc: "Windows Setup leaves its working folders ($WINDOWS.~BT and $WINDOWS.~WS on the Windows drive) after feature updates and Insider builds, often several GB. Only files older than 10 days. Skipped while an update waits for a restart, and while Windows can still go back to the previous version (Windows.old exists), so going back keeps working. Files Windows protects are left alone.",
             default_on: true,
-            how: How::Files { dirs: vec![sys.join("\\$WINDOWS.~BT"), sys.join("\\$WINDOWS.~WS")], files: vec![], min_age_days: 10, only: None, recursive: true },
+            how: How::Files { dirs: vec![PathBuf::from(format!("{}\\$WINDOWS.~BT", sys.display())), PathBuf::from(format!("{}\\$WINDOWS.~WS", sys.display()))], files: vec![], min_age_days: 10, only: None, recursive: true },
             guard: guard_setup,
         },
         Cat {
@@ -260,14 +260,11 @@ fn one(p: &Path, meta: &std::fs::Metadata, min_age_days: u64, only: Option<&[&st
         w.newer = 1;
         return w;
     }
-    if !delete {
-        w.bytes = meta.len();
-        w.files = 1;
-    } else if std::fs::remove_file(p).is_ok() {
-        w.bytes = meta.len();
-        w.files = 1;
-    } else {
+    if delete && std::fs::remove_file(p).is_err() {
         w.skipped = 1; // in use or protected: left alone
+    } else {
+        w.bytes = meta.len();
+        w.files = 1;
     }
     w
 }
