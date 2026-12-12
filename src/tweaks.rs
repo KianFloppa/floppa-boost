@@ -167,6 +167,12 @@ fn priority_set() -> bool {
     [IFEO_D, IFEO_DD, IFEO_DE].iter().all(|k| matches!(reg::read(Root::HKLM, k, "CpuPriorityClass"), Val::Dword(6) | Val::Dword(3)))
 }
 
+/// the boost list built once (for lookups that run every frame, like has())
+fn all_cached() -> &'static [Tweak] {
+    static ALL: std::sync::OnceLock<Vec<Tweak>> = std::sync::OnceLock::new();
+    ALL.get_or_init(all)
+}
+
 pub fn all() -> Vec<Tweak> {
     vec![
         Tweak {
@@ -495,8 +501,8 @@ pub fn all() -> Vec<Tweak> {
         },
         Tweak {
             id: "mmcss_games",
-            name: "Game threads get top priority (MMCSS)",
-            desc: "Windows' multimedia scheduler has a Games profile. This raises it to Windows' top values: high scheduling category, CPU priority 6 and high disk priority, so game threads that register with the scheduler are served before background work. It only affects games that use this scheduler; nothing changes for others. Restart recommended.",
+            name: "Game threads get higher priority (MMCSS)",
+            desc: "Windows' multimedia scheduler has a Games profile for threads of the game in front. This raises its priority from 2 to 6 inside that foreground band, so game threads that register with the scheduler are served before other multimedia work. The scheduling category stays Medium on purpose: the High category is meant for pro audio, ignores this priority and can push game threads above sound and system work. It only affects games that use this scheduler; nothing changes for others. Restart recommended.",
             category: Category::Gaming,
             impact: Impact::Low,
             restart: true,
@@ -504,8 +510,6 @@ pub fn all() -> Vec<Tweak> {
             detect: None,
             kind: Kind::Reg(vec![
                 RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games", name: "Priority", on: d(6), default_off: d(2), when_missing: d(2) },
-                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games", name: "Scheduling Category", on: Val::Str("High".into()), default_off: Val::Str("Medium".into()), when_missing: Val::Str("Medium".into()) },
-                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games", name: "SFIO Priority", on: Val::Str("High".into()), default_off: Val::Str("Normal".into()), when_missing: Val::Str("Normal".into()) },
             ]),
         },
         Tweak {
@@ -796,7 +800,7 @@ pub fn all() -> Vec<Tweak> {
         Tweak {
             id: "rss_base_cpu",
             name: "Network interrupts off CPU core 0",
-            desc: "Windows and many drivers pile their background work onto CPU core 0, so game network packets can queue behind it. This tells your network card to hand its traffic to core 2 instead (Receive Side Scaling base processor). Safe and reversible; the effect is usually small. Only changes adapters that have RSS on.",
+            desc: "Windows and many drivers pile their background work onto CPU core 0, so game network packets can queue behind it. This tells your network card to hand its traffic to core 2 instead (Receive Side Scaling base processor). Safe and reversible; the effect is usually small. Only changes adapters that have RSS on. Your connection drops for a second while it is applied.",
             category: Category::Network,
             impact: Impact::Low,
             restart: false,
@@ -807,7 +811,7 @@ pub fn all() -> Vec<Tweak> {
         Tweak {
             id: "rsc_off",
             name: "TCP packet bundling (RSC) off",
-            desc: "The network card can bundle incoming TCP packets into bigger chunks before Windows sees them (Receive Segment Coalescing), which saves CPU but adds a little delay. This hands them over one at a time instead. It's the TCP twin of the UDP setting above; THE FINALS uses UDP, so this mainly helps other traffic (downloads, web) feel snappier while you play. Works on any network card. Optional.",
+            desc: "The network card can bundle incoming TCP packets into bigger chunks before Windows sees them (Receive Segment Coalescing), which saves CPU but adds a little delay. This hands them over one at a time instead. It's the TCP twin of the UDP setting above; THE FINALS uses UDP, so this mainly helps other traffic (downloads, web) feel snappier while you play. Works on any network card that supports it. Your connection drops for a second while it is applied. Optional.",
             category: Category::Network,
             impact: Impact::Low,
             restart: false,
@@ -2072,6 +2076,21 @@ impl Backup {
             self.save();
             log_change("Background workers boost: Office, Adobe, Dropbox, Opera and Firefox updaters are back at their normal priority");
         }
+        // 0.70.0-0.71.0 wrote Scheduling Category High and SFIO Priority High (Microsoft: High is for
+        // pro audio and ignores Priority; SFIO Priority is not used): put the original values back
+        let mmcss: Vec<String> = self.reg.keys().filter(|k| k.starts_with("mmcss_games|") && (k.ends_with("|Scheduling Category") || k.ends_with("|SFIO Priority"))).cloned().collect();
+        if !mmcss.is_empty() {
+            for k in &mmcss {
+                let name = k.rsplit('|').next().unwrap_or_default().to_string();
+                if let Some(old) = self.reg.get(k).cloned() {
+                    if reg::write(Root::HKLM, MMCSS_GAMES, &name, &old).is_ok() {
+                        self.reg.remove(k);
+                    }
+                }
+            }
+            self.save();
+            log_change("Game threads priority boost: scheduling category back to Medium (High is meant for pro audio); priority 6 stays");
+        }
         let shader: Vec<String> = self.reg.keys().filter(|k| k.starts_with("shader_cache_keep|")).cloned().collect();
         let indexer: Vec<String> = self.reg.keys().filter(|k| k.starts_with("indexer_respects_gaming|")).cloned().collect();
         let ducking: Vec<String> = self.reg.keys().filter(|k| k.starts_with("audio_ducking_off|")).cloned().collect();
@@ -2149,7 +2168,7 @@ impl Backup {
             || self.win_features.iter().any(|k| k.starts_with(&p))
             || (id == "bitlocker_off" && self.bitlocker_was.is_some())
             || (id == "reserved_storage_off" && self.reserved_was_on.is_some())
-            || all().iter().find(|t| t.id == id).map_or(false, |t| match t.kind {
+            || all_cached().iter().find(|t| t.id == id).map_or(false, |t| match t.kind {
                 Kind::ServicesOff { names, .. } => names.iter().any(|n| self.services.contains_key(*n)),
                 Kind::ServiceOff(n) => self.services.contains_key(n),
                 Kind::MmAgentOff(n) => self.mmagent_off.iter().any(|x| x == n),
@@ -2196,6 +2215,8 @@ impl Backup {
             || (id == "nic_buffers_max" && !self.nic_buffers.is_empty())
     }
 }
+
+const MMCSS_GAMES: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games";
 
 const RETIRED_WORKERS: [&str; 5] = ["OfficeClickToRun.exe", "AdobeARM.exe", "DropboxUpdate.exe", "opera_autoupdate.exe", "maintenanceservice.exe"];
 
@@ -3110,7 +3131,29 @@ fn reload_win_features() {
     let _ = win_features();
 }
 
+static REASONS: std::sync::Mutex<Option<std::collections::HashMap<&'static str, &'static str>>> = std::sync::Mutex::new(None);
+
+/// Why a boost is "Not available", as found by the last status check. The UI only reads this
+/// stored text: some reasons need PowerShell or netsh, which must never run on the UI thread.
 pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
+    REASONS.lock().ok().and_then(|m| m.as_ref().and_then(|m| m.get(t.id).copied()))
+}
+
+fn remember_reason(id: &'static str, r: Option<&'static str>) {
+    if let Ok(mut m) = REASONS.lock() {
+        let m = m.get_or_insert_with(Default::default);
+        match r {
+            Some(r) => {
+                m.insert(id, r);
+            }
+            None => {
+                m.remove(id);
+            }
+        }
+    }
+}
+
+fn compute_reason(t: &Tweak) -> Option<&'static str> {
     if (t.id == "telemetry_level" || t.id == "diagtrack_off" || t.id == "telemetry_traces_off") && insider_pc() {
         return Some("Skipped: this PC gets Windows Insider preview builds, and Microsoft only delivers those while optional diagnostic data is on. If you switched this on earlier and new Insider builds stopped arriving, switch it back off.");
     }
@@ -3162,6 +3205,19 @@ pub fn not_available_reason(t: &Tweak) -> Option<&'static str> {
         if service_start(name).is_none() {
             return Some("Not needed: this service isn't part of your Windows version.");
         }
+    }
+    match t.kind {
+        Kind::RssBaseCpu(_) if rss_base_states().is_empty() => {
+            return Some(if rss_states().iter().any(|(n, on)| n != "*global*" && !*on) {
+                "Switch on \"Receive Side Scaling on\" first: this boost moves its work off core 0."
+            } else {
+                "Not available: your connected network adapter's driver doesn't offer Receive Side Scaling."
+            });
+        }
+        Kind::RscOff if rsc_states().is_empty() => return Some("Not needed: your connected network adapter doesn't bundle TCP packets (no RSC support)."),
+        Kind::UroOff if uro_state().is_none() => return Some("Not available: Windows didn't report this setting. UDP packet bundling exists since Windows 11 24H2."),
+        Kind::FlowControlOff if flowctl_props().is_empty() => return Some("Not available: no connected wired adapter whose driver offers a flow control setting."),
+        _ => {}
     }
     if dual_ccd_x3d() && (t.id == "power_plan" || t.id == "core_parking_off") {
         return Some("Skipped on your AMD X3D CPU: it needs the Balanced plan and core parking to keep THE FINALS on the 3D V-Cache cores. Use \"Windows power mode: Best performance\" instead.");
@@ -3916,7 +3972,9 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
     if matches!(t.kind, Kind::DefenderExclusion | Kind::DefenderLight | Kind::DefenderProcess) {
         DEFENDER_OFF.store(defender_scan().is_none(), std::sync::atomic::Ordering::SeqCst);
     }
-    if not_available_reason(t).is_some() && !b.has(t.id) {
+    let reason = compute_reason(t);
+    remember_reason(t.id, reason);
+    if reason.is_some() && !b.has(t.id) {
         return Status::Unsupported;
     }
     match &t.kind {

@@ -122,6 +122,12 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ### 0.71.0 (2026-12-12)
 - New optional boost: TCP packet bundling (RSC) off on wired adapters (Disable-NetAdapterRsc), the TCP counterpart to URO. THE FINALS is UDP, so this mainly helps other traffic; reversible.
+- Full check of every boost (see research/RESEARCH.md, "v0.71.0 audit"):
+  - "Game threads get higher priority (MMCSS)": Microsoft's MMCSS docs say the High category is for pro audio and treats Priority as 2, and SFIO Priority is unused, so 0.70 effectively only raised the category. Now only Priority 2 -> 6 inside the Medium (foreground) category; existing installs get Scheduling Category and SFIO Priority restored from the backup on start.
+  - Backup check "changed by Floppa Boost" no longer rebuilds the whole boost list on every call (it ran ~20,000 times per redraw of the Overview).
+  - "Not available" reasons for network boosts (RSS base CPU, RSC, URO, flow control) and category-specific fallback texts (no more "graphics card" text on network boosts); reasons are computed in the background check and only read by the UI.
+  - Server and IP Helper (0.67) now show "Optimized by Floppa Boost" correctly (generic service check).
+  - RSS base CPU and RSC texts mention the one-second connection drop.
 
 ### 0.70.0 (2026-12-12)
 - New optional boosts: game threads get top priority (MMCSS Games profile); memory compression off; page combining off; CPU clocks up fast, down slow (plugged in); network throttling off; flow control off; UDP packet bundling (URO, Windows 11 24H2+) off; network data usage monitor (Ndu) off; fewer service host processes; network interrupts moved off CPU core 0 (RSS base processor).

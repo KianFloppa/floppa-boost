@@ -364,7 +364,13 @@ impl App {
             Origin::WaitingRestart if self.is_stuck(i) => "Windows has it switched on, but your graphics driver did not activate it after the restart. Floppa Boost can't do more here; it becomes active if a later driver supports it.".into(),
             Origin::WaitingRestart => "Switched on, becomes active after your next restart (no need to switch it on again)".into(),
             Origin::NotSupported if self.backup.refused_count(self.tweaks[i].id) > 0 => "Windows or the driver refused it on every adapter or device here. \"Try again\" retries once.".into(),
-            Origin::NotSupported => tweaks::not_available_reason(&self.tweaks[i]).unwrap_or("Not available on this PC (your graphics card or driver doesn't support it)").into(),
+            Origin::NotSupported => tweaks::not_available_reason(&self.tweaks[i])
+                .unwrap_or(match self.tweaks[i].category {
+                    tweaks::Category::Network => "Not available here: your connected network adapter's driver doesn't offer this setting",
+                    tweaks::Category::Power => "Not available here: your power plan or hardware doesn't have this setting",
+                    _ => "Not available on this PC (your hardware or driver doesn't support it)",
+                })
+                .into(),
         }
     }
 

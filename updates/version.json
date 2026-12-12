@@ -1,7 +1,7 @@
 {
   "version": "0.71.0",
-  "sha256": "7bc0b30558ef5d8456bb5f076df712425bef1d806d120f0defae0c07b0cb7f60",
+  "sha256": "153bbda5957dd5fb779a270d63adb1ef5a0119528a7a861aa8400a98f5444ff4",
   "file": "FloppaBoost.exe",
-  "notes": "TCP packet bundling (RSC) off on wired adapters, the TCP twin of the UDP setting, so other traffic stays snappy while you play.",
+  "notes": "TCP packet bundling (RSC) off. After a full check of every boost: the game threads priority boost now really works (priority 6 in the foreground band; the High category it used is meant for pro audio and is put back to Medium), clearer reasons when a network boost isn't available, and the app no longer does heavy work on every window redraw.",
   "date": "2026-12-12"
 }

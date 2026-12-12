@@ -15,7 +15,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new: TCP packet bundling (RSC) off, the TCP twin of the UDP setting, so other traffic stays snappy while you play.";
+pub const WHATS_NEW: &str = "new: TCP packet bundling (RSC) off. Fixed after a full check of every boost: the game threads priority boost now really works (priority 6 in the normal foreground band; the High category it used is meant for pro audio, ignores that priority and was put back to Medium), clearer reasons when a network boost isn't available, and the app no longer does heavy work every time the window redraws.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)
