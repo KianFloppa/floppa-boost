@@ -1,7 +1,7 @@
 {
-  "version": "0.86.0",
-  "sha256": "d9726c9bd5f5d5e893670c1b701c69cc3df8e8f970d1a814265f1bef581bbffa",
+  "version": "0.87.0",
+  "sha256": "f69240259c3a5f71c469c3f14c367bcfdff55b03fbce11f284a848e504dc9e3f",
   "file": "FloppaBoost.exe",
-  "notes": "0.86.0: calmer system-utility look, check rows, code cleanup",
+  "notes": "0.87.0: THE FINALS group (Game info, Game settings), THE FINALS boost category, Steam overlay off, recent crashes",
   "date": "2026-12-13"
 }

@@ -20,7 +20,11 @@ On start and then every 30 minutes (or with **Check for updates**) the app check
 
 ## Tabs
 
-The pages are in the side menu on the left.
+The pages are in the side menu on the left: Overview, Boost, Clean up, Startup and apps, and a **THE FINALS** group with two pages:
+- **Game info** (read only): game location, "Ready to play" (anti-cheat requirements, game found, compressed game files, game on a USB drive), the game's own crash reports (time, game version, kind of crash; Open crash folder; copy the newest one for an Embark support ticket), what is left out on purpose, good to know.
+- **Game settings**: the game's settings file (GameUserSettings.ini) with your comp settings, the Windows boosts that only concern THE FINALS (same switches as the Boost tab's THE FINALS category), and the shader cache reset.
+
+The Overview shows one line for THE FINALS (ready to play, or what to check) with a button to Game info.
 
 **Overview** (main page): a system check of every setting Floppa Boost knows about, sorted into:
 - **Already optimized before Floppa Boost**: it was already set well when Floppa Boost first scanned your PC (the date of that first scan is saved in `%APPDATA%\FloppaBoost\first_scan.json`), or you changed it yourself outside the app.
@@ -121,6 +125,12 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 | `build.rs`, `assets/` | Icon, version info, administrator manifest |
 
 ## Changelog
+
+### 0.87.0 (2026-12-13)
+- THE FINALS has its own group in the side menu: **Game info** and **Game settings** instead of one long page. The readiness list moved from the Overview to Game info (it was shown twice); the Overview keeps one summary line.
+- New boost category **THE FINALS** (first in the Boost tab): the six boosts that only concern the game moved there (high-performance GPU, above-normal priority, network priority DSCP 46, compatibility flags removed, two Defender exclusions). They are also on the Game settings page.
+- New optional boost **THE FINALS: Steam overlay off**: the same as unticking the overlay in the game's Steam properties (Steam's own per-game OverlayAppEnable entry in `userdata\<account>\config\localconfig.vdf`). Only accounts that have THE FINALS, only that one entry, Steam must be closed (Steam writes the file when it exits), a copy of the file is kept in `%APPDATA%\FloppaBoost`, switching back restores the old entry. Trade-off: Steam needs the overlay for in-game purchases (Multibucks).
+- New on Game info: **Recent game crashes**, read from THE FINALS' own crash reports (`%LOCALAPPDATA%\Discovery\Saved\Crashes`): time, game version and kind (GPU crash, access violation, out of memory, hang), hover for the game's error line, Open crash folder, and a button that copies the newest crash for a support ticket. Nothing is sent anywhere.
 
 ### 0.86.0 (2026-12-13)
 - New look: the app now looks like a normal Windows system utility instead of a neon "gamer" tool.

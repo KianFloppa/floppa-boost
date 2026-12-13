@@ -9,11 +9,11 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 def extract(path, name):
     src = (ROOT / path).read_text(encoding="utf-8")
-    m = re.search(r'^[ \t]*(?:pub(?:\(crate\))? )?(?:fn %s\b|const %s\b|struct %s\b|type %s\b)' % ((re.escape(name),) * 4), src, re.M)
+    m = re.search(r'^[ \t]*(?:pub(?:\(crate\))? )?(?:fn %s\b|const %s\b|struct %s\b|type %s\b|enum %s\b)' % ((re.escape(name),) * 5), src, re.M)
     if not m:
         sys.exit(f"{path}: {name} not found (renamed? update the test)")
     i = m.start()
-    if "struct " in src[m.start():m.end()]:
+    if "struct " in src[m.start():m.end()] or "enum " in src[m.start():m.end()]:
         # keep the #[derive(...)] lines right above the struct
         while True:
             prev = src.rfind("\n", 0, i - 1)

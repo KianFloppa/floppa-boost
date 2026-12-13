@@ -39,6 +39,8 @@ impl Impact {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Category {
+    /// boosts that only concern THE FINALS (its exe, its traffic, its folders)
+    Finals,
     Gaming,
     Power,
     Input,
@@ -52,6 +54,7 @@ pub enum Category {
 impl Category {
     pub fn title(self) -> &'static str {
         match self {
+            Category::Finals => "THE FINALS",
             Category::Gaming => "Gaming and graphics",
             Category::Power => "Power and CPU",
             Category::Input => "Mouse and keyboard",
@@ -135,6 +138,8 @@ pub enum Kind {
     LsoOff,
     /// adapter packet coalescing off (*PacketCoalescing = 0)
     PacketCoalescingOff,
+    /// Steam overlay off for THE FINALS only (localconfig.vdf, OverlayAppEnable 0)
+    SteamOverlayFinals,
     /// standardized *NumRssQueues set to the largest value the driver offers
     RssQueuesMax,
     /// UDP Receive Segment Coalescing Offload off (netsh int udp set global uro=disabled, Windows 11 24H2+)
@@ -327,7 +332,7 @@ pub fn all() -> Vec<Tweak> {
             id: "finals_compat_clean",
             name: "Remove old compatibility settings from THE FINALS",
             desc: "Removes \"Disable fullscreen optimizations\", \"Run in compatibility mode for Windows 7/8\", reduced-colour settings and a Fault Tolerant Heap entry (Windows adds that by itself after repeated crashes and it slows the game's memory handling) from the game's exe files. On a DirectX 12 game they block the modern flip-model presentation and can add latency. Other settings like Run as administrator stay. Switching it back restores the old settings.",
-            category: Category::Gaming,
+            category: Category::Finals,
             impact: Impact::Medium,
             restart: false,
             recommended: true,
@@ -363,7 +368,7 @@ pub fn all() -> Vec<Tweak> {
             id: "finals_gpu",
             name: "THE FINALS on the high-performance GPU",
             desc: "Tells Windows to always run THE FINALS on your strongest graphics card. Matters most on laptops with two GPUs. Harmless on desktops.",
-            category: Category::Gaming,
+            category: Category::Finals,
             impact: Impact::High,
             restart: false,
             recommended: true,
@@ -374,7 +379,7 @@ pub fn all() -> Vec<Tweak> {
             id: "defender_exclusion",
             name: "THE FINALS + anti-cheat excluded from Defender scans",
             desc: "Embark's own help page tells players to add THE FINALS and Easy Anti-Cheat to the antivirus exceptions. Windows Defender then stops scanning the game files while the game streams the map, which avoids stutter. Only these game folders; the rest of the PC stays protected. (Only works if Windows Defender is your antivirus.)",
-            category: Category::Gaming,
+            category: Category::Finals,
             impact: Impact::Medium,
             restart: false,
             recommended: true,
@@ -385,7 +390,7 @@ pub fn all() -> Vec<Tweak> {
             id: "defender_process",
             name: "Files THE FINALS opens skipped by Defender's live scan",
             desc: "Adds THE FINALS' exe files (full paths) as Defender process exclusions: files the game opens anywhere, such as its shader cache in AppData, configs and logs, are no longer scanned in real time while you play. The game files themselves stay covered by the folder exclusion above. Trade-off: Defender's network protection and attack surface reduction rules also skip these processes. Optional. Skipped when you choose to leave Defender untouched.",
-            category: Category::Gaming,
+            category: Category::Finals,
             impact: Impact::Low,
             restart: false,
             recommended: false,
@@ -785,7 +790,7 @@ pub fn all() -> Vec<Tweak> {
             id: "finals_priority",
             name: "THE FINALS: above-normal CPU priority",
             desc: "Windows starts THE FINALS (Discovery.exe, Discovery-d.exe, Discovery-e.exe) with \"above normal\" priority, so background apps can't steal CPU time from it. Windows sets this itself when the game starts (Image File Execution Options), no tool touches the running game. Optional: the gain is small on a PC without heavy background apps. Deliberately not \"High\" or \"Realtime\", which can starve audio, voice chat and mouse drivers and cause stutter.",
-            category: Category::Gaming,
+            category: Category::Finals,
             impact: Impact::Low,
             restart: false,
             recommended: false,
@@ -965,10 +970,21 @@ pub fn all() -> Vec<Tweak> {
             kind: Kind::ChecksumOn,
         },
         Tweak {
+            id: "steam_overlay_finals",
+            name: "THE FINALS: Steam overlay off",
+            desc: "Switches the Steam overlay (Shift+Tab) off for THE FINALS only, the same as unticking \"Enable the Steam Overlay while in-game\" in the game's Steam properties. The overlay hooks into the game's picture to draw on top of it; without it there is one less thing working inside the game every frame, and no Shift+Tab pop-up in the middle of a fight. Your other Steam games keep their overlay. Trade-off: Steam needs the overlay for in-game purchases, so switch this back off before buying Multibucks. Steam must be closed while you switch it (Steam saves this setting when it exits and would undo it); only THE FINALS' entry in Steam's settings file is changed, and a copy of the file is kept first. Optional.",
+            category: Category::Finals,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::SteamOverlayFinals,
+        },
+        Tweak {
             id: "qos_finals",
             name: "THE FINALS network traffic marked high priority (DSCP 46)",
             desc: "Marks the game's packets with DSCP 46 (Expedited Forwarding, the mark used for voice calls) through Windows' own Policy-based QoS. Routers that prioritise by this mark, such as Wi-Fi with WMM or routers with gaming QoS, then send your game packets before downloads and streams on the same network. If your router ignores the mark, nothing changes. Nothing touches the game itself. Needs a restart.",
-            category: Category::Network,
+            category: Category::Finals,
             impact: Impact::Low,
             restart: true,
             recommended: true,
@@ -2166,6 +2182,8 @@ pub struct Backup {
     /// large send offload values before Floppa Boost: (adapter, keyword, old value)
     pub lso: Vec<(String, String, String)>,
     pub coalescing: Vec<(String, String, String)>,
+    /// Steam overlay for THE FINALS before Floppa Boost: (localconfig.vdf path, old value; empty = not set)
+    pub steam_overlay: Vec<(String, String)>,
     /// RSS queue counts before Floppa Boost: (adapter, keyword, old value)
     pub rss_queues: Vec<(String, String, String)>,
 }
@@ -2318,6 +2336,7 @@ impl Backup {
                 Kind::FlowControlOff => !self.flow_ctl.is_empty(),
                 Kind::LsoOff => !self.lso.is_empty(),
                 Kind::PacketCoalescingOff => !self.coalescing.is_empty(),
+                Kind::SteamOverlayFinals => !self.steam_overlay.is_empty(),
                 Kind::RssQueuesMax => !self.rss_queues.is_empty(),
                 Kind::UroOff => self.uro_changed,
                 Kind::RssBaseCpu(_) => !self.rss_base.is_empty(),
@@ -3462,6 +3481,9 @@ fn compute_reason(t: &Tweak) -> Option<&'static str> {
     if matches!(t.kind, Kind::DefenderExclusion | Kind::DefenderLight | Kind::DefenderProcess) && DEFENDER_OFF.load(std::sync::atomic::Ordering::SeqCst) {
         return Some("Not available: Windows Defender isn't running on this PC (another antivirus is in charge). Add THE FINALS to that antivirus' exclusions instead.");
     }
+    if matches!(t.kind, Kind::SteamOverlayFinals) && crate::steam::finals_configs().is_empty() {
+        return Some("Not available: no Steam account on this PC has THE FINALS (only the Steam version has this setting).");
+    }
     if t.id == "power_mode_best" && active_plan().is_some_and(|p| p != BALANCED_PLAN) {
         return Some("Not needed: Windows only has the power mode slider on the Balanced plan. Your power plan (e.g. Ultimate Performance) already decides the CPU speed, and the CPU boost tweaks above cover the rest.");
     }
@@ -4187,6 +4209,11 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::LastAccessOff => last_access().is_some_and(|v| v == 1 || v == 3),
         Kind::TcpAutotune => tcp_autotune().is_some_and(|v| v == "normal"),
         Kind::CompatClean => finals.as_ref().is_none_or(|f| compat_entries(f).is_empty()),
+        Kind::SteamOverlayFinals => {
+            let cfgs = crate::steam::finals_configs();
+            !cfgs.is_empty()
+                && cfgs.iter().all(|f| std::fs::read_to_string(f).ok().and_then(|t| crate::steam::get(&t, &crate::steam::app_path(), crate::steam::OVERLAY_KEY)).as_deref() == Some("0"))
+        }
         Kind::TasksOff(list) => {
             let st = task_states(list);
             !st.is_empty() && st.iter().all(|(_, enabled)| !enabled)
@@ -4471,6 +4498,7 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
         Kind::DefenderLight if defender_scan().is_none() && b.defender_scan.is_none() => return Status::Unsupported,
         Kind::RssOn if rss_states().is_empty() && b.rss.is_empty() => return Status::Unsupported,
         Kind::CompatClean if finals.is_none() && b.compat.is_empty() => return Status::Unsupported,
+        Kind::SteamOverlayFinals if b.steam_overlay.is_empty() && crate::steam::finals_configs().is_empty() => return Status::Unsupported,
         Kind::TcpAutotune if tcp_autotune().is_none() && b.tcp_autotune_old.is_none() => return Status::Unsupported,
         // several boosts share the task backup list: only this boost's own tasks count
         Kind::TasksOff(list) if task_states(list).is_empty() && !list.iter().any(|(p, n)| b.tasks.iter().any(|k| *k == format!("{p}|{n}"))) => {
@@ -4610,6 +4638,31 @@ fn apply_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<()
             }
         }
         Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff | Kind::MmAgentOff(_) | Kind::FlowControlOff | Kind::UroOff | Kind::RssBaseCpu(_) | Kind::RscOff | Kind::LsoOff | Kind::PacketCoalescingOff | Kind::RssQueuesMax => apply_extra(t, b)?,
+        Kind::SteamOverlayFinals => {
+            use crate::steam;
+            if steam::steam_running() {
+                return Err("close Steam completely first (right-click its tray icon > Exit): Steam saves this setting when it exits and would undo the change".into());
+            }
+            let cfgs = steam::finals_configs();
+            if cfgs.is_empty() {
+                return Err("no Steam account on this PC has THE FINALS".into());
+            }
+            for f in cfgs {
+                let text = std::fs::read_to_string(&f).map_err(|e| format!("couldn't read {}: {e}", f.display()))?;
+                let key = f.to_string_lossy().into_owned();
+                if !b.steam_overlay.iter().any(|(p, _)| *p == key) {
+                    // a full copy of the file before the first change, next to the backup
+                    let acct = f.parent().and_then(|c| c.parent()).and_then(|a| a.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let _ = std::fs::create_dir_all(data_dir());
+                    let _ = std::fs::copy(&f, data_dir().join(format!("steam_localconfig_{acct}.vdf")));
+                    let old = steam::get(&text, &steam::app_path(), steam::OVERLAY_KEY).unwrap_or_default();
+                    b.steam_overlay.push((key, old));
+                    b.save();
+                }
+                let new = steam::set(&text, &steam::app_path(), steam::OVERLAY_KEY, Some("0")).ok_or("Steam's settings file doesn't look as expected (no per-game section), nothing was changed")?;
+                steam::write(&f, &new)?;
+            }
+        }
         Kind::CompatClean => {
             let f = finals.as_ref().ok_or("THE FINALS was not found. Enter its folder in THE FINALS tab.")?;
             for (root, name, old, cleaned) in compat_entries(f) {
@@ -5295,6 +5348,22 @@ fn revert_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(
                 None => dx_set(key, Some(off))?,
             }
             b.dx.remove(t.id);
+        }
+        Kind::SteamOverlayFinals => {
+            use crate::steam;
+            if steam::steam_running() {
+                return Err("close Steam completely first (right-click its tray icon > Exit): Steam saves this setting when it exits and would undo the change".into());
+            }
+            restore_list(
+                &mut b.steam_overlay,
+                |(p, _)| !std::path::Path::new(p).exists(),
+                |(p, old)| {
+                    let f = std::path::Path::new(p);
+                    let text = std::fs::read_to_string(f).map_err(|e| format!("couldn't read {p}: {e}"))?;
+                    let new = steam::set(&text, &steam::app_path(), steam::OVERLAY_KEY, if old.is_empty() { None } else { Some(old.as_str()) }).ok_or("Steam's settings file doesn't look as expected")?;
+                    steam::write(f, &new)
+                },
+            )?;
         }
         Kind::CompatClean => {
             for (key, old) in std::mem::take(&mut b.compat) {

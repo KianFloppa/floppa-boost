@@ -4,11 +4,13 @@
 mod adlx;
 mod apps;
 mod checks;
+mod crashes;
 mod clean;
 mod clip;
 mod finals_settings;
 mod reg;
 mod run;
+mod steam;
 mod startup;
 mod tweaks;
 mod update;
@@ -16,7 +18,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new look: calmer system-utility design with a side menu, one blue accent, softer cards and labels, plain Good/Check/Fix status words. Driver rows only show the version, no update advice. Small fixes and faster Overview.";
+pub const WHATS_NEW: &str = "THE FINALS now has its own Game info and Game settings pages and its own boost category. New: recent game crashes (from the game's own crash reports, with a copy button for Embark support) and an optional Steam overlay off for THE FINALS only.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

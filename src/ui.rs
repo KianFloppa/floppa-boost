@@ -74,6 +74,7 @@ enum Tab {
     Overview,
     Boost,
     Clean,
+    FinalsInfo,
     Finals,
     Startup,
 }
@@ -166,6 +167,9 @@ pub struct App {
     gs_edit: Option<crate::finals_settings::Ini>,
     gs_comp: Option<crate::finals_settings::Ini>,
     gs_loaded: bool,
+    /// THE FINALS crash reports, read when Game info is first opened
+    crashes: Option<Vec<crate::crashes::Crash>>,
+    crashes_all: bool,
     gs_confirm_comp: bool,
     /// file state read when loading or saving, not every frame: (exists, minutes since change, read-only), newest backup
     gs_info: (bool, Option<u64>, bool),
@@ -193,7 +197,8 @@ impl Show {
     }
 }
 
-const CATS: [tweaks::Category; 8] = [
+const CATS: [tweaks::Category; 9] = [
+    tweaks::Category::Finals,
     tweaks::Category::Gaming,
     tweaks::Category::Power,
     tweaks::Category::Input,
@@ -306,6 +311,8 @@ impl App {
             gs_edit: None,
             gs_comp: None,
             gs_loaded: false,
+            crashes: None,
+            crashes_all: false,
             gs_confirm_comp: false,
             gs_info: (false, None, false),
             gs_backup: None,
@@ -977,78 +984,19 @@ impl App {
             check_row(ui, Some(self.pagefile_on), false, if self.pagefile_on { "Page file is on" } else { "Page file is switched OFF" }, if self.pagefile_on { "" } else { "Unreal Engine games can crash without it: set it back to \"Automatically manage\" in System > Advanced > Performance > Virtual memory" });
 
             ui.add_space(10.0);
-            ui.label(RichText::new("THE FINALS ready?").strong().size(16.0).color(HEAD));
-            let mi_running = self.req.memory_integrity_running;
-            let (mi_ok, mi_warn, mi_text, mi_tip) = match (self.req.memory_integrity, mi_running) {
-                (_, Some(true)) => (Some(true), false, "Memory Integrity running", ""),
-                (true, Some(false)) if self.mi_blocked().is_some() || self.stuck.iter().any(|k| k == "memory_integrity") => (Some(false), true, "Memory Integrity is switched on, but Windows doesn't start it", ""),
-                (true, Some(false)) => (Some(false), true, "Memory Integrity is switched on but not running yet", ""),
-                (true, None) => (Some(true), false, "Memory Integrity switched on", ""),
-                (false, _) => (Some(false), true, "Memory Integrity is off", "Embark's help page (Feb 2026) lists it as required, but your game starts, so it isn't enforced on your PC right now. If you ever get a TFAV024/027 error, turn it on in Core isolation"),
-            };
-            let mi_note = if self.mi_waiting() { self.mi_note() } else { mi_tip.to_string() };
-            check_row(ui, mi_ok, mi_warn, mi_text, &mi_note);
-            if mi_ok != Some(true) && ui.small_button("Open Core isolation").clicked() {
-                open("windowsdefender://coreisolation");
-            }
-            if let Some(ts) = self.req.test_signing {
-                check_row(ui, Some(!ts), false, if ts { "Driver test-signing mode is ON" } else { "Driver signature enforcement on" }, if ts { "the Elytra anti-cheat needs it off: run \"bcdedit /set testsigning off\" as admin and restart" } else { "" });
-            }
-            if let Some(kd) = self.req.kernel_debugger {
-                check_row(ui, Some(!kd), false, if kd { "Kernel debugging is ON" } else { "Kernel debugging off" }, if kd { "the Elytra anti-cheat needs it off: run \"bcdedit /debug off\" as admin and restart" } else { "" });
-            }
-            check_row(ui, self.req.secure_boot, false, "Secure Boot on (required if your PC supports it)", "");
-            let found = match &self.finals {
-                Some(f) => format!("Game found: {}", f.display()),
-                None => "Game not found: paste its folder in THE FINALS tab".into(),
-            };
-            check_row(ui, Some(self.finals.is_some()), false, &found, "");
-            let (comp, checked) = self.game_compressed;
-            let job = self.decompress_job.lock().map(|j| j.clone()).unwrap_or(None);
-            match job {
-                Some(None) => {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spinner();
-                        ui.label("Unpacking THE FINALS' game files (can take several minutes, keep the game closed)...");
-                    });
+            ui.label(RichText::new("THE FINALS").strong().size(16.0).color(HEAD));
+            let open_items = self.finals_attention();
+            ui.horizontal_wrapped(|ui| {
+                if open_items.is_empty() {
+                    check_row(ui, Some(true), false, "Ready to play: anti-cheat requirements met, game found", "");
+                } else {
+                    check_row(ui, Some(false), true, &format!("{} to check: {}", plural(open_items.len(), "thing", "things"), open_items.join(", ")), "");
                 }
-                Some(Some(r)) => {
-                    if let Ok(mut j) = self.decompress_job.lock() {
-                        *j = None;
-                    }
-                    match r {
-                        Ok(()) => self.say("THE FINALS' files are no longer compressed.", true),
-                        Err(e) => self.say(format!("Unpacking failed: {e}"), false),
-                    }
-                    self.game_compressed = self.finals.as_ref().map(|f| checks::game_files_compressed(f)).unwrap_or((0, 0));
+                if ui.small_button("Open game info").clicked() {
+                    self.tab = Tab::FinalsInfo;
+                    self.req = tweaks::requirements();
                 }
-                None if comp > 0 => {
-                    check_row(ui, Some(false), false, &format!("{comp} of {checked} THE FINALS game files are compressed"), "the CPU has to unpack them while the map streams in, which causes stutters");
-                    if let Some(f) = self.finals.clone() {
-                        if ui.add_enabled(!self.busy_ui(), egui::Button::new("Unpack the game files (game closed)")).clicked() {
-                            let slot = self.decompress_job.clone();
-                            if let Ok(mut j) = slot.lock() {
-                                *j = Some(None);
-                            }
-                            let c = ctx.clone();
-                            std::thread::spawn(move || {
-                                let r = checks::decompress_game(&f);
-                                if let Ok(mut j) = slot.lock() {
-                                    *j = Some(Some(r));
-                                }
-                                c.request_repaint();
-                            });
-                        }
-                    }
-                }
-                None => {}
-            }
-            let game_drive = self.finals.as_ref().and_then(|p| p.to_string_lossy().chars().next()).map(|c| c.to_ascii_uppercase());
-            if let (Some(gd), Some(sl)) = (game_drive, &self.slow_result) {
-                if sl.bus.iter().any(|(l, b)| *l == gd && b.eq_ignore_ascii_case("USB")) {
-                    check_row(ui, Some(false), false, &format!("THE FINALS is on an external USB drive ({gd}:)"), "USB drives are slower and can sleep: move the game to an internal SSD (Steam > Properties > Installed Files > Move install folder)");
-                }
-            }
+            });
             let on_startup = self.startup.iter().filter(|a| a.enabled).count();
             ui.horizontal_wrapped(|ui| {
                 ui.add_space(70.0);
@@ -1092,7 +1040,26 @@ impl App {
         ui.label(RichText::new("Floppa Boost").strong().size(19.0).color(HEAD));
         ui.label(RichText::new(format!("Version {}", crate::VERSION)).small().weak());
         ui.add_space(18.0);
-        for (t, name) in [(Tab::Overview, "Overview"), (Tab::Boost, "Boost"), (Tab::Clean, "Clean up"), (Tab::Finals, "THE FINALS"), (Tab::Startup, "Startup and apps")] {
+        // (page, name, indent); None = a group heading
+        let items: [(Option<Tab>, &str, f32); 7] = [
+            (Some(Tab::Overview), "Overview", 0.0),
+            (Some(Tab::Boost), "Boost", 0.0),
+            (Some(Tab::Clean), "Clean up", 0.0),
+            (Some(Tab::Startup), "Startup and apps", 0.0),
+            (None, "THE FINALS", 0.0),
+            (Some(Tab::FinalsInfo), "Game info", 12.0),
+            (Some(Tab::Finals), "Game settings", 12.0),
+        ];
+        for (t, name, indent) in items {
+            let Some(t) = t else {
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(14.0);
+                    ui.label(RichText::new(name).small().strong().color(Color32::from_rgb(140, 148, 162)));
+                });
+                ui.add_space(2.0);
+                continue;
+            };
             let sel = self.tab == t;
             let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 36.0), egui::Sense::click());
             let p = ui.painter();
@@ -1103,7 +1070,7 @@ impl App {
                 p.rect_filled(rect, 7.0, Color32::from_rgb(38, 42, 50));
             }
             p.text(
-                rect.left_center() + egui::vec2(14.0, 0.0),
+                rect.left_center() + egui::vec2(14.0 + indent, 0.0),
                 egui::Align2::LEFT_CENTER,
                 name,
                 egui::FontId::proportional(14.5),
@@ -1117,7 +1084,7 @@ impl App {
                 if t == Tab::Clean && self.clean_sizes.is_none() {
                     self.start_clean_scan(ui.ctx());
                 }
-                if t == Tab::Finals || t == Tab::Overview {
+                if t == Tab::Finals || t == Tab::FinalsInfo || t == Tab::Overview {
                     self.req = tweaks::requirements();
                 }
             }
@@ -1611,8 +1578,12 @@ impl App {
         }
     }
 
-    fn finals_tab(&mut self, ui: &mut egui::Ui) {
+    /// THE FINALS > Game info: where the game is, whether it can start, recent crashes, what is left out
+    fn finals_info_tab(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
         egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.label(RichText::new("THE FINALS: game info").strong().size(20.0).color(HEAD));
+            ui.add_space(6.0);
             ui.label(RichText::new("Game location").strong().size(16.0).color(HEAD));
             match &self.finals {
                 Some(f) => {
@@ -1655,32 +1626,11 @@ impl App {
                 }
             });
 
+
             ui.add_space(10.0);
-            ui.label(RichText::new("Anti-cheat requirements").strong().size(16.0).color(HEAD));
-            ui.label("THE FINALS will not start (System Integrity Violation) unless these are on. Embark Help Center, updated 2026-02-16.");
-            let row = |ui: &mut egui::Ui, name: &str, ok: Option<bool>, note: &str| {
-                ui.horizontal_wrapped(|ui| {
-                    let (t, c) = match ok {
-                        Some(true) => ("On", ACCENT),
-                        Some(false) => ("Off", RED),
-                        None => ("Not supported", Color32::GRAY),
-                    };
-                    badge(ui, t, c);
-                    ui.label(RichText::new(name).strong());
-                    ui.label(RichText::new(note).weak());
-                });
-            };
-            row(ui, "Memory Integrity (Core isolation)", Some(self.req.memory_integrity_running.unwrap_or(self.req.memory_integrity)), "listed as required by Embark");
-            if self.mi_waiting() {
-                ui.label(RichText::new(format!("Switched on in Windows Security but not running: {}", self.mi_note())).small().color(AMBER));
-            }
-            if let Some(ts) = self.req.test_signing {
-                row(ui, "Driver signature enforcement", Some(!ts), "required by the Elytra anti-cheat");
-            }
-            if let Some(kd) = self.req.kernel_debugger {
-                row(ui, "Kernel debugging off", Some(!kd), "required by the Elytra anti-cheat");
-            }
-            row(ui, "Secure Boot", self.req.secure_boot, "required if your PC supports it");
+            ui.label(RichText::new("Ready to play").strong().size(16.0).color(HEAD));
+            ui.label(RichText::new("THE FINALS will not start (System Integrity Violation) unless the anti-cheat requirements are met. Embark Help Center, updated 2026-02-16.").small().weak());
+            self.finals_ready(ui, &ctx);
             ui.horizontal_wrapped(|ui| {
                 if ui.button("Open Core isolation settings").clicked() {
                     open("windowsdefender://coreisolation");
@@ -1693,6 +1643,44 @@ impl App {
                 ui.colored_label(AMBER, "Secure Boot can only be switched on in your BIOS/UEFI. Floppa Boost never touches the BIOS.");
             }
 
+
+            self.crash_list(ui);
+            ui.add_space(10.0);
+            ui.label(RichText::new("Left out on purpose").strong().size(16.0).color(HEAD));
+            for (name, why) in [
+                ("Memory Integrity / VBS off", "the most common \"FPS tweak\", but THE FINALS requires it ON"),
+                ("Virtual Machine Platform off", "part of Core isolation, which THE FINALS requires"),
+                ("High / Realtime priority, CPU affinity tools", "can starve audio, voice chat and input; tools that change the running game are blocked by the anti-cheat. Only the gentle \"above normal\" option is offered (Boost tab, optional)"),
+                ("bcdedit / HPET / timer resolution tweaks", "change boot settings the new anti-cheat checks (Elytra needs kernel debugging off and driver signing on), no reliable gain"),
+                ("Nagle / TCP tweaks, NetworkThrottlingIndex", "THE FINALS uses UDP, these do nothing for it"),
+                ("Debloat, services off, Defender off", "risky, can break Windows Update or the anti-cheat, no proven FPS gain"),
+                ("NVIDIA Profile Inspector tweaks", "explicitly banned while playing THE FINALS"),
+            ] {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(name).strong());
+                    ui.label(RichText::new(format!("- {why}")).weak());
+                });
+            }
+            ui.add_space(10.0);
+            ui.label(RichText::new("Good to know").strong().size(16.0).color(HEAD));
+            ui.label("Floppa Boost only changes Windows settings. It does not need to stay open while you play, so close it before starting the game.");
+            ui.label("Embark's rules list \"custom overlays\" and overclocking software among third-party tools that can be flagged. Close those before playing THE FINALS.");
+        });
+    }
+
+    /// THE FINALS > Game settings: the game's own settings file, the Windows boosts for the game, the shader cache reset
+    fn finals_tab(&mut self, ui: &mut egui::Ui) {
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.label(RichText::new("THE FINALS: game settings").strong().size(20.0).color(HEAD));
+            self.game_settings(ui);
+
+            ui.add_space(10.0);
+            ui.label(RichText::new("Windows settings for THE FINALS").strong().size(16.0).color(HEAD));
+            ui.label(RichText::new("The boosts that only concern THE FINALS. They are the same switches as in the Boost tab (category THE FINALS).").small().weak());
+            let members: Vec<usize> = (0..self.tweaks.len()).filter(|&i| self.tweaks[i].category == tweaks::Category::Finals).collect();
+            for i in members {
+                self.boost_row(ui, i, true);
+            }
             ui.add_space(10.0);
             ui.label(RichText::new("Shader cache reset (Embark's stutter fix)").strong().size(16.0).color(HEAD));
             ui.label("Embark's help page for stuttering and freezing: with the game closed, delete your graphics driver's shader cache and Windows' DirectX Shader Cache. Use it when stutter starts after a driver or game update. The first match afterwards loads shaders longer, then it's smooth again.");
@@ -1729,29 +1717,164 @@ impl App {
                 }
             }
 
-            self.game_settings(ui);
-
-            ui.add_space(10.0);
-            ui.label(RichText::new("Left out on purpose").strong().size(16.0).color(HEAD));
-            for (name, why) in [
-                ("Memory Integrity / VBS off", "the most common \"FPS tweak\", but THE FINALS requires it ON"),
-                ("Virtual Machine Platform off", "part of Core isolation, which THE FINALS requires"),
-                ("High / Realtime priority, CPU affinity tools", "can starve audio, voice chat and input; tools that change the running game are blocked by the anti-cheat. Only the gentle \"above normal\" option is offered (Boost tab, optional)"),
-                ("bcdedit / HPET / timer resolution tweaks", "change boot settings the new anti-cheat checks (Elytra needs kernel debugging off and driver signing on), no reliable gain"),
-                ("Nagle / TCP tweaks, NetworkThrottlingIndex", "THE FINALS uses UDP, these do nothing for it"),
-                ("Debloat, services off, Defender off", "risky, can break Windows Update or the anti-cheat, no proven FPS gain"),
-                ("NVIDIA Profile Inspector tweaks", "explicitly banned while playing THE FINALS"),
-            ] {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(name).strong());
-                    ui.label(RichText::new(format!("- {why}")).weak());
-                });
-            }
-            ui.add_space(10.0);
-            ui.label(RichText::new("Good to know").strong().size(16.0).color(HEAD));
-            ui.label("Floppa Boost only changes Windows settings. It does not need to stay open while you play, so close it before starting the game.");
-            ui.label("Embark's rules list \"custom overlays\" and overclocking software among third-party tools that can be flagged. Close those before playing THE FINALS.");
         });
+    }
+
+    /// THE FINALS > Game info: crash reports the game left behind (read only)
+    fn crash_list(&mut self, ui: &mut egui::Ui) {
+        use crate::crashes;
+        if self.crashes.is_none() {
+            self.crashes = Some(crashes::scan());
+        }
+        ui.add_space(10.0);
+        ui.label(RichText::new("Recent game crashes").strong().size(16.0).color(HEAD));
+        ui.label(RichText::new("Read from the crash reports THE FINALS saves itself (%LOCALAPPDATA%\\Discovery\\Saved\\Crashes). Useful for a support ticket at Embark: they ask for the time, the game version and the crash folder.").small().weak());
+        let list = self.crashes.clone().unwrap_or_default();
+        let off = crashes::utc_offset();
+        if list.is_empty() {
+            check_row(ui, Some(true), false, "No crash reports found", "");
+        } else {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+            let week = list.iter().filter(|c| now - c.unix < 7 * 86_400).count();
+            let newest_ver = list[0].version.clone();
+            let on_ver = list.iter().filter(|c| c.version == newest_ver).count();
+            card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal_wrapped(|ui| {
+                    badge(ui, &format!("{week} in the last 7 days"), if week >= 3 { AMBER } else { BLUE });
+                    badge(ui, &format!("{on_ver} on game version {newest_ver}"), BLUE);
+                    badge(ui, &format!("{} reports in total", list.len()), Color32::from_rgb(140, 148, 162));
+                });
+                ui.add_space(4.0);
+                let shown = if self.crashes_all { list.len() } else { list.len().min(6) };
+                egui::Grid::new("crash_grid").num_columns(3).spacing([18.0, 6.0]).striped(false).show(ui, |ui| {
+                    for c in &list[..shown] {
+                        ui.label(crashes::local(c.unix, off));
+                        ui.label(RichText::new(format!("v{}", c.version)).weak());
+                        ui.label(&c.kind).on_hover_text(&c.detail);
+                        ui.end_row();
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    if list.len() > 6 && ui.small_button(if self.crashes_all { "Show fewer" } else { "Show all" }).clicked() {
+                        self.crashes_all = !self.crashes_all;
+                    }
+                    if ui.small_button("Open crash folder").clicked() {
+                        open(&crashes::folder().to_string_lossy());
+                    }
+                    if ui.small_button("Copy newest for a support ticket").clicked() {
+                        let c = &list[0];
+                        let text = format!("THE FINALS crash\nTime: {} (UTC{:+})\nGame version: {}\nType: {}\nError: {}\nReport folder: {}", crashes::local(c.unix, off), off / 3600, c.version, c.kind, c.detail, c.folder.display());
+                        ui.ctx().copy_text(text);
+                        self.say("Newest crash copied: paste it into your ticket at Embark's help center", true);
+                    }
+                    if ui.small_button("Check again").clicked() {
+                        self.crashes = None;
+                    }
+                });
+            });
+        }
+    }
+
+    /// the "Ready to play" rows (anti-cheat requirements, game found, compressed files, USB drive)
+    fn finals_ready(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+            let mi_running = self.req.memory_integrity_running;
+            let (mi_ok, mi_warn, mi_text, mi_tip) = match (self.req.memory_integrity, mi_running) {
+                (_, Some(true)) => (Some(true), false, "Memory Integrity running", ""),
+                (true, Some(false)) if self.mi_blocked().is_some() || self.stuck.iter().any(|k| k == "memory_integrity") => (Some(false), true, "Memory Integrity is switched on, but Windows doesn't start it", ""),
+                (true, Some(false)) => (Some(false), true, "Memory Integrity is switched on but not running yet", ""),
+                (true, None) => (Some(true), false, "Memory Integrity switched on", ""),
+                (false, _) => (Some(false), true, "Memory Integrity is off", "Embark's help page (Feb 2026) lists it as required, but your game starts, so it isn't enforced on your PC right now. If you ever get a TFAV024/027 error, turn it on in Core isolation"),
+            };
+            let mi_note = if self.mi_waiting() { self.mi_note() } else { mi_tip.to_string() };
+            check_row(ui, mi_ok, mi_warn, mi_text, &mi_note);
+            if mi_ok != Some(true) && ui.small_button("Open Core isolation").clicked() {
+                open("windowsdefender://coreisolation");
+            }
+            if let Some(ts) = self.req.test_signing {
+                check_row(ui, Some(!ts), false, if ts { "Driver test-signing mode is ON" } else { "Driver signature enforcement on" }, if ts { "the Elytra anti-cheat needs it off: run \"bcdedit /set testsigning off\" as admin and restart" } else { "" });
+            }
+            if let Some(kd) = self.req.kernel_debugger {
+                check_row(ui, Some(!kd), false, if kd { "Kernel debugging is ON" } else { "Kernel debugging off" }, if kd { "the Elytra anti-cheat needs it off: run \"bcdedit /debug off\" as admin and restart" } else { "" });
+            }
+            check_row(ui, self.req.secure_boot, false, "Secure Boot on (required if your PC supports it)", "");
+            let found = match &self.finals {
+                Some(f) => format!("Game found: {}", f.display()),
+                None => "Game not found: paste its folder in THE FINALS tab".into(),
+            };
+            check_row(ui, Some(self.finals.is_some()), false, &found, "");
+            let (comp, checked) = self.game_compressed;
+            let job = self.decompress_job.lock().map(|j| j.clone()).unwrap_or(None);
+            match job {
+                Some(None) => {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spinner();
+                        ui.label("Unpacking THE FINALS' game files (can take several minutes, keep the game closed)...");
+                    });
+                }
+                Some(Some(r)) => {
+                    if let Ok(mut j) = self.decompress_job.lock() {
+                        *j = None;
+                    }
+                    match r {
+                        Ok(()) => self.say("THE FINALS' files are no longer compressed.", true),
+                        Err(e) => self.say(format!("Unpacking failed: {e}"), false),
+                    }
+                    self.game_compressed = self.finals.as_ref().map(|f| checks::game_files_compressed(f)).unwrap_or((0, 0));
+                }
+                None if comp > 0 => {
+                    check_row(ui, Some(false), false, &format!("{comp} of {checked} THE FINALS game files are compressed"), "the CPU has to unpack them while the map streams in, which causes stutters");
+                    if let Some(f) = self.finals.clone() {
+                        if ui.add_enabled(!self.busy_ui(), egui::Button::new("Unpack the game files (game closed)")).clicked() {
+                            let slot = self.decompress_job.clone();
+                            if let Ok(mut j) = slot.lock() {
+                                *j = Some(None);
+                            }
+                            let c = ctx.clone();
+                            std::thread::spawn(move || {
+                                let r = checks::decompress_game(&f);
+                                if let Ok(mut j) = slot.lock() {
+                                    *j = Some(Some(r));
+                                }
+                                c.request_repaint();
+                            });
+                        }
+                    }
+                }
+                None => {}
+            }
+            let game_drive = self.finals.as_ref().and_then(|p| p.to_string_lossy().chars().next()).map(|c| c.to_ascii_uppercase());
+            if let (Some(gd), Some(sl)) = (game_drive, &self.slow_result) {
+                if sl.bus.iter().any(|(l, b)| *l == gd && b.eq_ignore_ascii_case("USB")) {
+                    check_row(ui, Some(false), false, &format!("THE FINALS is on an external USB drive ({gd}:)"), "USB drives are slower and can sleep: move the game to an internal SSD (Steam > Properties > Installed Files > Move install folder)");
+                }
+            }
+    }
+
+    /// short names of what keeps THE FINALS from being "ready to play" (Overview summary)
+    fn finals_attention(&self) -> Vec<&'static str> {
+        let mut v = Vec::new();
+        if self.req.memory_integrity_running != Some(true) && !self.req.memory_integrity {
+            v.push("Memory Integrity off");
+        } else if self.req.memory_integrity_running == Some(false) {
+            v.push("Memory Integrity not running");
+        }
+        if self.req.test_signing == Some(true) {
+            v.push("test-signing on");
+        }
+        if self.req.kernel_debugger == Some(true) {
+            v.push("kernel debugging on");
+        }
+        if self.req.secure_boot == Some(false) {
+            v.push("Secure Boot off");
+        }
+        if self.finals.is_none() {
+            v.push("game not found");
+        }
+        if self.game_compressed.0 > 0 {
+            v.push("game files compressed");
+        }
+        v
     }
 
     fn gs_load(&mut self) {
@@ -2787,6 +2910,7 @@ impl eframe::App for App {
             Tab::Boost => self.boost_tab(ui),
             Tab::Clean => self.clean_tab(ui),
             Tab::Finals => self.finals_tab(ui),
+            Tab::FinalsInfo => self.finals_info_tab(ui),
             Tab::Startup => self.startup_tab(ui),
         });
 

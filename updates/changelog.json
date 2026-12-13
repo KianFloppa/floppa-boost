@@ -1,5 +1,10 @@
 [
  {
+  "version": "0.87.0",
+  "date": "2026-12-13",
+  "notes": "0.87.0: THE FINALS group (Game info, Game settings), THE FINALS boost category, Steam overlay off, recent crashes"
+ },
+ {
   "version": "0.86.0",
   "date": "2026-12-13",
   "notes": "0.86.0: calmer system-utility look, check rows, code cleanup"
