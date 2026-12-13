@@ -18,7 +18,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "two new optional Wi-Fi boosts (all antennas awake, fastest band), more Windows maintenance programs yield to the game, and the Steam overlay boost is now marked not recommended (you lose the overlay in THE FINALS).";
+pub const WHATS_NEW: &str = "two new optional boosts (Xbox cloud-save sync tasks off, Family Safety background tasks off) and three more telemetry tasks in Telemetry scheduled tasks off.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

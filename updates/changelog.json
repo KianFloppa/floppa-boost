@@ -1,5 +1,10 @@
 [
  {
+  "version": "0.89.0",
+  "date": "2026-12-13",
+  "notes": "0.89.0: Xbox save sync and Family Safety tasks off, more telemetry tasks"
+ },
+ {
   "version": "0.88.0",
   "date": "2026-12-13",
   "notes": "0.88.0: Wi-Fi MIMO and band boosts, more background workers yield, Steam overlay marked not recommended"

@@ -1,7 +1,7 @@
 {
-  "version": "0.88.0",
-  "sha256": "c21a2b53fdc52af90ac0302b6e23d2ceb5a4d71de0d300367a6868edbb2ad2b7",
+  "version": "0.89.0",
+  "sha256": "8b452e96b0d64f620d38a839771fe6e8b82e587592bb6c7680f20eeba785504f",
   "file": "FloppaBoost.exe",
-  "notes": "0.88.0: Wi-Fi MIMO and band boosts, more background workers yield, Steam overlay marked not recommended",
+  "notes": "0.89.0: Xbox save sync and Family Safety tasks off, more telemetry tasks",
   "date": "2026-12-13"
 }

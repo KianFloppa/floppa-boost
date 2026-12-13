@@ -1350,7 +1350,7 @@ pub fn all() -> Vec<Tweak> {
         Tweak {
             id: "telemetry_tasks_off",
             name: "Telemetry scheduled tasks off",
-            desc: "Disables the background tasks that scan your PC and send compatibility and usage data: Microsoft Compatibility Appraiser (CompatTelRunner.exe, known for sudden CPU spikes), CEIP Consolidator / USB CEIP, feedback (SIUF) and error-report queue tasks. Only tasks that exist on your build are touched. Monthly security updates are not affected.",
+            desc: "Disables the background tasks that scan your PC and send compatibility and usage data: Microsoft Compatibility Appraiser (CompatTelRunner.exe, known for sudden CPU spikes), CEIP Consolidator / USB CEIP, the device census tasks (Device Information, they start DeviceCensus.exe), the network-info collector for CEIP (NetTrace GatherNetworkInfo), feedback (SIUF) and error-report queue tasks. Only tasks that exist on your build are touched. Monthly security updates are not affected.",
             category: Category::Privacy,
             impact: Impact::Medium,
             restart: false,
@@ -1365,6 +1365,39 @@ pub fn all() -> Vec<Tweak> {
                 (r"\Microsoft\Windows\Feedback\Siuf\", "DmClient"),
                 (r"\Microsoft\Windows\Feedback\Siuf\", "DmClientOnScenarioDownload"),
                 (r"\Microsoft\Windows\Windows Error Reporting\", "QueueReporting"),
+                (r"\Microsoft\Windows\Device Information\", "Device"),
+                (r"\Microsoft\Windows\Device Information\", "Device User"),
+                (r"\Microsoft\Windows\NetTrace\", "GatherNetworkInfo"),
+            ]),
+        },
+        Tweak {
+            id: "xbox_save_tasks_off",
+            name: "Xbox cloud-save sync tasks off",
+            desc: "Two scheduled tasks (XblGameSaveTask, XblGameSaveTaskLogon) sync save files of Xbox / Microsoft Store games in the background, at sign-in and when the PC is idle, even if you only play Steam games. Microsoft's own service guidance lists them as fine to disable together with the Xbox Live services. THE FINALS on Steam doesn't use them. Trade-off: Xbox and Game Pass games then sync their cloud saves only while the game runs. Optional.",
+            category: Category::Privacy,
+            impact: Impact::Minimal,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::TasksOff(&[
+                (r"\Microsoft\XblGameSave\", "XblGameSaveTask"),
+                (r"\Microsoft\XblGameSave\", "XblGameSaveTaskLogon"),
+            ]),
+        },
+        Tweak {
+            id: "family_safety_tasks_off",
+            name: "Family Safety background tasks off",
+            desc: "Microsoft Family Safety's scheduled tasks (FamilySafetyMonitor, FamilySafetyRefreshTask and the older FamilySafetyRefresh / FamilySafetyUpload) start at sign-in and refresh in the background, also on PCs with no family account. Only tasks that exist on your build are touched. Trade-off: screen-time limits and activity reports from Microsoft Family Safety stop working on this PC, so leave this off if a family account manages this PC. Optional.",
+            category: Category::Privacy,
+            impact: Impact::Minimal,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::TasksOff(&[
+                (r"\Microsoft\Windows\Shell\", "FamilySafetyMonitor"),
+                (r"\Microsoft\Windows\Shell\", "FamilySafetyRefreshTask"),
+                (r"\Microsoft\Windows\Shell\", "FamilySafetyRefresh"),
+                (r"\Microsoft\Windows\Shell\", "FamilySafetyUpload"),
             ]),
         },
         Tweak {
@@ -5648,6 +5681,8 @@ pub fn mark_restore_point() {
 pub fn trade_off(id: &str) -> Option<&'static str> {
     Some(match id {
         "spooler_off" => "printing stops",
+        "xbox_save_tasks_off" => "Xbox and Game Pass games sync cloud saves only while the game runs",
+        "family_safety_tasks_off" => "Microsoft Family Safety limits and reports stop on this PC",
         "wifi_fast_band" => "5 and 6 GHz Wi-Fi reach less far through walls",
         "wifi_mimo_no_smps" => "a laptop's Wi-Fi uses a little more battery",
         "steam_overlay_finals" => "no Steam overlay in THE FINALS: no Shift+Tab, no Multibucks purchases, no Steam screenshots or recording",

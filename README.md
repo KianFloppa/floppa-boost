@@ -126,6 +126,11 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+### 0.89.0 (2026-12-13)
+- New optional boost **Xbox cloud-save sync tasks off** (XblGameSaveTask, XblGameSaveTaskLogon; Microsoft's service guidance lists them as fine to disable). Trade-off: Xbox / Game Pass games sync cloud saves only while the game runs.
+- New optional boost **Family Safety background tasks off** (FamilySafetyMonitor, FamilySafetyRefreshTask and older names). Trade-off: Microsoft Family Safety limits and reports stop on this PC.
+- **Telemetry scheduled tasks off** now also covers the device census tasks (Device Information) and NetTrace GatherNetworkInfo; it shows as "can be optimized" once so the new tasks get switched off.
+
 ### 0.88.0 (2026-12-13)
 - **THE FINALS: Steam overlay off** is now marked "not recommended": it can raise FPS a little, but you lose the overlay's functions in THE FINALS (Shift+Tab, buying Multibucks, Steam screenshots, Steam game recording).
   It is also left out of "Turn on all".
