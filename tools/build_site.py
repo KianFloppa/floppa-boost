@@ -80,14 +80,14 @@ def asset_v(name):
 
 # ---------------------------------------------------------------- page frame
 
-NAV = [("/features/", "Features"), ("/safety/", "Safety"), ("/patch-notes/", "Patch notes"), ("/stats/", "Stats")]
+NAV = [("/features/", "Features"), ("/safety/", "Safety"), ("/patch-notes/", "Patch notes"), ("/stats/", "Stats"), (GITHUB, "Source code")]
 
 
 def header(path):
-    links = "".join(f'<a href="{h}"{" aria-current=\"page\"" if path == h else ""}>{t}</a>' for h, t in NAV)
+    links = "".join(f'<a href="{h}"{" aria-current=\"page\"" if path == h else ""}{" rel=\"noopener\"" if h.startswith("http") else ""}>{t}</a>' for h, t in NAV)
     dl_cur = ' aria-current="page"' if path == "/download/" else ""
     return f"""<header class="top"><div class="wrap">
-<a class="brand" href="/"><img src="/icon.png" alt="" width="32" height="32">FLOPPA <span>BOOST</span></a>
+<a class="brand" href="/"><img src="/icon.png" alt="" width="32" height="32">Floppa Boost</a>
 <nav aria-label="Main">{links}</nav>
 <a class="top-dl" href="/download/"{dl_cur}>Download</a>
 </div></header>"""
@@ -141,7 +141,7 @@ def page(path, title, desc, main, crumb=None, ld=None, scripts=(), noindex=False
 <meta name="theme-color" content="#1a1d21">
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="alternate" type="application/rss+xml" title="Floppa Boost patch notes" href="/feed.xml">
-<link rel="preload" href="/fonts/chakra-petch-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/atkinson-hyperlegible-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/site.css?v={asset_v('site.css')}">
 {extra_head}{ld_html}<script src="/assets/live.js?v={asset_v('live.js')}" defer></script>
@@ -183,8 +183,9 @@ def home():
 <div class="hero-text">
 <h1>Windows, tuned for THE&nbsp;FINALS.</h1>
 <p class="lede">Floppa Boost turns off the Windows settings that cost frames, cause stutter or add input lag in THE FINALS: power saving, background tasks, telemetry and more. {N} switches, and every one can be switched back.</p>
-<a class="btn-dl" href="/download/">Download for Windows 11</a>
-<p class="meta">Free and open source. Version {VER}, updated {UPDATED}. How much it helps depends on how your PC was set up before.</p>
+<div class="hero-cta"><a class="btn-dl" href="/download/">Download for Windows 11</a><a class="btn-src" href="{GITHUB}" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>Source code</a></div>
+<div class="open"><span>Open source, MIT license</span><span>No account, no ads</span><span>Every change reversible</span></div>
+<p class="meta">Version {VER}, updated {UPDATED}. How much it helps depends on how your PC was set up before.</p>
 </div>
 <div class="app" aria-label="Preview of the Floppa Boost app">
 <div class="app-bar"><img src="/icon.png" alt="" width="18" height="18">Floppa Boost</div>
@@ -423,7 +424,7 @@ def legal():
 <h2>Legal imprint</h2>
 <p>The legal imprint (Impressum) of KianFloppa is at <a href="{IMPRINT}" rel="noopener">mein.online-impressum.de/kianfloppa</a>.</p>
 <h2>License</h2>
-<p>Floppa Boost is free and open source under the <a href="{GITHUB}/blob/main/LICENSE" rel="noopener">MIT license</a>. You may use, copy, change and share it; the license text has to stay with it. The fonts on this site are under the SIL Open Font License (<a href="/fonts/OFL-chakra-petch.txt">Chakra Petch</a>, <a href="/fonts/OFL-atkinson-hyperlegible.txt">Atkinson Hyperlegible</a>).</p>
+<p>Floppa Boost is free and open source under the <a href="{GITHUB}/blob/main/LICENSE" rel="noopener">MIT license</a>. You may use, copy, change and share it; the license text has to stay with it. The font on this site, <a href="/fonts/OFL-atkinson-hyperlegible.txt">Atkinson Hyperlegible</a>, is under the SIL Open Font License.</p>
 <h2>Use at your own risk</h2>
 <p>Floppa Boost changes Windows settings. It saves every old value, makes a restore point and can put everything back, but a PC can still behave differently afterwards. No one outside Embark Studios can guarantee how THE FINALS' anti-cheat treats any tool. Floppa Boost is given away for free; liability is limited as far as the law allows, which for a free gift under German law means intent and gross negligence (&sect; 521 BGB). Nothing here limits liability where the law doesn't allow it.</p>
 <h2>Trademarks</h2>
@@ -487,18 +488,17 @@ def og_image():
         return ImageFont.truetype(b, size)
     img = Image.new("RGB", (1200, 630), "#1a1d21")
     d = ImageDraw.Draw(img)
-    d.rectangle([0, 0, 1200, 8], fill="#00dc5a")
+    d.rectangle([0, 0, 1200, 8], fill="#3874e6")
     icon = Image.open(OUT / "icon.png").convert("RGBA").resize((96, 96), Image.LANCZOS)
     img.paste(icon, (80, 92), icon)
-    big = font("chakra-petch-latin-700-normal.woff2", 64)
-    d.text((196, 104), "FLOPPA", font=big, fill="#eceef0")
-    d.text((196 + d.textlength("FLOPPA ", font=big), 104), "BOOST", font=big, fill="#00dc5a")
-    head = font("chakra-petch-latin-700-normal.woff2", 76)
+    big = font("atkinson-hyperlegible-latin-700-normal.woff2", 64)
+    d.text((196, 106), "Floppa Boost", font=big, fill="#eceef0")
+    head = font("atkinson-hyperlegible-latin-700-normal.woff2", 76)
     d.text((80, 250), "Windows, tuned for", font=head, fill="#eceef0")
     d.text((80, 336), "THE FINALS.", font=head, fill="#eceef0")
     body = font("atkinson-hyperlegible-latin-400-normal.woff2", 34)
-    d.text((80, 470), f"{N} switches, each one reversible. Free and open source.", font=body, fill="#a3abb4")
-    d.text((80, 520), "floppaboost.pages.dev", font=font("atkinson-hyperlegible-latin-700-normal.woff2", 34), fill="#78c8ff")
+    d.text((80, 470), f"{N} switches, each one reversible. Open source (MIT).", font=body, fill="#a3abb4")
+    d.text((80, 520), "floppaboost.pages.dev", font=font("atkinson-hyperlegible-latin-700-normal.woff2", 34), fill="#78a8fa")
     buf = io.BytesIO()
     img.save(buf, "PNG")
     p = OUT / "assets" / "og.png"
