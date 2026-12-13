@@ -1,7 +1,7 @@
 {
   "version": "0.86.0",
-  "sha256": "d9c8b5f24d5250b0412f9b3b25ff972e8b6539389dbe61295cd742a6c9cb6ef0",
+  "sha256": "d9726c9bd5f5d5e893670c1b701c69cc3df8e8f970d1a814265f1bef581bbffa",
   "file": "FloppaBoost.exe",
-  "notes": "0.86.0: calmer system-utility look (side menu, blue accent, cards)",
+  "notes": "0.86.0: calmer system-utility look, check rows, code cleanup",
   "date": "2026-12-13"
 }

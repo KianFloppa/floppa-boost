@@ -1,4 +1,5 @@
 // PCIe link of the graphics card (checks.rs)
+// @use src/checks.rs Lane
 // @use src/checks.rs pcie_from_lanes
 #[cfg(test)]
 mod lane_tests {

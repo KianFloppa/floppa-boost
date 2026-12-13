@@ -9,7 +9,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 def extract(path, name):
     src = (ROOT / path).read_text(encoding="utf-8")
-    m = re.search(r'^[ \t]*(?:pub(?:\(crate\))? )?(?:fn %s\b|const %s\b|struct %s\b)' % (re.escape(name), re.escape(name), re.escape(name)), src, re.M)
+    m = re.search(r'^[ \t]*(?:pub(?:\(crate\))? )?(?:fn %s\b|const %s\b|struct %s\b|type %s\b)' % ((re.escape(name),) * 4), src, re.M)
     if not m:
         sys.exit(f"{path}: {name} not found (renamed? update the test)")
     i = m.start()
@@ -22,7 +22,7 @@ def extract(path, name):
                 i = prev + 1
             else:
                 break
-    if src[m.start():m.end()].lstrip().startswith(("const", "pub const")):
+    if src[m.start():m.end()].lstrip().startswith(("const", "pub const", "type", "pub type")):
         j = src.index(";\n", i)
         return src[i:j + 1].strip()
     j = src.index("{", i)
