@@ -1,11 +1,12 @@
 # Builds FloppaBoost.exe from this public repository and publishes it as a GitHub release.
 # Every official download (floppaboost.pages.dev and the in-app updater) is this exact file:
 # the release page shows its SHA-256, and anyone can rebuild it from the tagged commit.
-# Runs only for version tags (v1.0.0 ...) and by hand, never on ordinary pushes (Actions minutes, LIMITS.md).
+# Runs when a release (tag v1.0.0 ...) is published and by hand, never on ordinary pushes.
+# The release is created first (with the patch notes); this job builds the exe from that tag and attaches it.
 name: Build and release
 on:
-  push:
-    tags: ["v*"]
+  release:
+    types: [published]
   workflow_dispatch:
 permissions:
   contents: write
@@ -39,14 +40,14 @@ jobs:
           path: |
             FloppaBoost.exe
             FloppaBoost.exe.sha256
-      - name: GitHub release
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Attach to the release
+        if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ github.event.release.tag_name }}
           SHA: ${{ steps.hash.outputs.sha }}
         run: |
-          VER="${TAG#v}"
-          NOTES=$(python3 -c "import json,sys; v=sys.argv[1]; print(next((e['notes'] for e in json.load(open('updates/changelog.json')) if e['version']==v), ''))" "$VER")
-          printf '%s\n\nSHA-256 of FloppaBoost.exe: `%s`\n\nBuilt by GitHub Actions from this tag. Download it from https://floppaboost.pages.dev/download/ or here; the app updates itself.\n' "$NOTES" "$SHA" > notes.md
-          gh release create "$TAG" FloppaBoost.exe FloppaBoost.exe.sha256 --title "Floppa Boost $VER" --notes-file notes.md --verify-tag
+          gh release upload "$TAG" FloppaBoost.exe FloppaBoost.exe.sha256 --clobber
+          gh release view "$TAG" --json body -q .body > notes.md
+          grep -q "$SHA" notes.md || printf '\n\nSHA-256 of FloppaBoost.exe: `%s`\n\nBuilt by GitHub Actions from this tag (run %s).\n' "$SHA" "$GITHUB_RUN_ID" >> notes.md
+          gh release edit "$TAG" --notes-file notes.md
