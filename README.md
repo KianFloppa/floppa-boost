@@ -39,6 +39,12 @@ cargo build --release   # target/x86_64-pc-windows-gnu/release/FloppaBoost.exe
 
 Working on the code: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
+## Support
+
+Floppa Boost is free and open source, with no ads and no account. If it helps you, you can support the work on [Patreon](https://patreon.com/kianfloppa).
+
+More free tools: [Floppa Crosshair](https://floppacrosshair.pages.dev) (crosshair overlay), [Floppa StreamChat](https://floppastreamchat.pages.dev) (Twitch, YouTube, Kick and TikTok chat in one window), [Floppa Chrome](https://floppachrome.pages.dev) (Chrome privacy and speed switches).
+
 ## License
 
 MIT, see [LICENSE](LICENSE). Not affiliated with Embark Studios or Microsoft. THE FINALS is a trademark of Embark Studios AB.
