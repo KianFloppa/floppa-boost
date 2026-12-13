@@ -1,5 +1,10 @@
 [
  {
+  "version": "0.86.0",
+  "date": "2026-12-13",
+  "notes": "0.86.0: calmer system-utility look (side menu, blue accent, cards)"
+ },
+ {
   "version": "0.85.0",
   "date": "2026-12-12",
   "notes": "Fixed: flipping a switch or Revert everything could freeze the window for several seconds; every change now runs in the background. New optional boost: Packet coalescing off. THE FINALS Game settings shows the exact settings file and its state."

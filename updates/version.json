@@ -1,7 +1,7 @@
 {
-  "version": "0.85.0",
-  "sha256": "4d346e4e93195e0a792189cbbfec78d8d830a8d3aa498a3c7b67d0c9a1bbb18b",
+  "version": "0.86.0",
+  "sha256": "d9c8b5f24d5250b0412f9b3b25ff972e8b6539389dbe61295cd742a6c9cb6ef0",
   "file": "FloppaBoost.exe",
-  "notes": "Fixed: flipping a switch or Revert everything could freeze the window for several seconds; every change now runs in the background. New optional boost: Packet coalescing off. THE FINALS Game settings shows the exact settings file and its state.",
-  "date": "2026-12-12"
+  "notes": "0.86.0: calmer system-utility look (side menu, blue accent, cards)",
+  "date": "2026-12-13"
 }

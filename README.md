@@ -20,6 +20,8 @@ On start and then every 30 minutes (or with **Check for updates**) the app check
 
 ## Tabs
 
+The pages are in the side menu on the left.
+
 **Overview** (main page): a system check of every setting Floppa Boost knows about, sorted into:
 - **Already optimized before Floppa Boost**: it was already set well when Floppa Boost first scanned your PC (the date of that first scan is saved in `%APPDATA%\FloppaBoost\first_scan.json`), or you changed it yourself outside the app.
 - **Optimized by Floppa Boost**: changed by the app; your old value is in the backup.
@@ -119,6 +121,14 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 | `build.rs`, `assets/` | Icon, version info, administrator manifest |
 
 ## Changelog
+
+### 0.86.0 (2026-12-13)
+- New look: the app now looks like a normal Windows system utility instead of a neon "gamer" tool.
+  - Side menu on the left (Overview, Boost, Clean up, THE FINALS, Startup and apps) with the app name and version at the top.
+  - Calm dark grey colours with one blue accent for buttons, switches and the selected page; the neon green is gone.
+  - Headings in plain white, status colours (green, amber, red) only where they mean something.
+  - Rounded cards with a soft border, filled pill labels instead of outlined boxes, slightly larger and evenly spaced text.
+- Nothing about the boosts, Clean up or THE FINALS settings changed. Drawn with shapes only, no emoji or symbol glyphs.
 
 ### 0.85.0 (2026-12-12)
 - **Window no longer freezes on a switch (code audit):** a single switch (on without "restore point before every change", and every switch off), "Try again" and "Revert everything" ran apply/revert on the UI thread; boosts that call PowerShell, netsh or DISM froze the window for seconds (Revert everything for minutes). All of them now go through the background batch (`run_batch` / `run_revert`), with progress shown and the same problem list; power-plan carry-over works for switches off too, and Revert everything skips it. The synchronous `set`/`set_inner` are gone.

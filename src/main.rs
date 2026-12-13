@@ -16,7 +16,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "fixed: flipping a switch or Revert everything could freeze the window for several seconds; every change now runs in the background. New optional boost: Packet coalescing off. THE FINALS Game settings shows the exact settings file and its state.";
+pub const WHATS_NEW: &str = "new look: calmer system-utility design with a side menu, one blue accent, softer cards and labels, and clearer text sizes. Nothing about the boosts changed.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

@@ -5,10 +5,69 @@ use eframe::egui::{self, Color32, RichText};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-const ACCENT: Color32 = Color32::from_rgb(0, 220, 90);
-const RED: Color32 = Color32::from_rgb(230, 80, 70);
-const AMBER: Color32 = Color32::from_rgb(235, 180, 60);
-const BLUE: Color32 = Color32::from_rgb(120, 200, 255);
+// calm system-utility palette (0.86.0): one blue accent, muted status colours, neutral headings
+/// "good / done / on" states
+const ACCENT: Color32 = Color32::from_rgb(70, 180, 125);
+const RED: Color32 = Color32::from_rgb(229, 96, 88);
+const AMBER: Color32 = Color32::from_rgb(222, 170, 72);
+/// information, sizes, links
+const BLUE: Color32 = Color32::from_rgb(120, 168, 250);
+/// section and page headings
+const HEAD: Color32 = Color32::from_rgb(236, 238, 242);
+/// primary buttons, selection, focus
+const PRIMARY: Color32 = Color32::from_rgb(56, 116, 230);
+const BG: Color32 = Color32::from_rgb(24, 26, 31);
+const PANEL: Color32 = Color32::from_rgb(30, 33, 39);
+const CARD: Color32 = Color32::from_rgb(36, 39, 46);
+const LINE: Color32 = Color32::from_rgb(52, 56, 65);
+
+/// the app's look: dark neutral greys, rounded cards, one blue accent, readable type
+fn theme(ctx: &egui::Context) {
+    use egui::{FontFamily, FontId, TextStyle};
+    let mut v = egui::Visuals::dark();
+    v.panel_fill = BG;
+    v.window_fill = PANEL;
+    v.extreme_bg_color = Color32::from_rgb(20, 22, 26);
+    v.faint_bg_color = CARD;
+    v.window_stroke = egui::Stroke::new(1.0, LINE);
+    v.window_corner_radius = 10.0.into();
+    v.menu_corner_radius = 8.0.into();
+    v.selection.bg_fill = PRIMARY;
+    v.selection.stroke = egui::Stroke::new(1.0, Color32::WHITE);
+    v.hyperlink_color = BLUE;
+    v.override_text_color = Some(Color32::from_rgb(214, 218, 225));
+    let r: egui::CornerRadius = 7.0.into();
+    v.widgets.noninteractive.bg_fill = CARD;
+    v.widgets.noninteractive.weak_bg_fill = CARD;
+    v.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, LINE);
+    v.widgets.noninteractive.corner_radius = 10.0.into();
+    v.widgets.inactive.bg_fill = Color32::from_rgb(46, 50, 59);
+    v.widgets.inactive.weak_bg_fill = Color32::from_rgb(46, 50, 59);
+    v.widgets.inactive.bg_stroke = egui::Stroke::NONE;
+    v.widgets.inactive.corner_radius = r;
+    v.widgets.hovered.bg_fill = Color32::from_rgb(58, 63, 74);
+    v.widgets.hovered.weak_bg_fill = Color32::from_rgb(58, 63, 74);
+    v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, Color32::from_rgb(80, 86, 98));
+    v.widgets.hovered.corner_radius = r;
+    v.widgets.active.bg_fill = Color32::from_rgb(66, 72, 84);
+    v.widgets.active.weak_bg_fill = Color32::from_rgb(66, 72, 84);
+    v.widgets.active.corner_radius = r;
+    v.widgets.open.corner_radius = r;
+    ctx.set_visuals(v);
+    let mut st = (*ctx.global_style()).clone();
+    st.spacing.item_spacing = egui::vec2(8.0, 7.0);
+    st.spacing.button_padding = egui::vec2(12.0, 5.0);
+    st.spacing.interact_size.y = 28.0;
+    st.text_styles = [
+        (TextStyle::Heading, FontId::new(22.0, FontFamily::Proportional)),
+        (TextStyle::Body, FontId::new(14.5, FontFamily::Proportional)),
+        (TextStyle::Button, FontId::new(14.5, FontFamily::Proportional)),
+        (TextStyle::Small, FontId::new(12.0, FontFamily::Proportional)),
+        (TextStyle::Monospace, FontId::new(13.0, FontFamily::Monospace)),
+    ]
+    .into();
+    ctx.set_global_style(st);
+}
 
 #[derive(PartialEq, Clone, Copy)]
 enum Tab {
@@ -169,9 +228,7 @@ struct CleanJob {
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        let mut v = egui::Visuals::dark();
-        v.selection.bg_fill = Color32::from_rgb(0, 120, 50);
-        cc.egui_ctx.set_visuals(v);
+        theme(&cc.egui_ctx);
         let finals = tweaks::find_finals();
         let mut app = Self {
             tab: Tab::Overview,
@@ -561,7 +618,7 @@ impl App {
     fn overview_tab(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.label(RichText::new("System check").strong().size(20.0).color(ACCENT));
+            ui.label(RichText::new("System check").strong().size(20.0).color(HEAD));
             ui.label(RichText::new(format!("{}   |   first scan {}   |   checked {} s ago", self.win.version, self.first.date, self.scanned_at.elapsed().as_secs())).weak());
             ui.add_space(6.0);
             if self.checking && !self.first_done {
@@ -607,12 +664,12 @@ impl App {
             cards.push((opt_left, "optional extras off", "pick the ones you want", Color32::GRAY));
             stat_grid(ui, &cards);
             ui.add_space(4.0);
-            ui.add(egui::ProgressBar::new(rec_on as f32 / rec_usable.max(1) as f32).text(format!("{rec_on} of {rec_usable} recommended boosts on")).fill(Color32::from_rgb(0, 140, 60)));
+            ui.add(egui::ProgressBar::new(rec_on as f32 / rec_usable.max(1) as f32).text(format!("{rec_on} of {rec_usable} recommended boosts on")).fill(PRIMARY));
             ui.label(RichText::new(format!("Optional extras: {opt_on} of {opt_usable} on. They are smaller or come with a trade-off, so \"Apply recommended\" leaves them alone: switch on the ones you want below, or use \"Turn on all\". All recommended boosts on is the goal, not every switch.")).small().weak());
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
                 let recn = (0..n).filter(|&i| self.tweaks[i].recommended && self.state[i] == Status::Off).count();
-                if ui.add_enabled(recn > 0 && !self.busy_ui(), egui::Button::new(RichText::new(format!("Apply recommended ({recn})")).strong()).fill(Color32::from_rgb(0, 110, 50))).clicked() {
+                if ui.add_enabled(recn > 0 && !self.busy_ui(), egui::Button::new(RichText::new(format!("Apply recommended ({recn})")).strong()).fill(PRIMARY)).clicked() {
                     self.optimize_rest(&ctx);
                 }
                 let all = self.all_todo(false).len();
@@ -665,7 +722,7 @@ impl App {
             }
 
             // ---------- PC checks (read only) ----------
-            ui.label(RichText::new("PC checks").strong().size(16.0).color(ACCENT));
+            ui.label(RichText::new("PC checks").strong().size(16.0).color(HEAD));
             ui.label(RichText::new("Read only: these are checked, never changed.").small().weak());
             let busy = self.slow_busy;
             for d in self.disks.clone() {
@@ -917,7 +974,7 @@ impl App {
             check_row(ui, Some(self.pagefile_on), false, if self.pagefile_on { "Page file is on" } else { "Page file is switched OFF" }, if self.pagefile_on { "" } else { "Unreal Engine games can crash without it: set it back to \"Automatically manage\" in System > Advanced > Performance > Virtual memory" });
 
             ui.add_space(10.0);
-            ui.label(RichText::new("THE FINALS ready?").strong().size(16.0).color(ACCENT));
+            ui.label(RichText::new("THE FINALS ready?").strong().size(16.0).color(HEAD));
             let mi_running = self.req.memory_integrity_running;
             let (mi_ok, mi_warn, mi_text, mi_tip) = match (self.req.memory_integrity, mi_running) {
                 (_, Some(true)) => (Some(true), false, "Memory Integrity running", ""),
@@ -1001,7 +1058,7 @@ impl App {
             let hist = tweaks::history(12);
             if !hist.is_empty() {
                 ui.add_space(10.0);
-                ui.label(RichText::new("Recent changes").strong().size(16.0).color(ACCENT));
+                ui.label(RichText::new("Recent changes").strong().size(16.0).color(HEAD));
                 for line in hist {
                     ui.label(RichText::new(line).small().monospace());
                 }
@@ -1026,26 +1083,46 @@ impl App {
         }
     }
 
-    fn top(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("FLOPPA BOOST").strong().size(20.0).color(ACCENT));
-            ui.label(RichText::new(format!("v{}", crate::VERSION)).weak());
-            ui.add_space(12.0);
-            for (t, name) in [(Tab::Overview, "Overview"), (Tab::Boost, "Boost"), (Tab::Clean, "Clean up"), (Tab::Finals, "THE FINALS"), (Tab::Startup, "Startup and apps")] {
-                if ui.selectable_label(self.tab == t, RichText::new(name).size(15.0)).clicked() {
-                    self.tab = t;
-                    if t == Tab::Startup {
-                        self.startup = startup::list();
-                    }
-                    if t == Tab::Clean && self.clean_sizes.is_none() {
-                        self.start_clean_scan(ui.ctx());
-                    }
-                    if t == Tab::Finals || t == Tab::Overview {
-                        self.req = tweaks::requirements();
-                    }
+    /// left navigation: app name, one row per page (drawn with shapes, no glyphs)
+    fn nav(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(14.0);
+        ui.label(RichText::new("Floppa Boost").strong().size(19.0).color(HEAD));
+        ui.label(RichText::new(format!("Version {}", crate::VERSION)).small().weak());
+        ui.add_space(18.0);
+        for (t, name) in [(Tab::Overview, "Overview"), (Tab::Boost, "Boost"), (Tab::Clean, "Clean up"), (Tab::Finals, "THE FINALS"), (Tab::Startup, "Startup and apps")] {
+            let sel = self.tab == t;
+            let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 36.0), egui::Sense::click());
+            let p = ui.painter();
+            if sel {
+                p.rect_filled(rect, 7.0, Color32::from_rgb(44, 52, 68));
+                p.rect_filled(egui::Rect::from_min_size(rect.left_top() + egui::vec2(0.0, 8.0), egui::vec2(3.0, rect.height() - 16.0)), 2.0, PRIMARY);
+            } else if resp.hovered() {
+                p.rect_filled(rect, 7.0, Color32::from_rgb(38, 42, 50));
+            }
+            p.text(
+                rect.left_center() + egui::vec2(14.0, 0.0),
+                egui::Align2::LEFT_CENTER,
+                name,
+                egui::FontId::proportional(14.5),
+                if sel { HEAD } else { Color32::from_rgb(170, 176, 188) },
+            );
+            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                self.tab = t;
+                if t == Tab::Startup {
+                    self.startup = startup::list();
+                }
+                if t == Tab::Clean && self.clean_sizes.is_none() {
+                    self.start_clean_scan(ui.ctx());
+                }
+                if t == Tab::Finals || t == Tab::Overview {
+                    self.req = tweaks::requirements();
                 }
             }
-        });
+            ui.add_space(2.0);
+        }
+    }
+
+    fn top(&mut self, ui: &mut egui::Ui) {
         {
             use crate::update::State;
             use std::sync::atomic::Ordering;
@@ -1163,7 +1240,7 @@ impl App {
             let todo: Vec<usize> = (0..self.tweaks.len()).filter(|&i| self.tweaks[i].recommended && self.state[i] == Status::Off).collect();
             let label = if todo.is_empty() { "All recommended boosts are on".to_string() } else { format!("Apply recommended ({})", todo.len()) };
             if ui
-                .add_enabled(!todo.is_empty() && !busy, egui::Button::new(RichText::new(label).strong()).fill(Color32::from_rgb(0, 110, 50)))
+                .add_enabled(!todo.is_empty() && !busy, egui::Button::new(RichText::new(label).strong()).fill(PRIMARY))
                 .on_hover_text("Switches on every boost marked Recommended that is still off. A restore point is made first, as set under Restore points.")
                 .clicked()
             {
@@ -1172,7 +1249,7 @@ impl App {
             let all = self.all_todo(false).len();
             let label = if all == 0 { "Everything is on".to_string() } else { format!("Turn on all ({all})") };
             if ui
-                .add_enabled(all > 0 && !busy, egui::Button::new(RichText::new(label).strong()).fill(Color32::from_rgb(0, 80, 110)))
+                .add_enabled(all > 0 && !busy, egui::Button::new(RichText::new(label).strong()).fill(Color32::from_rgb(52, 60, 76)))
                 .on_hover_text("Switches on every boost that is off, optional ones included. You see the ones that change how Windows works before anything happens.")
                 .clicked()
             {
@@ -1258,7 +1335,7 @@ impl App {
         ui.add_space(4.0);
 
         // ---- filters ----
-        egui::Frame::group(ui.style()).show(ui, |ui| {
+        card().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.filter_text).hint_text("Search boosts").desired_width(190.0));
@@ -1336,7 +1413,7 @@ impl App {
                 }
                 ui.add_space(6.0);
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(&title).strong().size(17.0).color(ACCENT));
+                    ui.label(RichText::new(&title).strong().size(17.0).color(HEAD));
                     ui.label(RichText::new(format!("{}", members.len())).weak());
                 });
                 if !why.is_empty() {
@@ -1374,7 +1451,7 @@ impl App {
                 ui.add_space(4.0);
                 egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
                     for (name, e) in &items {
-                        egui::Frame::group(ui.style()).show(ui, |ui| {
+                        card().show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.label(RichText::new(name).strong());
                             ui.label(RichText::new(e).color(Color32::from_gray(205)));
@@ -1431,7 +1508,7 @@ impl App {
                     }
                     ui.add_space(8.0);
                     ui.horizontal_wrapped(|ui| {
-                        if ui.add(egui::Button::new(RichText::new(if all.len() == 1 { "Turn it on".to_string() } else { format!("Turn on all {}", all.len()) }).strong()).fill(Color32::from_rgb(0, 80, 110))).clicked() {
+                        if ui.add(egui::Button::new(RichText::new(if all.len() == 1 { "Turn it on".to_string() } else { format!("Turn on all {}", all.len()) }).strong()).fill(Color32::from_rgb(52, 60, 76))).clicked() {
                             run = Some(all.clone());
                         }
                         if !with.is_empty() && !safe.is_empty() && ui.button(format!("Turn on {} (skip these {})", safe.len(), with.len())).clicked() {
@@ -1455,7 +1532,7 @@ impl App {
         let mut flip = None;
         let mut retry = false;
         let unsupported = self.state[i] == Status::Unsupported;
-        egui::Frame::group(ui.style()).show(ui, |ui| {
+        card().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_top(|ui| {
                 let mut on = self.on(i);
@@ -1533,7 +1610,7 @@ impl App {
 
     fn finals_tab(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.label(RichText::new("Game location").strong().size(16.0).color(ACCENT));
+            ui.label(RichText::new("Game location").strong().size(16.0).color(HEAD));
             match &self.finals {
                 Some(f) => {
                     ui.label(format!("Found: {}", f.display()));
@@ -1576,7 +1653,7 @@ impl App {
             });
 
             ui.add_space(10.0);
-            ui.label(RichText::new("Anti-cheat requirements").strong().size(16.0).color(ACCENT));
+            ui.label(RichText::new("Anti-cheat requirements").strong().size(16.0).color(HEAD));
             ui.label("THE FINALS will not start (System Integrity Violation) unless these are on. Embark Help Center, updated 2026-02-16.");
             let row = |ui: &mut egui::Ui, name: &str, ok: Option<bool>, note: &str| {
                 ui.horizontal_wrapped(|ui| {
@@ -1614,7 +1691,7 @@ impl App {
             }
 
             ui.add_space(10.0);
-            ui.label(RichText::new("Shader cache reset (Embark's stutter fix)").strong().size(16.0).color(ACCENT));
+            ui.label(RichText::new("Shader cache reset (Embark's stutter fix)").strong().size(16.0).color(HEAD));
             ui.label("Embark's help page for stuttering and freezing: with the game closed, delete your graphics driver's shader cache and Windows' DirectX Shader Cache. Use it when stutter starts after a driver or game update. The first match afterwards loads shaders longer, then it's smooth again.");
             let busy = self.shader_job.lock().map(|j| j.is_some() && j.as_ref().is_some_and(|r| r.is_none())).unwrap_or(false);
             ui.horizontal_wrapped(|ui| {
@@ -1652,7 +1729,7 @@ impl App {
             self.game_settings(ui);
 
             ui.add_space(10.0);
-            ui.label(RichText::new("Left out on purpose").strong().size(16.0).color(ACCENT));
+            ui.label(RichText::new("Left out on purpose").strong().size(16.0).color(HEAD));
             for (name, why) in [
                 ("Memory Integrity / VBS off", "the most common \"FPS tweak\", but THE FINALS requires it ON"),
                 ("Virtual Machine Platform off", "part of Core isolation, which THE FINALS requires"),
@@ -1668,7 +1745,7 @@ impl App {
                 });
             }
             ui.add_space(10.0);
-            ui.label(RichText::new("Good to know").strong().size(16.0).color(ACCENT));
+            ui.label(RichText::new("Good to know").strong().size(16.0).color(HEAD));
             ui.label("Floppa Boost only changes Windows settings. It does not need to stay open while you play, so close it before starting the game.");
             ui.label("Embark's rules list \"custom overlays\" and overclocking software among third-party tools that can be flagged. Close those before playing THE FINALS.");
         });
@@ -1709,11 +1786,11 @@ impl App {
             self.gs_load();
         }
         ui.add_space(10.0);
-        ui.label(RichText::new("Game settings").strong().size(16.0).color(ACCENT));
+        ui.label(RichText::new("Game settings").strong().size(16.0).color(HEAD));
         ui.label(RichText::new("The same settings as the game's menu, saved in its settings file (GameUserSettings.ini). The game reads this file only when it starts, so changes apply the next time you start it; nothing touches the running game. Saving while the game runs locks the file, so the game can't overwrite your values when it closes. A backup is made before every save. Engine.ini is never changed. Field of View and sensitivity aren't in this file, change those in the game.").small().weak());
         // where the file is and what state it is in, so it is clear what the game will load
         let (exists, mins, ro) = self.gs_info;
-        egui::Frame::group(ui.style()).show(ui, |ui| {
+        card().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new(format!("File: {}", fs::path().display())).small());
             let age = match mins {
@@ -1860,7 +1937,7 @@ impl App {
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
             let label = if pending.is_empty() { "No changes".to_string() } else { format!("Save {} to the game", plural(pending.len(), "change", "changes")) };
-            if ui.add_enabled(!pending.is_empty(), egui::Button::new(RichText::new(label).strong()).fill(Color32::from_rgb(0, 80, 110))).clicked() {
+            if ui.add_enabled(!pending.is_empty(), egui::Button::new(RichText::new(label).strong()).fill(Color32::from_rgb(52, 60, 76))).clicked() {
                 self.gs_write(edit.clone(), &format!("{} changed", plural(pending.len(), "setting", "settings")));
             }
             if !pending.is_empty() && ui.button("Discard changes").clicked() {
@@ -1990,7 +2067,7 @@ impl App {
         };
         let (name, short, desc) = (c.name, c.short, c.desc);
         let mut changed = false;
-        egui::Frame::group(ui.style()).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
+        card().inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 changed = ui.add_enabled(!running, egui::Checkbox::new(&mut self.clean_sel[i], RichText::new(name).strong())).on_hover_text(desc).changed();
@@ -2027,7 +2104,7 @@ impl App {
 
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("Clean up").strong().size(20.0).color(ACCENT));
+                ui.label(RichText::new("Clean up").strong().size(20.0).color(HEAD));
                 if let Some(d) = self.disks.first() {
                     ui.label(RichText::new(format!("Windows drive {}: {:.0} GB free of {:.0} GB", d.letter, d.free_gb, d.total_gb)).weak());
                 }
@@ -2075,7 +2152,7 @@ impl App {
                     format!("Clean {}", fmt(total))
                 };
                 if !self.clean_confirm {
-                    if ui.add_enabled(!sel.is_empty() && !running, egui::Button::new(RichText::new(label).strong()).fill(Color32::from_rgb(0, 110, 50))).clicked() {
+                    if ui.add_enabled(!sel.is_empty() && !running, egui::Button::new(RichText::new(label).strong()).fill(PRIMARY)).clicked() {
                         self.clean_confirm = true;
                     }
                 } else {
@@ -2143,10 +2220,10 @@ impl App {
             }
             if !j.results.is_empty() {
                 ui.add_space(6.0);
-                egui::Frame::group(ui.style()).show(ui, |ui| {
+                card().show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     let freed: u64 = j.results.iter().map(|r| r.1).sum();
-                    ui.label(RichText::new(format!("Freed {}", fmt(freed))).strong().size(16.0).color(ACCENT));
+                    ui.label(RichText::new(format!("Freed {}", fmt(freed))).strong().size(16.0).color(HEAD));
                     if let Some(after) = j.free_after {
                         ui.label(format!("Free space on the Windows drive: {:.1} GB before, {:.1} GB after", j.free_before, after));
                     }
@@ -2238,7 +2315,7 @@ impl App {
         }
         let mut reload = false;
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Startup and apps").strong().size(20.0).color(ACCENT));
+            ui.label(RichText::new("Startup and apps").strong().size(20.0).color(HEAD));
             if ui.button("Refresh").clicked() {
                 self.startup = startup::list();
                 self.apps = None;
@@ -2257,12 +2334,12 @@ impl App {
         let mut app_click: Option<&'static str> = None;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let on_start = self.startup.iter().filter(|a| a.enabled).count();
-            egui::CollapsingHeader::new(RichText::new(format!("Apps that start with Windows ({on_start} of {} on)", self.startup.len())).strong().size(16.0).color(ACCENT)).id_salt("st_apps").default_open(true).show(ui, |ui| {
+            egui::CollapsingHeader::new(RichText::new(format!("Apps that start with Windows ({on_start} of {} on)", self.startup.len())).strong().size(16.0).color(HEAD)).id_salt("st_apps").default_open(true).show(ui, |ui| {
             if self.startup.is_empty() {
                 ui.label("No startup apps found.");
             }
             for app in &mut self.startup {
-                egui::Frame::group(ui.style()).show(ui, |ui| {
+                card().show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal_wrapped(|ui| {
                         let mut on = app.enabled;
@@ -2285,7 +2362,7 @@ impl App {
             });
             ui.add_space(8.0);
             let svc_n = self.bg_services.as_ref().map_or(String::new(), |l| format!(" ({} on)", l.iter().filter(|s| s.auto).count()));
-            egui::CollapsingHeader::new(RichText::new(format!("Background services of installed programs{svc_n}")).strong().size(16.0).color(ACCENT)).id_salt("st_svc").default_open(true).show(ui, |ui| {
+            egui::CollapsingHeader::new(RichText::new(format!("Background services of installed programs{svc_n}")).strong().size(16.0).color(HEAD)).id_salt("st_svc").default_open(true).show(ui, |ui| {
             ui.label("RGB, mainboard, audio-effect and updater programs install services that run all the time, even while the program itself is closed. Switching one off sets it to \"Manual\": it no longer starts with Windows, but its program can still start it when you open it. Nothing is deleted or stopped right now; it takes effect at the next Windows start.");
             ui.label(RichText::new("Not listed and never changed here: Windows, drivers, AMD, NVIDIA, Intel, Realtek, security software and anti-cheat.").weak());
             ui.add_space(6.0);
@@ -2298,7 +2375,7 @@ impl App {
                 }
                 Some(list) => {
                     for (i, s) in list.iter().enumerate() {
-                        egui::Frame::group(ui.style()).show(ui, |ui| {
+                        card().show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.horizontal_wrapped(|ui| {
                                 let mut on = s.auto;
@@ -2321,7 +2398,7 @@ impl App {
             });
             ui.add_space(8.0);
             let task_on = self.bg_tasks.iter().filter(|t| t.enabled).count();
-            egui::CollapsingHeader::new(RichText::new(format!("Scheduled tasks of installed programs ({task_on} on)")).strong().size(16.0).color(ACCENT)).id_salt("st_tasks").default_open(true).show(ui, |ui| {
+            egui::CollapsingHeader::new(RichText::new(format!("Scheduled tasks of installed programs ({task_on} on)")).strong().size(16.0).color(HEAD)).id_salt("st_tasks").default_open(true).show(ui, |ui| {
             ui.label("Updaters and helpers that Windows' Task Scheduler starts at sign-in or on a timer, also while you play. Task Manager doesn't show these. Switching one off disables the task; the program itself keeps working, and the switch turns it back on.");
             ui.label(RichText::new("Not listed and never changed here: Windows' own tasks, drivers, AMD, NVIDIA, Intel, Realtek, security software and anti-cheat.").weak());
             ui.add_space(6.0);
@@ -2331,7 +2408,7 @@ impl App {
                 ui.label("No program tasks found.");
             }
             for (i, t) in self.bg_tasks.iter().enumerate() {
-                egui::Frame::group(ui.style()).show(ui, |ui| {
+                card().show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal_wrapped(|ui| {
                         let mut on = t.enabled;
@@ -2351,7 +2428,7 @@ impl App {
             });
             ui.add_space(8.0);
             let app_n = self.apps.as_ref().map_or(String::new(), |l| format!(" ({} installed)", l.len()));
-            egui::CollapsingHeader::new(RichText::new(format!("Preinstalled apps{app_n}")).strong().size(16.0).color(ACCENT)).id_salt("st_preapps").default_open(true).show(ui, |ui| {
+            egui::CollapsingHeader::new(RichText::new(format!("Preinstalled apps{app_n}")).strong().size(16.0).color(HEAD)).id_salt("st_preapps").default_open(true).show(ui, |ui| {
             ui.label("Apps that Windows or the PC maker puts on many PCs and that a gaming PC rarely needs; only the ones installed here are shown. Store apps are removed for your account and can be reinstalled from the Microsoft Store. OneDrive and Office are removed with their own uninstallers and can be downloaded again from Microsoft.");
             ui.label(RichText::new("Not listed and never removed here: Xbox and Game Bar, Store, Photos, Paint, Notepad, Calculator, Snipping Tool, Media Player, Sticky Notes, Feedback Hub, Edge.").weak());
             ui.add_space(6.0);
@@ -2363,7 +2440,7 @@ impl App {
                 Some(list) => {
                     for a in list {
                         let k = &crate::apps::KNOWN[a.idx];
-                        egui::Frame::group(ui.style()).show(ui, |ui| {
+                        card().show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.horizontal_wrapped(|ui| {
                                 if busy == Some(k.name) {
@@ -2507,7 +2584,7 @@ fn stat_grid(ui: &mut egui::Ui, cards: &[(usize, &str, &str, Color32)]) {
     for chunk in cards.chunks(per_row) {
         ui.columns(per_row, |cols| {
             for (col_ui, (n, what, sub, col)) in cols.iter_mut().zip(chunk) {
-                egui::Frame::group(col_ui.style()).show(col_ui, |ui| {
+                card().show(col_ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.label(RichText::new(n.to_string()).size(30.0).strong().color(*col));
                     ui.label(RichText::new(*what).strong());
@@ -2529,12 +2606,17 @@ fn open(target: &str) {
 /// small outlined label (impact, Recommended, Restart)
 fn badge(ui: &mut egui::Ui, text: &str, col: Color32) {
     egui::Frame::NONE
-        .stroke(egui::Stroke::new(1.0, col))
-        .corner_radius(4.0)
-        .inner_margin(egui::Margin::symmetric(5, 1))
+        .fill(Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 34))
+        .corner_radius(9.0)
+        .inner_margin(egui::Margin::symmetric(8, 2))
         .show(ui, |ui| {
             ui.label(RichText::new(text).small().color(col));
         });
+}
+
+/// a content card: slightly lighter surface, soft border, rounded
+fn card() -> egui::Frame {
+    egui::Frame::NONE.fill(CARD).stroke(egui::Stroke::new(1.0, LINE)).corner_radius(10.0).inner_margin(egui::Margin::symmetric(14, 12))
 }
 
 /// iOS-style switch, drawn with shapes only (no font glyphs)
@@ -2546,7 +2628,7 @@ fn toggle(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
         resp.mark_changed();
     }
     let t = ui.ctx().animate_bool_responsive(resp.id, *on);
-    let bg = if *on { Color32::from_rgb(0, 160, 70) } else { Color32::from_gray(70) };
+    let bg = if *on { PRIMARY } else { Color32::from_rgb(70, 75, 86) };
     let p = ui.painter();
     p.rect_filled(rect, rect.height() / 2.0, bg);
     let r = rect.height() / 2.0 - 3.0;
@@ -2665,12 +2747,15 @@ impl eframe::App for App {
             }
         }
 
-        egui::Panel::top("top").show(root, |ui| {
-            ui.add_space(4.0);
+        egui::Panel::left("nav")
+            .resizable(false)
+            .exact_size(190.0)
+            .frame(egui::Frame::NONE.fill(PANEL).inner_margin(egui::Margin::symmetric(12, 0)).stroke(egui::Stroke::new(1.0, LINE)))
+            .show(root, |ui| self.nav(ui));
+        egui::Panel::top("top").frame(egui::Frame::NONE.fill(BG).inner_margin(egui::Margin { left: 18, right: 18, top: 8, bottom: 6 })).show(root, |ui| {
             self.top(ui);
-            ui.add_space(4.0);
         });
-        egui::Panel::bottom("status").show(root, |ui| {
+        egui::Panel::bottom("status").frame(egui::Frame::NONE.fill(PANEL).inner_margin(egui::Margin::symmetric(18, 7)).stroke(egui::Stroke::new(1.0, LINE))).show(root, |ui| {
             match &self.status {
                 Some((m, ok, t)) if t.elapsed() < Duration::from_secs(6) => {
                     ui.colored_label(if *ok { ACCENT } else { RED }, m);
@@ -2688,7 +2773,7 @@ impl eframe::App for App {
         });
         self.confirm_all_window(&ctx);
         self.report_window(&ctx);
-        egui::CentralPanel::default().show(root, |ui| match self.tab {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(BG).inner_margin(egui::Margin { left: 18, right: 14, top: 6, bottom: 8 })).show(root, |ui| match self.tab {
             Tab::Overview => self.overview_tab(ui),
             Tab::Boost => self.boost_tab(ui),
             Tab::Clean => self.clean_tab(ui),
