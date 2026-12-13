@@ -128,6 +128,10 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
   - Calm dark grey colours with one blue accent for buttons, switches and the selected page; the neon green is gone.
   - Headings in plain white, status colours (green, amber, red) only where they mean something.
   - Rounded cards with a soft border, filled pill labels instead of outlined boxes, slightly larger and evenly spaced text.
+- PC checks use a coloured dot with a plain word (Good, Check, Fix, Info) instead of terminal-style OK/LOW/FIX tags; the anti-cheat list uses On/Off labels.
+- The graphics and chipset driver rows only show the installed version and date: no age warning and no update advice.
+- Fixed: short texts in the number cards were stretched word by word.
+- Code: the Overview asks the registry for "Windows waits for a restart" at most every 5 s instead of every frame; all clippy warnings fixed (type names for background jobs, C string literals, typed transmutes).
 - Nothing about the boosts, Clean up or THE FINALS settings changed. Drawn with shapes only, no emoji or symbol glyphs.
 
 ### 0.85.0 (2026-12-12)

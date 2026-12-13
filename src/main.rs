@@ -16,7 +16,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "new look: calmer system-utility design with a side menu, one blue accent, softer cards and labels, and clearer text sizes. Nothing about the boosts changed.";
+pub const WHATS_NEW: &str = "new look: calmer system-utility design with a side menu, one blue accent, softer cards and labels, plain Good/Check/Fix status words. Driver rows only show the version, no update advice. Small fixes and faster Overview.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

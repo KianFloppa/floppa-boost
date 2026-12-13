@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::System::Registry::*;
 
+/// names match the Windows hive names (HKEY_CURRENT_USER ...) and are stored in backup.json, so they stay
+#[allow(clippy::upper_case_acronyms)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
 pub enum Root {
     HKCU,

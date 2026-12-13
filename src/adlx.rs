@@ -124,9 +124,9 @@ impl Adlx {
         if lib.is_null() {
             return Err("no AMD graphics driver interface (amdadlx64.dll) on this PC".into());
         }
-        let query = GetProcAddress(lib, b"ADLXQueryFullVersion\0".as_ptr());
-        let init = GetProcAddress(lib, b"ADLXInitialize\0".as_ptr()).ok_or("ADLXInitialize missing")?;
-        let term = GetProcAddress(lib, b"ADLXTerminate\0".as_ptr()).ok_or("ADLXTerminate missing")?;
+        let query = GetProcAddress(lib, c"ADLXQueryFullVersion".as_ptr().cast());
+        let init = GetProcAddress(lib, c"ADLXInitialize".as_ptr().cast()).ok_or("ADLXInitialize missing")?;
+        let term = GetProcAddress(lib, c"ADLXTerminate".as_ptr().cast()).ok_or("ADLXTerminate missing")?;
         let init: unsafe extern "C" fn(u64, *mut P) -> i32 = transmute(init);
         let terminate: unsafe extern "C" fn() -> i32 = transmute(term);
 

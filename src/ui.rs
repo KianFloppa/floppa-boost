@@ -90,13 +90,13 @@ pub struct App {
     /// Startup tab, services section: None = not loaded yet
     bg_services: Option<Vec<startup::BgService>>,
     bg_tasks: Vec<startup::BgTask>,
-    bg_rx: Arc<Mutex<Option<(Vec<startup::BgService>, Vec<startup::BgTask>)>>>,
+    bg_rx: Inbox<(Vec<startup::BgService>, Vec<startup::BgTask>)>,
     bg_loading: bool,
     /// Startup tab, preinstalled apps: None = not read yet
     apps: Option<Vec<crate::apps::Installed>>,
     app_confirm: Option<&'static str>,
     app_busy: Option<&'static str>,
-    app_rx: Arc<Mutex<Option<(&'static str, Result<(), String>)>>>,
+    app_rx: Inbox<(&'static str, Result<(), String>)>,
     /// last Windows-feature answer the boosts were checked against
     win_gen: u64,
     /// what still needs a restart (kept across app starts)
@@ -122,9 +122,9 @@ pub struct App {
     monitor_igpu: Option<(String, String)>,
     game_compressed: (usize, usize),
     /// game folder decompression: None = idle, Some(None) = running, Some(Some(result)) = finished
-    decompress_job: Arc<Mutex<Option<Option<Result<(), String>>>>>,
+    decompress_job: Job<Result<(), String>>,
     /// shader cache reset: None = idle, Some(None) = running, Some(Some(result)) = finished
-    shader_job: Arc<Mutex<Option<Option<Result<(u64, u64), String>>>>>,
+    shader_job: Job<Result<(u64, u64), String>>,
     drivers: Vec<checks::Driver>,
     disks: Vec<checks::Disk>,
     pagefile_on: bool,
@@ -204,12 +204,19 @@ const CATS: [tweaks::Category; 8] = [
     tweaks::Category::Visual,
 ];
 
+/// what a finished batch hands back: new backup, (boost name, error or empty), ids that need a restart
+type BatchDone = (Backup, Vec<(String, String)>, Vec<String>);
+/// a background job slot: None = idle, Some(None) = running, Some(Some(result)) = finished
+type Job<T> = Arc<Mutex<Option<Option<T>>>>;
+/// a one-shot answer from a worker thread
+type Inbox<T> = Arc<Mutex<Option<T>>>;
+
 #[derive(Default)]
 struct Batch {
     running: bool,
     progress: String,
     /// finished: new backup + (tweak name, error or empty) + ids of applied boosts that need a restart
-    done: Option<(Backup, Vec<(String, String)>, Vec<String>)>,
+    done: Option<BatchDone>,
 }
 
 #[derive(Default)]
@@ -795,17 +802,13 @@ impl App {
                     self.refresh_rate = checks::refresh_rate();
                 }
             }
+            // shown for information only: no age warning and no update advice (drivers are the user's business)
             for drv in &self.drivers {
-                let (ok, warn, txt) = match drv.date {
-                    Some(dt) => {
-                        let m = checks::months_old(dt);
-                        let line = format!("{}: driver {} from {:04}-{:02}-{:02}", drv.gpu, drv.version, dt.0, dt.1, dt.2);
-                        if m <= 4 { (Some(true), false, line) } else if m <= 9 { (Some(false), true, format!("{line} ({m} months old)")) } else { (Some(false), false, format!("{line} ({m} months old)")) }
-                    }
-                    None => (None, false, format!("{}: driver {}", drv.gpu, drv.version)),
+                let txt = match drv.date {
+                    Some(dt) => format!("{}: driver {} from {:04}-{:02}-{:02}", drv.gpu, drv.version, dt.0, dt.1, dt.2),
+                    None => format!("{}: driver {}", drv.gpu, drv.version),
                 };
-                let tip = if ok == Some(true) { "" } else { "Update it from NVIDIA / AMD / Intel: new drivers often fix THE FINALS stutters and crashes" };
-                check_row(ui, ok, warn, &txt, tip);
+                check_row(ui, None, false, &txt, "");
             }
             let cpu = tweaks::cpu_name();
             if !cpu.is_empty() {
@@ -835,7 +838,7 @@ impl App {
                 let mut closed = None;
                 for (n, mb) in &heavy {
                     ui.horizontal_wrapped(|ui| {
-                        ui.add_space(40.0);
+                        ui.add_space(70.0);
                         let size = if *mb >= 1024 { format!("{:.1} GB", *mb as f64 / 1024.0) } else { format!("{mb} MB") };
                         ui.label(RichText::new(format!("{n}: {size}")).monospace());
                         if ui.small_button("Close").clicked() {
@@ -875,7 +878,7 @@ impl App {
                     if v.is_empty() {
                         check_row(ui, Some(false), false, "AMD chipset driver not found", "install the newest \"AMD Chipset Software\" for your socket (AM5: Ryzen 7000/9000) from amd.com and restart: it brings AMD's power management and game compatibility drivers");
                     } else if !checks::version_at_least(v, MIN) {
-                        check_row(ui, Some(false), true, &format!("AMD chipset driver {v} is older than {MIN}"), "update \"AMD Chipset Software\" from amd.com: newer versions add the AMD Application Compatibility Database driver, which AMD says raises FPS in some games");
+                        check_row(ui, None, false, &format!("AMD chipset driver {v}"), "");
                     } else {
                         check_row(ui, Some(true), false, &format!("AMD chipset driver {v}"), "");
                     }
@@ -911,7 +914,7 @@ impl App {
                 let mut closed = None;
                 for (n, u) in &gpu {
                     ui.horizontal_wrapped(|ui| {
-                        ui.add_space(40.0);
+                        ui.add_space(70.0);
                         ui.label(RichText::new(format!("{n}: {u} % GPU")).monospace());
                         if ui.small_button("Close").clicked() {
                             closed = Some((n.clone(), checks::close_app(n)));
@@ -942,7 +945,7 @@ impl App {
                 }
             });
             ui.horizontal_wrapped(|ui| {
-                ui.add_space(40.0);
+                ui.add_space(70.0);
                 if ui.small_button("Free standby memory").on_hover_text("Empties Windows' file cache in RAM (like Microsoft RAMMap > Empty Standby List). Nothing is lost; Windows refills it as needed. Useful right before starting THE FINALS on PCs with 16 GB or less.").clicked() {
                     match checks::free_standby() {
                         Ok((b, a)) => self.say(format!("Standby memory freed: RAM in use {b} % -> {a} %"), true),
@@ -1048,7 +1051,7 @@ impl App {
             }
             let on_startup = self.startup.iter().filter(|a| a.enabled).count();
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("   ").monospace());
+                ui.add_space(70.0);
                 ui.label(format!("{on_startup} apps start with Windows"));
                 if ui.small_button("Manage startup apps").clicked() {
                     self.tab = Tab::Startup;
@@ -1658,11 +1661,11 @@ impl App {
             let row = |ui: &mut egui::Ui, name: &str, ok: Option<bool>, note: &str| {
                 ui.horizontal_wrapped(|ui| {
                     let (t, c) = match ok {
-                        Some(true) => ("ON", ACCENT),
-                        Some(false) => ("OFF", RED),
-                        None => ("NOT SUPPORTED", Color32::GRAY),
+                        Some(true) => ("On", ACCENT),
+                        Some(false) => ("Off", RED),
+                        None => ("Not supported", Color32::GRAY),
                     };
-                    ui.label(RichText::new(t).strong().color(c).monospace());
+                    badge(ui, t, c);
                     ui.label(RichText::new(name).strong());
                     ui.label(RichText::new(note).weak());
                 });
@@ -2556,16 +2559,19 @@ fn origin_color(o: Origin) -> Color32 {
 /// OK / LOW / FIX / N/A row (text labels only, no symbols)
 fn check_row(ui: &mut egui::Ui, ok: Option<bool>, warn: bool, text: &str, tip: &str) {
     ui.horizontal_wrapped(|ui| {
+        // a coloured dot and a plain word instead of terminal-style tags
         let (t, c) = match (ok, warn) {
-            (Some(true), _) => ("OK ", ACCENT),
-            (Some(false), true) => ("LOW", AMBER),
-            (Some(false), false) => ("FIX", RED),
-            (None, _) => ("N/A", Color32::GRAY),
+            (Some(true), _) => ("Good", ACCENT),
+            (Some(false), true) => ("Check", AMBER),
+            (Some(false), false) => ("Fix", RED),
+            (None, _) => ("Info", Color32::from_rgb(140, 148, 162)),
         };
-        ui.label(RichText::new(t).strong().monospace().color(c));
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(10.0, ui.text_style_height(&egui::TextStyle::Body)), egui::Sense::hover());
+        ui.painter().circle_filled(rect.center(), 4.0, c);
+        ui.add_sized([44.0, ui.text_style_height(&egui::TextStyle::Body)], egui::Label::new(RichText::new(t).small().color(c)));
         ui.label(text);
         if !tip.is_empty() {
-            ui.label(RichText::new(format!("- {tip}")).small().weak());
+            ui.label(RichText::new(tip).small().weak());
         }
     });
 }
@@ -2586,9 +2592,12 @@ fn stat_grid(ui: &mut egui::Ui, cards: &[(usize, &str, &str, Color32)]) {
             for (col_ui, (n, what, sub, col)) in cols.iter_mut().zip(chunk) {
                 card().show(col_ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(RichText::new(n.to_string()).size(30.0).strong().color(*col));
-                    ui.label(RichText::new(*what).strong());
-                    ui.label(RichText::new(*sub).small().weak());
+                    // columns are justified layouts, which would also stretch wrapped text word by word
+                    ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.label(RichText::new(n.to_string()).size(30.0).strong().color(*col));
+                        ui.label(RichText::new(*what).strong());
+                        ui.label(RichText::new(*sub).small().weak());
+                    });
                 });
             }
         });

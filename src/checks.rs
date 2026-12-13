@@ -47,9 +47,9 @@ pub fn hags_runtime() -> Option<Hags> {
         if lib.is_null() {
             return None;
         }
-        let en = GetProcAddress(lib, b"D3DKMTEnumAdapters2\0".as_ptr())?;
-        let qa = GetProcAddress(lib, b"D3DKMTQueryAdapterInfo\0".as_ptr())?;
-        let cl = GetProcAddress(lib, b"D3DKMTCloseAdapter\0".as_ptr())?;
+        let en = GetProcAddress(lib, c"D3DKMTEnumAdapters2".as_ptr().cast())?;
+        let qa = GetProcAddress(lib, c"D3DKMTQueryAdapterInfo".as_ptr().cast())?;
+        let cl = GetProcAddress(lib, c"D3DKMTCloseAdapter".as_ptr().cast())?;
         let en: unsafe extern "system" fn(*mut EnumAdapters2) -> i32 = std::mem::transmute(en);
         let qa: unsafe extern "system" fn(*const QueryAdapterInfo) -> i32 = std::mem::transmute(qa);
         let cl: unsafe extern "system" fn(*const u32) -> i32 = std::mem::transmute(cl);
@@ -194,9 +194,8 @@ pub fn slow_checks(letters: &[char]) -> Slow {
     script.push_str(r#"try { Get-PnpDevice -Class Display -PresentOnly -ErrorAction Stop | Where-Object { $_.InstanceId -like 'PCI\*' } | ForEach-Object { $n = $_.FriendlyName; $id = $_.InstanceId; for ($i = 0; $i -lt 4 -and $id; $i++) { $c = (Get-PnpDeviceProperty -InstanceId $id -KeyName DEVPKEY_PciDevice_CurrentLinkWidth -ErrorAction SilentlyContinue).Data; $m = (Get-PnpDeviceProperty -InstanceId $id -KeyName DEVPKEY_PciDevice_MaxLinkWidth -ErrorAction SilentlyContinue).Data; $v = if ($id -match 'VEN_([0-9A-F]{4})') { $matches[1] } else { '' }; 'lane=' + $n + '|' + $i + '|' + $v + '|' + $c + '|' + $m; $id = (Get-PnpDeviceProperty -InstanceId $id -KeyName DEVPKEY_Device_Parent -ErrorAction SilentlyContinue).Data } } } catch {}
 "#);
     let out = crate::run::ps(&script, 30);
-    let mut s = Slow::default();
-    s.hv_launch_off = hypervisor_launch_off();
-    let mut lanes: Vec<(String, u32, String, Option<u32>, Option<u32>)> = Vec::new();
+    let mut s = Slow { hv_launch_off: hypervisor_launch_off(), ..Default::default() };
+    let mut lanes: Vec<Lane> = Vec::new();
     s.fps_apps = fps_apps();
     let mut x3d_svc = None;
     let mut gamebar = None;
@@ -262,7 +261,10 @@ pub fn slow_checks(letters: &[char]) -> Slow {
 
 /// From the chain GPU -> parent -> ...: the outermost device of the GPU's own vendor is the card's
 /// link to the motherboard. Skipped for Intel GPUs (Intel CPU root ports share the vendor id).
-fn pcie_from_lanes(lanes: &[(String, u32, String, Option<u32>, Option<u32>)]) -> Option<(String, u32, u32)> {
+/// (device name, link width, link speed, max width, max speed) of one PCIe device
+type Lane = (String, u32, String, Option<u32>, Option<u32>);
+
+fn pcie_from_lanes(lanes: &[Lane]) -> Option<(String, u32, u32)> {
     let mut names: Vec<&String> = lanes.iter().map(|l| &l.0).collect();
     names.dedup();
     let mut worst: Option<(String, u32, u32)> = None;
@@ -441,14 +443,6 @@ pub fn gpu_drivers() -> Vec<Driver> {
     out
 }
 
-/// months between a driver date and today
-pub fn months_old(date: (i32, u32, u32)) -> i32 {
-    use windows_sys::Win32::System::SystemInformation::GetLocalTime;
-    let mut st = unsafe { std::mem::zeroed() };
-    unsafe { GetLocalTime(&mut st) };
-    (st.wYear as i32 - date.0) * 12 + (st.wMonth as i32 - date.1 as i32)
-}
-
 // ---------------- page file ----------------
 
 /// false = the page file was switched off completely (Unreal Engine games can crash)
@@ -483,8 +477,8 @@ fn ntqsi() -> Option<NtQsi> {
         if h.is_null() {
             return None;
         }
-        let f = GetProcAddress(h, b"NtQuerySystemInformation\0".as_ptr())?;
-        Some(std::mem::transmute(f))
+        let f = GetProcAddress(h, c"NtQuerySystemInformation".as_ptr().cast())?;
+        Some(std::mem::transmute::<unsafe extern "system" fn() -> isize, NtQsi>(f))
     }
 }
 
@@ -583,8 +577,18 @@ pub fn on_ac_power() -> Option<bool> {
 
 /// Windows is waiting for a restart (updates installed but not finished)
 pub fn restart_pending() -> bool {
-    reg::key_exists(Root::HKLM, r"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired")
-        || reg::key_exists(Root::HKLM, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending")
+    // the Overview draws this every frame: ask the registry at most every 5 s
+    static CACHE: std::sync::Mutex<Option<(std::time::Instant, bool)>> = std::sync::Mutex::new(None);
+    let mut c = CACHE.lock().unwrap();
+    if let Some((t, v)) = *c {
+        if t.elapsed() < std::time::Duration::from_secs(5) {
+            return v;
+        }
+    }
+    let v = reg::key_exists(Root::HKLM, r"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired")
+        || reg::key_exists(Root::HKLM, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending");
+    *c = Some((std::time::Instant::now(), v));
+    v
 }
 
 /// % of RAM in use right now
@@ -658,7 +662,7 @@ pub fn gpu_apps() -> Vec<(String, u32)> {
         }
     }
     let mut v: Vec<(String, u32)> = map.into_iter().map(|(n, u)| (n, u.min(100))).filter(|(_, u)| *u >= 3).collect();
-    v.sort_by(|a, b| b.1.cmp(&a.1));
+    v.sort_by_key(|x| std::cmp::Reverse(x.1));
     v.truncate(6);
     v
 }
@@ -771,7 +775,7 @@ pub fn heavy_apps() -> Vec<(String, u64)> {
             .collect(),
         Err(_) => vec![],
     };
-    v.sort_by(|a, b| b.1.cmp(&a.1));
+    v.sort_by_key(|x| std::cmp::Reverse(x.1));
     v.truncate(6);
     v
 }
@@ -830,7 +834,7 @@ fn ntset() -> Option<NtSsi> {
         if h.is_null() {
             return None;
         }
-        GetProcAddress(h, b"NtSetSystemInformation\0".as_ptr()).map(|f| std::mem::transmute(f))
+        GetProcAddress(h, c"NtSetSystemInformation".as_ptr().cast()).map(|f| std::mem::transmute::<unsafe extern "system" fn() -> isize, NtSsi>(f))
     }
 }
 

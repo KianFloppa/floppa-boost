@@ -2750,7 +2750,8 @@ fn set_access(want: [u32; 3]) -> Result<(), String> {
 /// Short-lived cache for read-only queries (PowerShell / powercfg): one status refresh asks the same
 /// question several times (supported? on?), and each PowerShell start costs a few hundred ms.
 /// Cleared before and after every change, so a status check never sees stale data.
-static QUERY_CACHE: std::sync::Mutex<Option<std::collections::HashMap<String, (std::time::Instant, Result<String, String>)>>> = std::sync::Mutex::new(None);
+type QueryCache = std::collections::HashMap<String, (std::time::Instant, Result<String, String>)>;
+static QUERY_CACHE: std::sync::Mutex<Option<QueryCache>> = std::sync::Mutex::new(None);
 
 // ---------------- AMD driver settings: removed, one-time restore only ----------------
 
