@@ -18,7 +18,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "two new optional boosts (Xbox cloud-save sync tasks off, Family Safety background tasks off) and three more telemetry tasks in Telemetry scheduled tasks off.";
+pub const WHATS_NEW: &str = "cleaner look: bigger text, short boost descriptions with Details, short page texts (full text on hover) and tinted message banners.";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

@@ -126,6 +126,15 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+### 0.90.0 (2026-12-13)
+- Cleaner, easier to read UI, no performance cost:
+  - Bigger text throughout (body 15, small text 13, page titles 22, section titles 17, boost names 16) and slightly taller buttons.
+  - Each boost shows its first sentence; **Details** opens the full description, **Less** closes it.
+  - Long explanations on the pages are now one short line; the full text appears when you hold the mouse over it.
+  - Restart needed, not admin and similar messages are tinted banners with a short text (details on hover).
+  - The Boost page has a title; "Left out on purpose" on Game info is folded by default.
+  - Shorter network warning on boost rows ("Reconnects your internet for a few seconds: applied after your next restart").
+
 ### 0.89.0 (2026-12-13)
 - New optional boost **Xbox cloud-save sync tasks off** (XblGameSaveTask, XblGameSaveTaskLogon; Microsoft's service guidance lists them as fine to disable). Trade-off: Xbox / Game Pass games sync cloud saves only while the game runs.
 - New optional boost **Family Safety background tasks off** (FamilySafetyMonitor, FamilySafetyRefreshTask and older names). Trade-off: Microsoft Family Safety limits and reports stop on this PC.

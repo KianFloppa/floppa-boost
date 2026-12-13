@@ -1,7 +1,7 @@
 {
-  "version": "0.89.0",
-  "sha256": "8b452e96b0d64f620d38a839771fe6e8b82e587592bb6c7680f20eeba785504f",
+  "version": "0.90.0",
+  "sha256": "7ecca9783fc39189c4c1dd478efe3d29cfc62faed82a557af8bc61739fb3b2f8",
   "file": "FloppaBoost.exe",
-  "notes": "0.89.0: Xbox save sync and Family Safety tasks off, more telemetry tasks",
+  "notes": "0.90.0: cleaner UI, bigger text, short descriptions with Details",
   "date": "2026-12-13"
 }

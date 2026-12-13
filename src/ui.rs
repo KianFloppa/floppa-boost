@@ -57,12 +57,12 @@ fn theme(ctx: &egui::Context) {
     let mut st = (*ctx.global_style()).clone();
     st.spacing.item_spacing = egui::vec2(8.0, 7.0);
     st.spacing.button_padding = egui::vec2(12.0, 5.0);
-    st.spacing.interact_size.y = 28.0;
+    st.spacing.interact_size.y = 30.0;
     st.text_styles = [
-        (TextStyle::Heading, FontId::new(22.0, FontFamily::Proportional)),
-        (TextStyle::Body, FontId::new(14.5, FontFamily::Proportional)),
-        (TextStyle::Button, FontId::new(14.5, FontFamily::Proportional)),
-        (TextStyle::Small, FontId::new(12.0, FontFamily::Proportional)),
+        (TextStyle::Heading, FontId::new(24.0, FontFamily::Proportional)),
+        (TextStyle::Body, FontId::new(15.0, FontFamily::Proportional)),
+        (TextStyle::Button, FontId::new(15.0, FontFamily::Proportional)),
+        (TextStyle::Small, FontId::new(13.0, FontFamily::Proportional)),
         (TextStyle::Monospace, FontId::new(13.0, FontFamily::Monospace)),
     ]
     .into();
@@ -167,6 +167,8 @@ pub struct App {
     gs_edit: Option<crate::finals_settings::Ini>,
     gs_comp: Option<crate::finals_settings::Ini>,
     gs_loaded: bool,
+    /// boosts whose full description is open
+    expanded: std::collections::HashSet<&'static str>,
     /// THE FINALS crash reports, read when Game info is first opened
     crashes: Option<Vec<crate::crashes::Crash>>,
     crashes_all: bool,
@@ -311,6 +313,7 @@ impl App {
             gs_edit: None,
             gs_comp: None,
             gs_loaded: false,
+            expanded: Default::default(),
             crashes: None,
             crashes_all: false,
             gs_confirm_comp: false,
@@ -632,7 +635,7 @@ impl App {
     fn overview_tab(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.label(RichText::new("System check").strong().size(20.0).color(HEAD));
+            ui.label(RichText::new("System check").strong().size(22.0).color(HEAD));
             ui.label(RichText::new(format!("{}   |   first scan {}   |   checked {} s ago", self.win.version, self.first.date, self.scanned_at.elapsed().as_secs())).weak());
             ui.add_space(6.0);
             if self.checking && !self.first_done {
@@ -679,7 +682,7 @@ impl App {
             stat_grid(ui, &cards);
             ui.add_space(4.0);
             ui.add(egui::ProgressBar::new(rec_on as f32 / rec_usable.max(1) as f32).text(format!("{rec_on} of {rec_usable} recommended boosts on")).fill(PRIMARY));
-            ui.label(RichText::new(format!("Optional extras: {opt_on} of {opt_usable} on. They are smaller or come with a trade-off, so \"Apply recommended\" leaves them alone: switch on the ones you want below, or use \"Turn on all\". All recommended boosts on is the goal, not every switch.")).small().weak());
+            note(ui, &format!("Optional extras: {opt_on} of {opt_usable} on"), "They are smaller or come with a trade-off, so \"Apply recommended\" leaves them alone: switch on the ones you want below, or use \"Turn on all\". All recommended boosts on is the goal, not every switch.");
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
                 let recn = (0..n).filter(|&i| self.tweaks[i].recommended && self.state[i] == Status::Off).count();
@@ -703,7 +706,7 @@ impl App {
                 tweaks::RP_EVERY => "makes a Windows restore point first",
                 _ => "makes a Windows restore point first (once a day)",
             };
-            ui.label(RichText::new(format!("\"Apply recommended\" {rp}, then only switches on recommended boosts that are really off. Anything already active or waiting for a restart is left alone, so you never restart for nothing.")).small().weak());
+            note(ui, "Only switches on what is really off, so you never restart for nothing.", &format!("\"Apply recommended\" {rp}, then only switches on recommended boosts that are really off. Anything already active or waiting for a restart is left alone, so you never restart for nothing."));
 
             ui.add_space(10.0);
             let by_impact = |mut v: Vec<usize>| {
@@ -736,7 +739,7 @@ impl App {
             }
 
             // ---------- PC checks (read only) ----------
-            ui.label(RichText::new("PC checks").strong().size(16.0).color(HEAD));
+            ui.label(RichText::new("PC checks").strong().size(17.0).color(HEAD));
             ui.label(RichText::new("Read only: these are checked, never changed.").small().weak());
             let busy = self.slow_busy;
             for d in self.disks.clone() {
@@ -984,7 +987,7 @@ impl App {
             check_row(ui, Some(self.pagefile_on), false, if self.pagefile_on { "Page file is on" } else { "Page file is switched OFF" }, if self.pagefile_on { "" } else { "Unreal Engine games can crash without it: set it back to \"Automatically manage\" in System > Advanced > Performance > Virtual memory" });
 
             ui.add_space(10.0);
-            ui.label(RichText::new("THE FINALS").strong().size(16.0).color(HEAD));
+            ui.label(RichText::new("THE FINALS").strong().size(17.0).color(HEAD));
             let open_items = self.finals_attention();
             ui.horizontal_wrapped(|ui| {
                 if open_items.is_empty() {
@@ -1009,7 +1012,7 @@ impl App {
             let hist = tweaks::history(12);
             if !hist.is_empty() {
                 ui.add_space(10.0);
-                ui.label(RichText::new("Recent changes").strong().size(16.0).color(HEAD));
+                ui.label(RichText::new("Recent changes").strong().size(17.0).color(HEAD));
                 for line in hist {
                     ui.label(RichText::new(line).small().monospace());
                 }
@@ -1160,7 +1163,7 @@ impl App {
             });
         }
         if !self.admin {
-            ui.colored_label(RED, "Not running as administrator: system-wide tweaks will fail. Right-click FloppaBoost.exe > Run as administrator.");
+            banner(ui, RED, "Not running as administrator: right-click FloppaBoost.exe > Run as administrator.", "System-wide boosts fail without administrator rights.");
         }
         let reasons = self.restart_reasons();
         if !reasons.is_empty() {
@@ -1168,11 +1171,11 @@ impl App {
             let fs = if self.fast_startup { " (\"Shut down\" and power on doesn't count while Fast Startup is on)" } else { "" };
             let up = tweaks::uptime_secs();
             let ago = if up < 3600 { format!("{} min", up / 60) } else if up < 48 * 3600 { format!("{} h", up / 3600) } else { format!("{} days", up / 86400) };
-            ui.colored_label(AMBER, format!("Restart your PC to finish: {list}. Use Start > Power > Restart{fs}. Last real restart: {ago} ago."));
+            banner(ui, AMBER, &format!("Restart to finish: {list}"), &format!("Use Start > Power > Restart{fs}. Last real restart: {ago} ago."));
         }
         let stuck = self.stuck_names();
         if !stuck.is_empty() {
-            ui.colored_label(AMBER, format!("Still not active after a restart: {}. The Overview explains why.", stuck.join(", ")));
+            banner(ui, AMBER, &format!("Still not active after a restart: {}", stuck.join(", ")), "The Overview explains why.");
         }
     }
 
@@ -1500,6 +1503,7 @@ impl App {
     }
 
     fn boost_row(&mut self, ui: &mut egui::Ui, i: usize, show_impact: bool) {
+        let mut toggle_open: Option<&'static str> = None;
         let mut flip = None;
         let mut retry = false;
         let unsupported = self.state[i] == Status::Unsupported;
@@ -1516,7 +1520,7 @@ impl App {
                     ui.set_width(ui.available_width());
                     let t = &self.tweaks[i];
                     ui.horizontal_wrapped(|ui| {
-                        let name = RichText::new(t.name).strong().size(15.0);
+                        let name = RichText::new(t.name).strong().size(16.0);
                         ui.label(if unsupported { name.weak() } else { name });
                         if show_impact {
                             let col = match t.impact {
@@ -1539,15 +1543,24 @@ impl App {
                     if let Some(e) = self.errors.get(t.id) {
                         ui.label(RichText::new(format!("Last try failed: {e}")).small().color(RED));
                     }
-                    ui.label(RichText::new(t.desc).color(Color32::from_gray(if unsupported { 140 } else { 205 })));
+                    let open = self.expanded.contains(t.id);
+                    let short = summary(t.desc);
+                    let text = if open { t.desc } else { short };
+                    ui.label(RichText::new(text).color(Color32::from_gray(if unsupported { 140 } else { 205 })));
+                    if short.len() < t.desc.len() {
+                        let l = ui.add(egui::Label::new(RichText::new(if open { "Less" } else { "Details" }).small().color(BLUE)).sense(egui::Sense::click()));
+                        if l.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                            toggle_open = Some(t.id);
+                        }
+                    }
                     if let Some(w) = tweaks::trade_off(t.id) {
                         ui.label(RichText::new(format!("Trade-off: {w}.")).small().color(AMBER));
                     }
                     if tweaks::reconnects(t) && !unsupported {
                         let w = if self.settings.net_now {
-                            "Warning: changing this reconnects your internet for a few seconds, right away (not during a match). Set under \"Apply network boosts right away\" on the Boost tab."
+                            "Reconnects your internet for a few seconds, right away (not during a match)"
                         } else {
-                            "Warning: changing this reconnects your internet for a few seconds, so it waits for your next restart. Switching it off again (or Revert) applies right away."
+                            "Reconnects your internet for a few seconds: applied after your next restart"
                         };
                         ui.label(RichText::new(w).small().color(AMBER));
                     }
@@ -1557,6 +1570,11 @@ impl App {
                 });
             });
         });
+        if let Some(id) = toggle_open {
+            if !self.expanded.remove(id) {
+                self.expanded.insert(id);
+            }
+        }
         if let Some(on) = flip {
             let ctx = ui.ctx().clone();
             self.flip(&ctx, i, on);
@@ -1583,9 +1601,9 @@ impl App {
     fn finals_info_tab(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.label(RichText::new("THE FINALS: game info").strong().size(20.0).color(HEAD));
+            ui.label(RichText::new("THE FINALS: game info").strong().size(22.0).color(HEAD));
             ui.add_space(6.0);
-            ui.label(RichText::new("Game location").strong().size(16.0).color(HEAD));
+            ui.label(RichText::new("Game location").strong().size(17.0).color(HEAD));
             match &self.finals {
                 Some(f) => {
                     ui.label(format!("Found: {}", f.display()));
@@ -1596,7 +1614,6 @@ impl App {
                     ui.colored_label(AMBER, "THE FINALS was not found automatically. Paste the game folder (or any exe in it):");
                 }
             };
-            ui.label(RichText::new("No Windows user name needed: the app reads Steam's own library list, the Windows uninstall entry and common folders on every drive.").small().weak());
             ui.horizontal_wrapped(|ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.finals_input).desired_width((ui.available_width() - 260.0).clamp(200.0, 520.0)).hint_text(r"C:\Program Files (x86)\Steam\steamapps\common\THE FINALS"));
                 if ui.button("Paste").clicked() {
@@ -1615,7 +1632,7 @@ impl App {
                         None => self.say("No THE FINALS exe files found there", false),
                     }
                 }
-                if ui.button("Search again").clicked() {
+                if ui.button("Search again").on_hover_text("Reads Steam's own library list, the Windows uninstall entry and common folders on every drive.").clicked() {
                     self.finals = tweaks::find_finals();
                     self.finals_input = self.finals.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
                     self.refresh();
@@ -1629,8 +1646,8 @@ impl App {
 
 
             ui.add_space(10.0);
-            ui.label(RichText::new("Ready to play").strong().size(16.0).color(HEAD));
-            ui.label(RichText::new("THE FINALS will not start (System Integrity Violation) unless the anti-cheat requirements are met. Embark Help Center, updated 2026-02-16.").small().weak());
+            ui.label(RichText::new("Ready to play").strong().size(17.0).color(HEAD));
+            note(ui, "The anti-cheat needs these, or the game won't start.", "THE FINALS will not start (System Integrity Violation) unless the anti-cheat requirements are met. Embark Help Center, updated 2026-02-16.");
             self.finals_ready(ui, &ctx);
             ui.horizontal_wrapped(|ui| {
                 if ui.button("Open Core isolation settings").clicked() {
@@ -1647,23 +1664,24 @@ impl App {
 
             self.crash_list(ui);
             ui.add_space(10.0);
-            ui.label(RichText::new("Left out on purpose").strong().size(16.0).color(HEAD));
-            for (name, why) in [
-                ("Memory Integrity / VBS off", "the most common \"FPS tweak\", but THE FINALS requires it ON"),
-                ("Virtual Machine Platform off", "part of Core isolation, which THE FINALS requires"),
-                ("High / Realtime priority, CPU affinity tools", "can starve audio, voice chat and input; tools that change the running game are blocked by the anti-cheat. Only the gentle \"above normal\" option is offered (Boost tab, optional)"),
-                ("bcdedit / HPET / timer resolution tweaks", "change boot settings the new anti-cheat checks (Elytra needs kernel debugging off and driver signing on), no reliable gain"),
-                ("Nagle / TCP tweaks, NetworkThrottlingIndex", "THE FINALS uses UDP, these do nothing for it"),
-                ("Debloat, services off, Defender off", "risky, can break Windows Update or the anti-cheat, no proven FPS gain"),
-                ("NVIDIA Profile Inspector tweaks", "explicitly banned while playing THE FINALS"),
-            ] {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(name).strong());
-                    ui.label(RichText::new(format!("- {why}")).weak());
-                });
-            }
+            egui::CollapsingHeader::new(RichText::new("Left out on purpose").strong().size(17.0).color(HEAD)).id_salt("left_out").default_open(false).show(ui, |ui| {
+                for (name, why) in [
+                    ("Memory Integrity / VBS off", "the most common \"FPS tweak\", but THE FINALS requires it ON"),
+                    ("Virtual Machine Platform off", "part of Core isolation, which THE FINALS requires"),
+                    ("High / Realtime priority, CPU affinity tools", "can starve audio, voice chat and input; tools that change the running game are blocked by the anti-cheat. Only the gentle \"above normal\" option is offered (Boost tab, optional)"),
+                    ("bcdedit / HPET / timer resolution tweaks", "change boot settings the new anti-cheat checks (Elytra needs kernel debugging off and driver signing on), no reliable gain"),
+                    ("Nagle / TCP tweaks, NetworkThrottlingIndex", "THE FINALS uses UDP, these do nothing for it"),
+                    ("Debloat, services off, Defender off", "risky, can break Windows Update or the anti-cheat, no proven FPS gain"),
+                    ("NVIDIA Profile Inspector tweaks", "explicitly banned while playing THE FINALS"),
+                ] {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(name).strong());
+                        ui.label(RichText::new(format!("- {why}")).weak());
+                    });
+                }
+            });
             ui.add_space(10.0);
-            ui.label(RichText::new("Good to know").strong().size(16.0).color(HEAD));
+            ui.label(RichText::new("Good to know").strong().size(17.0).color(HEAD));
             ui.label("Floppa Boost only changes Windows settings. It does not need to stay open while you play, so close it before starting the game.");
             ui.label("Embark's rules list \"custom overlays\" and overclocking software among third-party tools that can be flagged. Close those before playing THE FINALS.");
         });
@@ -1672,19 +1690,19 @@ impl App {
     /// THE FINALS > Game settings: the game's own settings file, the Windows boosts for the game, the shader cache reset
     fn finals_tab(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.label(RichText::new("THE FINALS: game settings").strong().size(20.0).color(HEAD));
+            ui.label(RichText::new("THE FINALS: game settings").strong().size(22.0).color(HEAD));
             self.game_settings(ui);
 
             ui.add_space(10.0);
-            ui.label(RichText::new("Windows settings for THE FINALS").strong().size(16.0).color(HEAD));
-            ui.label(RichText::new("The boosts that only concern THE FINALS. They are the same switches as in the Boost tab (category THE FINALS).").small().weak());
+            ui.label(RichText::new("Windows settings for THE FINALS").strong().size(17.0).color(HEAD));
+            note(ui, "The same switches as the Boost tab's THE FINALS category.", "");
             let members: Vec<usize> = (0..self.tweaks.len()).filter(|&i| self.tweaks[i].category == tweaks::Category::Finals).collect();
             for i in members {
                 self.boost_row(ui, i, true);
             }
             ui.add_space(10.0);
-            ui.label(RichText::new("Shader cache reset (Embark's stutter fix)").strong().size(16.0).color(HEAD));
-            ui.label("Embark's help page for stuttering and freezing: with the game closed, delete your graphics driver's shader cache and Windows' DirectX Shader Cache. Use it when stutter starts after a driver or game update. The first match afterwards loads shaders longer, then it's smooth again.");
+            ui.label(RichText::new("Shader cache reset (Embark's stutter fix)").strong().size(17.0).color(HEAD));
+            note(ui, "Embark's fix when stutter starts after a driver or game update. Close the game first.", "Embark's help page for stuttering and freezing: with the game closed, delete your graphics driver's shader cache and Windows' DirectX Shader Cache. Use it when stutter starts after a driver or game update. The first match afterwards loads shaders longer, then it's smooth again.");
             let busy = self.shader_job.lock().map(|j| j.is_some() && j.as_ref().is_some_and(|r| r.is_none())).unwrap_or(false);
             ui.horizontal_wrapped(|ui| {
                 if ui.add_enabled(!busy && !self.busy_ui(), egui::Button::new("Clear shader caches")).clicked() {
@@ -1728,8 +1746,8 @@ impl App {
             self.crashes = Some(crashes::scan());
         }
         ui.add_space(10.0);
-        ui.label(RichText::new("Recent game crashes").strong().size(16.0).color(HEAD));
-        ui.label(RichText::new("Read from the crash reports THE FINALS saves itself (%LOCALAPPDATA%\\Discovery\\Saved\\Crashes). Useful for a support ticket at Embark: they ask for the time, the game version and the crash folder.").small().weak());
+        ui.label(RichText::new("Recent game crashes").strong().size(17.0).color(HEAD));
+        note(ui, "From the game's own crash reports. Nothing is sent anywhere.", "Read from the crash reports THE FINALS saves itself (%LOCALAPPDATA%\\Discovery\\Saved\\Crashes). Useful for a support ticket at Embark: they ask for the time, the game version and the crash folder.");
         let list = self.crashes.clone().unwrap_or_default();
         let off = crashes::utc_offset();
         if list.is_empty() {
@@ -1913,8 +1931,8 @@ impl App {
             self.gs_load();
         }
         ui.add_space(10.0);
-        ui.label(RichText::new("Game settings").strong().size(16.0).color(HEAD));
-        ui.label(RichText::new("The same settings as the game's menu, saved in its settings file (GameUserSettings.ini). The game reads this file only when it starts, so changes apply the next time you start it; nothing touches the running game. Saving while the game runs locks the file, so the game can't overwrite your values when it closes. A backup is made before every save. Engine.ini is never changed. Field of View and sensitivity aren't in this file, change those in the game.").small().weak());
+        ui.label(RichText::new("Game settings").strong().size(17.0).color(HEAD));
+        note(ui, "The game's menu settings. They apply the next time the game starts; a backup is made before every save.", "The same settings as the game's menu, saved in its settings file (GameUserSettings.ini). The game reads this file only when it starts, so changes apply the next time you start it; nothing touches the running game. Saving while the game runs locks the file, so the game can't overwrite your values when it closes. A backup is made before every save. Engine.ini is never changed. Field of View and sensitivity aren't in this file, change those in the game.");
         // where the file is and what state it is in, so it is clear what the game will load
         let (exists, mins, ro) = self.gs_info;
         card().show(ui, |ui| {
@@ -2231,13 +2249,13 @@ impl App {
 
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("Clean up").strong().size(20.0).color(HEAD));
+                ui.label(RichText::new("Clean up").strong().size(22.0).color(HEAD));
                 if let Some(d) = self.disks.first() {
                     ui.label(RichText::new(format!("Windows drive {}: {:.0} GB free of {:.0} GB", d.letter, d.free_gb, d.total_gb)).weak());
                 }
             });
             ui.label("Only junk that Windows itself would also throw away. Files in use are skipped and nothing personal is touched.");
-            ui.label(RichText::new("Never touched: shader caches (deleting them causes stutter in games while they rebuild), Recycle Bin, Downloads, Windows.old, Prefetch, your graphics driver's files.").small().weak());
+            note(ui, "Never touched: shader caches, Recycle Bin, Downloads and your driver's files.", "Never touched: shader caches (deleting them causes stutter in games while they rebuild), Recycle Bin, Downloads, Windows.old, Prefetch, your graphics driver's files.");
             ui.add_space(6.0);
 
             // what was found first, biggest first; "nothing found" folded below (still cleaned when ticked:
@@ -2350,7 +2368,7 @@ impl App {
                 card().show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     let freed: u64 = j.results.iter().map(|r| r.1).sum();
-                    ui.label(RichText::new(format!("Freed {}", fmt(freed))).strong().size(16.0).color(HEAD));
+                    ui.label(RichText::new(format!("Freed {}", fmt(freed))).strong().size(17.0).color(HEAD));
                     if let Some(after) = j.free_after {
                         ui.label(format!("Free space on the Windows drive: {:.1} GB before, {:.1} GB after", j.free_before, after));
                     }
@@ -2442,14 +2460,14 @@ impl App {
         }
         let mut reload = false;
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Startup and apps").strong().size(20.0).color(HEAD));
+            ui.label(RichText::new("Startup and apps").strong().size(22.0).color(HEAD));
             if ui.button("Refresh").clicked() {
                 self.startup = startup::list();
                 self.apps = None;
                 reload = true;
             }
         });
-        ui.label("Programs that start with Windows or run in the background while you play, and preinstalled apps you can remove. Switching something off works like Task Manager: nothing is deleted.");
+        note(ui, "What starts with Windows or runs while you play. Switching off deletes nothing.", "Programs that start with Windows or run in the background while you play, and preinstalled apps you can remove. Switching something off works like Task Manager: nothing is deleted.");
         if reload {
             self.load_bg_services(&ctx);
         }
@@ -2461,7 +2479,7 @@ impl App {
         let mut app_click: Option<&'static str> = None;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let on_start = self.startup.iter().filter(|a| a.enabled).count();
-            egui::CollapsingHeader::new(RichText::new(format!("Apps that start with Windows ({on_start} of {} on)", self.startup.len())).strong().size(16.0).color(HEAD)).id_salt("st_apps").default_open(true).show(ui, |ui| {
+            egui::CollapsingHeader::new(RichText::new(format!("Apps that start with Windows ({on_start} of {} on)", self.startup.len())).strong().size(17.0).color(HEAD)).id_salt("st_apps").default_open(true).show(ui, |ui| {
             if self.startup.is_empty() {
                 ui.label("No startup apps found.");
             }
@@ -2489,9 +2507,9 @@ impl App {
             });
             ui.add_space(8.0);
             let svc_n = self.bg_services.as_ref().map_or(String::new(), |l| format!(" ({} on)", l.iter().filter(|s| s.auto).count()));
-            egui::CollapsingHeader::new(RichText::new(format!("Background services of installed programs{svc_n}")).strong().size(16.0).color(HEAD)).id_salt("st_svc").default_open(true).show(ui, |ui| {
-            ui.label("RGB, mainboard, audio-effect and updater programs install services that run all the time, even while the program itself is closed. Switching one off sets it to \"Manual\": it no longer starts with Windows, but its program can still start it when you open it. Nothing is deleted or stopped right now; it takes effect at the next Windows start.");
-            ui.label(RichText::new("Not listed and never changed here: Windows, drivers, AMD, NVIDIA, Intel, Realtek, security software and anti-cheat.").weak());
+            egui::CollapsingHeader::new(RichText::new(format!("Background services of installed programs{svc_n}")).strong().size(17.0).color(HEAD)).id_salt("st_svc").default_open(true).show(ui, |ui| {
+            ui.label("Services of RGB, mainboard, audio and updater programs that run all the time. Off means Manual: the program can still start it when you open it.");
+            note(ui, "Windows, drivers, GPU makers, security software and anti-cheat are never listed.", "Switching one off sets it to \"Manual\": it no longer starts with Windows. Nothing is deleted or stopped right now; it takes effect at the next Windows start. Not listed and never changed here: Windows, drivers, AMD, NVIDIA, Intel, Realtek, security software and anti-cheat.");
             ui.add_space(6.0);
             match &self.bg_services {
                 None => {
@@ -2525,9 +2543,9 @@ impl App {
             });
             ui.add_space(8.0);
             let task_on = self.bg_tasks.iter().filter(|t| t.enabled).count();
-            egui::CollapsingHeader::new(RichText::new(format!("Scheduled tasks of installed programs ({task_on} on)")).strong().size(16.0).color(HEAD)).id_salt("st_tasks").default_open(true).show(ui, |ui| {
-            ui.label("Updaters and helpers that Windows' Task Scheduler starts at sign-in or on a timer, also while you play. Task Manager doesn't show these. Switching one off disables the task; the program itself keeps working, and the switch turns it back on.");
-            ui.label(RichText::new("Not listed and never changed here: Windows' own tasks, drivers, AMD, NVIDIA, Intel, Realtek, security software and anti-cheat.").weak());
+            egui::CollapsingHeader::new(RichText::new(format!("Scheduled tasks of installed programs ({task_on} on)")).strong().size(17.0).color(HEAD)).id_salt("st_tasks").default_open(true).show(ui, |ui| {
+            ui.label("Updaters and helpers that start at sign-in or on a timer, also while you play. The program itself keeps working when its task is off.");
+            note(ui, "Windows' own tasks, drivers, GPU makers, security software and anti-cheat are never listed.", "Task Manager doesn't show these tasks. Switching one off disables the task; the switch turns it back on. Not listed and never changed here: Windows' own tasks, drivers, AMD, NVIDIA, Intel, Realtek, security software and anti-cheat.");
             ui.add_space(6.0);
             if self.bg_services.is_none() {
                 ui.label("Reading tasks ...");
@@ -2555,9 +2573,9 @@ impl App {
             });
             ui.add_space(8.0);
             let app_n = self.apps.as_ref().map_or(String::new(), |l| format!(" ({} installed)", l.len()));
-            egui::CollapsingHeader::new(RichText::new(format!("Preinstalled apps{app_n}")).strong().size(16.0).color(HEAD)).id_salt("st_preapps").default_open(true).show(ui, |ui| {
-            ui.label("Apps that Windows or the PC maker puts on many PCs and that a gaming PC rarely needs; only the ones installed here are shown. Store apps are removed for your account and can be reinstalled from the Microsoft Store. OneDrive and Office are removed with their own uninstallers and can be downloaded again from Microsoft.");
-            ui.label(RichText::new("Not listed and never removed here: Xbox and Game Bar, Store, Photos, Paint, Notepad, Calculator, Snipping Tool, Media Player, Sticky Notes, Feedback Hub, Edge.").weak());
+            egui::CollapsingHeader::new(RichText::new(format!("Preinstalled apps{app_n}")).strong().size(17.0).color(HEAD)).id_salt("st_preapps").default_open(true).show(ui, |ui| {
+            ui.label("Apps many PCs come with that a gaming PC rarely needs. Everything removed here can be installed again.");
+            note(ui, "Xbox, Game Bar, Store, Edge and the basic Windows tools are never listed.", "Only the ones installed here are shown. Store apps are removed for your account and can be reinstalled from the Microsoft Store. OneDrive and Office are removed with their own uninstallers and can be downloaded again from Microsoft. Not listed and never removed here: Xbox and Game Bar, Store, Photos, Paint, Notepad, Calculator, Snipping Tool, Media Player, Sticky Notes, Feedback Hub, Edge.");
             ui.add_space(6.0);
             let busy = self.app_busy;
             match &self.apps {
@@ -2747,6 +2765,48 @@ fn badge(ui: &mut egui::Ui, text: &str, col: Color32) {
         });
 }
 
+/// a tinted message strip (restart needed, update installed, not admin); the full text on hover
+fn banner(ui: &mut egui::Ui, col: Color32, text: &str, full: &str) {
+    let r = egui::Frame::NONE
+        .fill(Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 28))
+        .stroke(egui::Stroke::new(1.0, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 90)))
+        .corner_radius(8.0)
+        .inner_margin(egui::Margin::symmetric(12, 6))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(text).color(col));
+        })
+        .response;
+    if !full.is_empty() {
+        r.on_hover_text(full);
+    }
+    ui.add_space(2.0);
+}
+
+/// a short note; the full explanation shows when the mouse is over it
+fn note(ui: &mut egui::Ui, short: &str, full: &str) {
+    let r = ui.label(RichText::new(short).small().weak());
+    if !full.is_empty() {
+        r.on_hover_text(full);
+    }
+}
+
+/// the first sentence of a boost description (two when the first is only a short lead like "Wi-Fi only.")
+fn summary(desc: &str) -> &str {
+    let b = desc.as_bytes();
+    let mut ends = Vec::new();
+    for i in 0..b.len().saturating_sub(2) {
+        if b[i] == b'.' && b[i + 1] == b' ' && (b[i + 2].is_ascii_uppercase() || b[i + 2] == b'"') {
+            ends.push(i + 1);
+        }
+    }
+    match ends.as_slice() {
+        [] => desc,
+        [a, rest @ ..] if *a < 30 => rest.first().map_or(desc, |e| &desc[..*e]),
+        [a, ..] => &desc[..*a],
+    }
+}
+
 /// a content card: slightly lighter surface, soft border, rounded
 fn card() -> egui::Frame {
     egui::Frame::NONE.fill(CARD).stroke(egui::Stroke::new(1.0, LINE)).corner_radius(10.0).inner_margin(egui::Margin::symmetric(14, 12))
@@ -2908,7 +2968,11 @@ impl eframe::App for App {
         self.report_window(&ctx);
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(BG).inner_margin(egui::Margin { left: 18, right: 14, top: 6, bottom: 8 })).show(root, |ui| match self.tab {
             Tab::Overview => self.overview_tab(ui),
-            Tab::Boost => self.boost_tab(ui),
+            Tab::Boost => {
+                ui.label(RichText::new("Boosts").strong().size(22.0).color(HEAD));
+                ui.add_space(4.0);
+                self.boost_tab(ui)
+            }
             Tab::Clean => self.clean_tab(ui),
             Tab::Finals => self.finals_tab(ui),
             Tab::FinalsInfo => self.finals_info_tab(ui),
