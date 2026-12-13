@@ -120,6 +120,10 @@ pub enum Kind {
     CompatClean,
     /// Wi-Fi adapter roaming aggressiveness / sensitivity to its lowest value
     WifiRoamLow,
+    /// Wi-Fi driver: MIMO power save mode "No SMPS" (all antennas stay awake)
+    WifiMimoNoSmps,
+    /// Wi-Fi driver: preferred band 6 GHz, else 5 GHz
+    WifiFastBand,
     /// Policy-based QoS: THE FINALS' traffic marked DSCP 46 (Expedited Forwarding)
     QosFinals,
     /// Defender process exclusion (full paths) for THE FINALS' exes
@@ -265,7 +269,7 @@ pub fn all() -> Vec<Tweak> {
         Tweak {
             id: "background_workers_low",
             name: "Windows' background workers yield to the game",
-            desc: "Update installers and Windows Update's scan agents, the .NET optimizer, the compatibility scanner, the search indexer, System Restore and the Edge / Chrome / Brave / OneDrive updaters can start while you play. Windows now starts them with below-normal CPU priority and low disk priority (Image File Execution Options, the same Windows mechanism as the THE FINALS priority boost), so when they run they wait for the game instead of competing with it. They still do their work, and at full speed when the PC is otherwise idle. Nothing touches the game, Windows Defender or Windows Update itself.",
+            desc: "Update installers and Windows Update's scan agents and repair helpers (Windows Update Medic, server-initiated healing), the monthly Malicious Software Removal Tool scan, feature-update setup, the drive optimizer, the .NET optimizer, the compatibility scanner, the search indexer, System Restore and the Edge / Chrome / Brave / OneDrive updaters can start while you play. Windows now starts them with below-normal CPU priority and low disk priority (Image File Execution Options, the same Windows mechanism as the THE FINALS priority boost), so when they run they wait for the game instead of competing with it. They still do their work, and at full speed when the PC is otherwise idle. Nothing touches the game, Windows Defender or Windows Update itself.",
             category: Category::Gaming,
             impact: Impact::Medium,
             restart: false,
@@ -308,6 +312,16 @@ pub fn all() -> Vec<Tweak> {
                 RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\UsoClient.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
                 RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\WaaSMedicAgent.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
                 RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\WaaSMedicAgent.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\MRT.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\MRT.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\WaaSMedicAgent.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\WaaSMedicAgent.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\SIHClient.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\SIHClient.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\SetupHost.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\SetupHost.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\Defrag.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\Defrag.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
             ]),
         },
         Tweak {
@@ -971,8 +985,8 @@ pub fn all() -> Vec<Tweak> {
         },
         Tweak {
             id: "steam_overlay_finals",
-            name: "THE FINALS: Steam overlay off",
-            desc: "Switches the Steam overlay (Shift+Tab) off for THE FINALS only, the same as unticking \"Enable the Steam Overlay while in-game\" in the game's Steam properties. The overlay hooks into the game's picture to draw on top of it; without it there is one less thing working inside the game every frame, and no Shift+Tab pop-up in the middle of a fight. Your other Steam games keep their overlay. Trade-off: Steam needs the overlay for in-game purchases, so switch this back off before buying Multibucks. Steam must be closed while you switch it (Steam saves this setting when it exits and would undo it); only THE FINALS' entry in Steam's settings file is changed, and a copy of the file is kept first. Optional.",
+            name: "THE FINALS: Steam overlay off (not recommended)",
+            desc: "Can raise FPS a little, but not recommended, because you lose functionality: Steam's overlay is switched off for THE FINALS only (the same as unticking \"Enable the Steam Overlay while in-game\" in the game's Steam properties). The overlay hooks into the game's picture to draw on top of it; without it there is one less thing working inside the game every frame. What you lose in THE FINALS while it is on: Shift+Tab (friends, chat, browser), Steam's payment window, so Multibucks can't be bought, Steam screenshots (F12) and Steam game recording. Your other Steam games keep their overlay. Steam must be closed while you switch it (Steam saves this setting when it exits and would undo it); only THE FINALS' entry in Steam's settings file is changed, and a copy of the file is kept first.",
             category: Category::Finals,
             impact: Impact::Low,
             restart: false,
@@ -1023,6 +1037,28 @@ pub fn all() -> Vec<Tweak> {
             recommended: true,
             detect: None,
             kind: Kind::WifiRoamLow,
+        },
+        Tweak {
+            id: "wifi_mimo_no_smps",
+            name: "Wi-Fi: all antennas stay awake (MIMO power save off)",
+            desc: "Wi-Fi only, for cards whose driver has the \"MIMO power save mode\" setting (Intel and others). On the default (Auto SMPS) the card may switch antennas off to save power and tell the router to send with fewer streams; on \"No SMPS\" all antennas always stay on (Intel's description), so incoming game traffic never waits for the card to wake its antennas up. MSI recommends this for Wi-Fi 6E. Costs a little battery on a laptop. Your connection drops for a second while it is applied. Optional.",
+            category: Category::Network,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::WifiMimoNoSmps,
+        },
+        Tweak {
+            id: "wifi_fast_band",
+            name: "Wi-Fi prefers the fastest band (6 or 5 GHz)",
+            desc: "Wi-Fi only, for cards whose driver has the \"Preferred band\" setting. When your router sends the same network on several bands, the card picks 6 GHz (or 5 GHz if it has no 6 GHz) instead of deciding itself, and it can otherwise land on crowded 2.4 GHz, where microwaves, Bluetooth and the neighbours' networks cause ping spikes. MSI recommends \"Prefer 6GHz band\" for Wi-Fi 6E. Trade-off: 5 and 6 GHz reach less far through walls, so leave this off if your PC is far from the router. Your connection drops for a second while it is applied. Optional.",
+            category: Category::Network,
+            impact: Impact::Low,
+            restart: false,
+            recommended: false,
+            detect: None,
+            kind: Kind::WifiFastBand,
         },
         Tweak {
             id: "wifi_max_perf",
@@ -2139,6 +2175,10 @@ pub struct Backup {
     pub compat: BTreeMap<String, Val>,
     /// Wi-Fi roaming values before Floppa Boost: (adapter, keyword, old value)
     pub wifi_roam: Vec<(String, String, String)>,
+    /// Wi-Fi MIMO power save mode before Floppa Boost: (adapter, keyword, old value)
+    pub wifi_mimo: Vec<(String, String, String)>,
+    /// Wi-Fi preferred band before Floppa Boost: (adapter, keyword, old value)
+    pub wifi_band: Vec<(String, String, String)>,
     /// "Do not use NLA" before the QoS tweak (Some(Missing) = didn't exist)
     pub qos_nla: Option<Val>,
     /// process exclusions Floppa Boost added (full exe paths)
@@ -2369,6 +2409,8 @@ impl Backup {
             || (id == "tcp_autotune" && self.tcp_autotune_old.is_some())
             || (id == "finals_compat_clean" && !self.compat.is_empty())
             || (id == "wifi_roam_low" && !self.wifi_roam.is_empty())
+            || (id == "wifi_mimo_no_smps" && !self.wifi_mimo.is_empty())
+            || (id == "wifi_fast_band" && !self.wifi_band.is_empty())
             || (id == "qos_finals" && self.qos_nla.is_some())
             || (id == "defender_process" && !self.defender_proc_added.is_empty())
             || (id == "checksum_on" && !self.checksum.is_empty())
@@ -3123,7 +3165,7 @@ const NET_TASK: &str = "Floppa Boost network boosts after restart";
 pub fn reconnects(t: &Tweak) -> bool {
     matches!(
         t.kind,
-        Kind::EeeOff | Kind::IntModOff | Kind::NicBuffersMax | Kind::FlowControlOff | Kind::LsoOff | Kind::PacketCoalescingOff | Kind::RssQueuesMax | Kind::ChecksumOn | Kind::WifiRoamLow | Kind::RssOn | Kind::RssBaseCpu(_) | Kind::RscOff | Kind::NetPowerSaveOff
+        Kind::EeeOff | Kind::IntModOff | Kind::NicBuffersMax | Kind::FlowControlOff | Kind::LsoOff | Kind::PacketCoalescingOff | Kind::RssQueuesMax | Kind::ChecksumOn | Kind::WifiRoamLow | Kind::WifiMimoNoSmps | Kind::WifiFastBand | Kind::RssOn | Kind::RssBaseCpu(_) | Kind::RscOff | Kind::NetPowerSaveOff
     )
 }
 
@@ -3765,6 +3807,38 @@ fn roam_select(s: &NetSnap) -> Vec<EeeProp> {
         .collect()
 }
 
+/// Wi-Fi "MIMO power save mode" set to "No SMPS" (Intel wording; matched on the value's text)
+fn mimo_select(s: &NetSnap) -> Vec<EeeProp> {
+    s.props
+        .iter()
+        .filter(|r| r.wifi && r.up)
+        .filter(|r| {
+            let k = r.keyword.to_lowercase();
+            let d = r.display.to_lowercase();
+            k.contains("mimopowersave") || d.contains("mimo power save") || d.contains("mimo-energiespar") || d.contains("smps")
+        })
+        .filter_map(|r| reg_for_display(r, |v| v.to_lowercase().replace(' ', "").contains("nosmps") || v.to_lowercase().contains("kein smps")).map(|on| adv(r, on)))
+        .collect()
+}
+
+/// Wi-Fi "Preferred band": 6 GHz if the driver offers it, else 5 GHz (matched on the value's text)
+fn band_select(s: &NetSnap) -> Vec<EeeProp> {
+    fn ghz(v: &str, n: &str) -> bool {
+        let v = v.to_lowercase().replace(' ', "").replace(',', ".");
+        v.contains(&format!("{n}ghz")) && !v.contains(&format!("2.{n}ghz")) && !v.starts_with("no") && !v.contains("keine")
+    }
+    s.props
+        .iter()
+        .filter(|r| r.wifi && r.up)
+        .filter(|r| {
+            let k = r.keyword.to_lowercase();
+            let d = r.display.to_lowercase();
+            k.contains("preferredband") || d.contains("preferred band") || d.contains("bevorzugtes band") || d.contains("bevorzugter band")
+        })
+        .filter_map(|r| reg_for_display(r, |v| ghz(v, "6")).or_else(|| reg_for_display(r, |v| ghz(v, "5"))).map(|on| adv(r, on)))
+        .collect()
+}
+
 /// standardized keyword set to "0" where the driver offers 0 (connected adapters; `wired_only` for wired ones)
 fn zero_select(s: &NetSnap, keywords: &[&str], wired_only: bool) -> Vec<EeeProp> {
     s.props
@@ -3801,6 +3875,14 @@ fn checksum_props() -> Vec<EeeProp> {
 
 fn roam_props() -> Vec<EeeProp> {
     roam_select(&net_snap())
+}
+
+fn mimo_props() -> Vec<EeeProp> {
+    mimo_select(&net_snap())
+}
+
+fn band_props() -> Vec<EeeProp> {
+    band_select(&net_snap())
 }
 
 fn flowctl_props() -> Vec<EeeProp> {
@@ -4170,6 +4252,8 @@ pub fn is_on(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> bool {
         Kind::NetPowerSaveOff => net_powersave().iter().all(|(_, on)| !on),
         Kind::EeeOff => eee_props().iter().all(|p| p.value == p.off),
         Kind::WifiRoamLow => roam_props().iter().all(|p| p.value == p.off),
+        Kind::WifiMimoNoSmps => mimo_props().iter().all(|p| p.value == p.off),
+        Kind::WifiFastBand => band_props().iter().all(|p| p.value == p.off),
         Kind::ChecksumOn => checksum_props().iter().all(|p| p.value == p.off),
         Kind::IntModOff => intmod_props().iter().all(|p| p.value == p.off),
         Kind::NicBuffersMax => nic_buffer_props().iter().all(|p| p.value == p.off),
@@ -4387,6 +4471,8 @@ fn item_states(t: &Tweak) -> Option<Vec<(String, bool)>> {
         Kind::NetPowerSaveOff => net_powersave().into_iter().map(|(n, on)| (n, !on)).collect(),
         Kind::EeeOff => props(eee_props()),
         Kind::WifiRoamLow => props(roam_props()),
+        Kind::WifiMimoNoSmps => props(mimo_props()),
+        Kind::WifiFastBand => props(band_props()),
         Kind::ChecksumOn => props(checksum_props()),
         Kind::IntModOff => props(intmod_props()),
         Kind::NicBuffersMax => props(nic_buffer_props()),
@@ -4428,6 +4514,8 @@ fn apply_props(b: &mut Backup, t: &Tweak, props: Vec<EeeProp>) -> Result<(), Str
         match k {
             Kind::EeeOff => &mut b.eee,
             Kind::WifiRoamLow => &mut b.wifi_roam,
+            Kind::WifiMimoNoSmps => &mut b.wifi_mimo,
+            Kind::WifiFastBand => &mut b.wifi_band,
             Kind::ChecksumOn => &mut b.checksum,
             Kind::IntModOff => &mut b.intmod,
             Kind::FlowControlOff => &mut b.flow_ctl,
@@ -4479,6 +4567,8 @@ pub fn status(t: &Tweak, b: &Backup, finals: &Option<PathBuf>) -> Status {
         Kind::NetPowerSaveOff if net_powersave().is_empty() => return Status::Unsupported,
         Kind::EeeOff if eee_props().is_empty() && b.eee.is_empty() => return Status::Unsupported,
         Kind::WifiRoamLow if roam_props().is_empty() && b.wifi_roam.is_empty() => return Status::Unsupported,
+        Kind::WifiMimoNoSmps if mimo_props().is_empty() && b.wifi_mimo.is_empty() => return Status::Unsupported,
+        Kind::WifiFastBand if band_props().is_empty() && b.wifi_band.is_empty() => return Status::Unsupported,
         Kind::ChecksumOn if checksum_props().is_empty() && b.checksum.is_empty() => return Status::Unsupported,
         Kind::IntModOff if intmod_props().is_empty() && b.intmod.is_empty() => return Status::Unsupported,
         Kind::NicBuffersMax if nic_buffer_props().is_empty() && b.nic_buffers.is_empty() => return Status::Unsupported,
@@ -4637,7 +4727,7 @@ fn apply_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<()
                 reg::write(Root::HKCU, DX_KEY, p, &Val::Str(dx_merge(&cur, "GpuPreference", "2")))?;
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff | Kind::MmAgentOff(_) | Kind::FlowControlOff | Kind::UroOff | Kind::RssBaseCpu(_) | Kind::RscOff | Kind::LsoOff | Kind::PacketCoalescingOff | Kind::RssQueuesMax => apply_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::WifiMimoNoSmps | Kind::WifiFastBand | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff | Kind::MmAgentOff(_) | Kind::FlowControlOff | Kind::UroOff | Kind::RssBaseCpu(_) | Kind::RscOff | Kind::LsoOff | Kind::PacketCoalescingOff | Kind::RssQueuesMax => apply_extra(t, b)?,
         Kind::SteamOverlayFinals => {
             use crate::steam;
             if steam::steam_running() {
@@ -4895,6 +4985,8 @@ fn apply_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
         Kind::IntModOff => apply_props(b, t, intmod_props())?,
         Kind::ChecksumOn => apply_props(b, t, checksum_props())?,
         Kind::WifiRoamLow => apply_props(b, t, roam_props())?,
+        Kind::WifiMimoNoSmps => apply_props(b, t, mimo_props())?,
+        Kind::WifiFastBand => apply_props(b, t, band_props())?,
         Kind::RssOn => {
             let todo: Vec<String> = rss_states().into_iter().filter(|(n, on)| !*on && !b.is_refused(t.id, n)).map(|(n, _)| n).collect();
             apply_each(b, t.id, todo, |n| n.clone(), |b, name| {
@@ -5172,6 +5264,12 @@ fn revert_extra(t: &Tweak, b: &mut Backup) -> Result<(), String> {
         Kind::ChecksumOn => {
             restore_list(&mut b.checksum, |(a, _, _)| adapter_gone(a), |(a, k, v)| set_adv(a, k, v))?;
         }
+        Kind::WifiMimoNoSmps => {
+            restore_list(&mut b.wifi_mimo, |(a, _, _)| adapter_gone(a), |(a, k, v)| set_adv(a, k, v))?;
+        }
+        Kind::WifiFastBand => {
+            restore_list(&mut b.wifi_band, |(a, _, _)| adapter_gone(a), |(a, k, v)| set_adv(a, k, v))?;
+        }
         Kind::WifiRoamLow => {
             restore_list(&mut b.wifi_roam, |(a, _, _)| adapter_gone(a), |(a, k, v)| set_adv(a, k, v))?;
         }
@@ -5320,6 +5418,13 @@ pub fn revert(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(),
         b.intmod = partial.intmod;
         b.checksum = partial.checksum;
         b.wifi_roam = partial.wifi_roam;
+        b.wifi_mimo = partial.wifi_mimo;
+        b.wifi_band = partial.wifi_band;
+        b.flow_ctl = partial.flow_ctl;
+        b.lso = partial.lso;
+        b.coalescing = partial.coalescing;
+        b.rss_queues = partial.rss_queues;
+        b.steam_overlay = partial.steam_overlay;
         b.nic_buffers = partial.nic_buffers;
         b.rss = partial.rss;
         b.tasks = partial.tasks;
@@ -5389,7 +5494,7 @@ fn revert_inner(t: &Tweak, b: &mut Backup, finals: &Option<PathBuf>) -> Result<(
                 }
             }
         }
-        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff | Kind::MmAgentOff(_) | Kind::FlowControlOff | Kind::UroOff | Kind::RssBaseCpu(_) | Kind::RscOff | Kind::LsoOff | Kind::PacketCoalescingOff | Kind::RssQueuesMax => revert_extra(t, b)?,
+        Kind::PowerSetting { .. } | Kind::PowerMulti(_) | Kind::PowerModeBest | Kind::AccessKeys | Kind::HibernateOff | Kind::AnimationsOff | Kind::NetPowerSaveOff | Kind::EeeOff | Kind::TrimOn | Kind::ServiceOff(_) | Kind::TasksOff(_) | Kind::DefenderLight | Kind::RssOn | Kind::LastAccessOff | Kind::TcpAutotune | Kind::WifiRoamLow | Kind::WifiMimoNoSmps | Kind::WifiFastBand | Kind::QosFinals | Kind::ChecksumOn | Kind::IntModOff | Kind::VisualFx | Kind::VisualMin | Kind::BlackDesktop | Kind::DevicePowerOff | Kind::NicBuffersMax | Kind::HandwritingOff | Kind::ServicesOff { .. } | Kind::WinFeaturesOff { .. } | Kind::BitLockerOff | Kind::ReservedStorageOff | Kind::MmAgentOff(_) | Kind::FlowControlOff | Kind::UroOff | Kind::RssBaseCpu(_) | Kind::RscOff | Kind::LsoOff | Kind::PacketCoalescingOff | Kind::RssQueuesMax => revert_extra(t, b)?,
         Kind::DefenderProcess => {
             restore_list(&mut b.defender_proc_added, |_| false, |p| ps(&format!("Remove-MpPreference -ExclusionProcess '{}'", p.replace('\'', "''"))).map(|_| ()))?;
         }
@@ -5543,6 +5648,9 @@ pub fn mark_restore_point() {
 pub fn trade_off(id: &str) -> Option<&'static str> {
     Some(match id {
         "spooler_off" => "printing stops",
+        "wifi_fast_band" => "5 and 6 GHz Wi-Fi reach less far through walls",
+        "wifi_mimo_no_smps" => "a laptop's Wi-Fi uses a little more battery",
+        "steam_overlay_finals" => "no Steam overlay in THE FINALS: no Shift+Tab, no Multibucks purchases, no Steam screenshots or recording",
         "diag_service_off" => "Windows troubleshooters and Task Manager's App history stop",
         "gpu_energy_off" => "Task Manager shows no GPU power usage",
         "smart_dns_off" => "with several connections, a lookup can take a moment longer if the first network doesn't answer",

@@ -126,6 +126,14 @@ cargo build --release   # -> target/x86_64-pc-windows-gnu/release/FloppaBoost.ex
 
 ## Changelog
 
+### 0.88.0 (2026-12-13)
+- **THE FINALS: Steam overlay off** is now marked "not recommended": it can raise FPS a little, but you lose the overlay's functions in THE FINALS (Shift+Tab, buying Multibucks, Steam screenshots, Steam game recording).
+  It is also left out of "Turn on all".
+- New optional boost **Wi-Fi: all antennas stay awake** (MIMO power save mode "No SMPS"), only for Wi-Fi cards whose driver has that setting.
+- New optional boost **Wi-Fi prefers the fastest band** (Preferred band: 6 GHz, else 5 GHz), only for Wi-Fi cards whose driver has that setting; trade-off: less range.
+- **Windows' background workers yield to the game** now also covers Windows Update Medic, server-initiated healing, the monthly Malicious Software Removal Tool scan, feature-update setup and the drive optimizer (below-normal CPU and low disk priority; they still run).
+- Fix: a failed switch-back keeps what it already restored for more boost types (flow control, large send offload, packet coalescing, RSS queues, Steam overlay, the new Wi-Fi boosts).
+
 ### 0.87.0 (2026-12-13)
 - THE FINALS has its own group in the side menu: **Game info** and **Game settings** instead of one long page. The readiness list moved from the Overview to Game info (it was shown twice); the Overview keeps one summary line.
 - New boost category **THE FINALS** (first in the Boost tab): the six boosts that only concern the game moved there (high-performance GPU, above-normal priority, network priority DSCP 46, compatibility flags removed, two Defender exclusions). They are also on the Game settings page.

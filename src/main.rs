@@ -18,7 +18,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "THE FINALS now has its own Game info and Game settings pages and its own boost category. New: recent game crashes (from the game's own crash reports, with a copy button for Embark support) and an optional Steam overlay off for THE FINALS only.";
+pub const WHATS_NEW: &str = "two new optional Wi-Fi boosts (all antennas awake, fastest band), more Windows maintenance programs yield to the game, and the Steam overlay boost is now marked not recommended (you lose the overlay in THE FINALS).";
 
 fn main() -> eframe::Result<()> {
     // helper mode, only used to put back an AMD driver value that 0.56.0 changed (see adlx.rs)

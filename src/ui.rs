@@ -1179,7 +1179,8 @@ impl App {
     /// boosts "Turn on all" would switch on: off now, available, never BitLocker
     fn all_todo(&self, skip_tradeoffs: bool) -> Vec<usize> {
         (0..self.tweaks.len())
-            .filter(|&i| self.state[i] == Status::Off && self.tweaks[i].id != "bitlocker_off")
+            // never in "Turn on all": BitLocker (asked separately) and the Steam overlay (not recommended, needs Steam closed)
+            .filter(|&i| self.state[i] == Status::Off && self.tweaks[i].id != "bitlocker_off" && self.tweaks[i].id != "steam_overlay_finals")
             .filter(|&i| !skip_tradeoffs || tweaks::trade_off(self.tweaks[i].id).is_none())
             .collect()
     }

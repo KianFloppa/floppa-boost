@@ -1,7 +1,7 @@
 {
-  "version": "0.87.0",
-  "sha256": "f69240259c3a5f71c469c3f14c367bcfdff55b03fbce11f284a848e504dc9e3f",
+  "version": "0.88.0",
+  "sha256": "c21a2b53fdc52af90ac0302b6e23d2ceb5a4d71de0d300367a6868edbb2ad2b7",
   "file": "FloppaBoost.exe",
-  "notes": "0.87.0: THE FINALS group (Game info, Game settings), THE FINALS boost category, Steam overlay off, recent crashes",
+  "notes": "0.88.0: Wi-Fi MIMO and band boosts, more background workers yield, Steam overlay marked not recommended",
   "date": "2026-12-13"
 }

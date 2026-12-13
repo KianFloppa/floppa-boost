@@ -13,6 +13,8 @@
 // @use src/tweaks.rs buffers_select
 // @use src/tweaks.rs checksum_select
 // @use src/tweaks.rs roam_select
+// @use src/tweaks.rs mimo_select
+// @use src/tweaks.rs band_select
 // @use src/tweaks.rs zero_select
 // @use src/tweaks.rs rss_queue_select
 
@@ -92,4 +94,21 @@ fn keys(v: &[EeeProp]) -> Vec<String> {
     assert!(s.props.is_empty() && s.nics.is_empty() && s.rss_global.is_none());
     let s = parse_net_snap("P\u{1f}too\u{1f}short\n");
     assert!(s.props.is_empty());
+}
+
+fn wifi() -> NetSnap {
+    let mut out = String::new();
+    out.push_str(&(p("Wi-Fi", 1, 0, 1, "MIMOPowerSaveMode", "MIMO power save mode", "3", &["0", "1", "3"], &["No SMPS", "Static SMPS", "Auto SMPS"], "") + "\n"));
+    out.push_str(&(p("Wi-Fi", 1, 0, 1, "RoamingPreferredBandType", "Preferred Band", "0", &["0", "1", "2", "3"], &["1. No Preference", "2. Prefer 2.4GHz band", "3. Prefer 5GHz band", "4. Prefer 6GHz band"], "") + "\n"));
+    out.push_str(&(p("WLAN 2", 1, 0, 1, "RoamingPreferredBandType", "Bevorzugtes Band", "0", &["0", "1", "2"], &["Keine Bevorzugung", "2,4 GHz bevorzugen", "5 GHz bevorzugen"], "") + "\n"));
+    // a wired card with a similar name is never touched
+    out.push_str(&(p("Ethernet", 1, 1, 0, "PreferredBand", "Preferred Band", "0", &["0", "2"], &["No Preference", "Prefer 5GHz band"], "") + "\n"));
+    parse_net_snap(&out)
+}
+
+#[test] fn wifi_mimo_and_band() {
+    assert_eq!(keys(&mimo_select(&wifi())), vec!["Wi-Fi/MIMOPowerSaveMode=3>0"]);
+    assert_eq!(keys(&band_select(&wifi())), vec!["Wi-Fi/RoamingPreferredBandType=0>3", "WLAN 2/RoamingPreferredBandType=0>2"]);
+    assert!(mimo_select(&sample()).is_empty());
+    assert!(band_select(&sample()).is_empty());
 }
