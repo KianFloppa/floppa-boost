@@ -41,7 +41,11 @@ pub fn newer(remote: &str, local: &str) -> bool {
 }
 
 fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(60)).user_agent(&format!("FloppaBoost/{}", crate::VERSION)).build()
+    ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(60)))
+        .user_agent(format!("FloppaBoost/{}", crate::VERSION))
+        .build()
+        .into()
 }
 
 pub fn check() -> Result<Option<Info>, String> {
@@ -50,7 +54,8 @@ pub fn check() -> Result<Option<Info>, String> {
         .get(&format!("{BASE}/version.json?t={t}"))
         .call()
         .map_err(|e| e.to_string())?
-        .into_string()
+        .body_mut()
+        .read_to_string()
         .map_err(|e| e.to_string())?;
     let info: Info = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     Ok(if newer(&info.version, crate::VERSION) { Some(info) } else { None })
@@ -72,7 +77,7 @@ pub fn download_and_swap(info: &Info) -> Result<(), String> {
     }
     let resp = agent().get(&format!("{BASE}/{}", info.file)).call().map_err(|e| e.to_string())?;
     let mut data = Vec::with_capacity(8 << 20);
-    resp.into_reader().take(64 << 20).read_to_end(&mut data).map_err(|e| e.to_string())?;
+    resp.into_body().into_reader().take(64 << 20).read_to_end(&mut data).map_err(|e| e.to_string())?;
     let hash = Sha256::digest(&data);
     let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
     if !hex.eq_ignore_ascii_case(info.sha256.trim()) {
@@ -86,10 +91,14 @@ pub fn download_and_swap(info: &Info) -> Result<(), String> {
     std::fs::write(&tmp, &data).map_err(|e| format!("could not save the update: {e}"))?;
     let old = old_path(&exe);
     let _ = std::fs::remove_file(&old);
-    std::fs::rename(&exe, &old).map_err(|e| format!("could not replace the exe: {e}"))?;
+    if let Err(e) = std::fs::rename(&exe, &old) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("could not replace the exe: {e}"));
+    }
     if let Err(e) = std::fs::rename(&tmp, &exe) {
         // put the old one back
         let _ = std::fs::rename(&old, &exe);
+        let _ = std::fs::remove_file(&tmp);
         return Err(format!("could not replace the exe: {e}"));
     }
     Ok(())
@@ -103,9 +112,10 @@ pub fn restart() -> ! {
     std::process::exit(0);
 }
 
-/// Removes the previous version left over from the last update.
+/// Removes the previous version left over from the last update (and a half-finished download).
 pub fn cleanup_old() {
     if let Ok(exe) = exe_path() {
+        let _ = std::fs::remove_file(exe.with_extension("new.exe"));
         let old = old_path(&exe);
         for _ in 0..20 {
             if !old.exists() || std::fs::remove_file(&old).is_ok() {

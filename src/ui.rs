@@ -422,13 +422,13 @@ impl App {
         let c = ctx.clone();
         std::thread::spawn(move || {
             let st: Vec<Status> = tweaks::status_all(&tweaks::all(), &b, &f);
-            *slot.lock().unwrap() = Some(st);
+            *slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(st);
             c.request_repaint();
         });
     }
 
     fn busy_ui(&self) -> bool {
-        self.checking || self.batch.lock().unwrap().running
+        self.checking || self.batch.lock().unwrap_or_else(std::sync::PoisonError::into_inner).running
     }
 
     fn on(&self, i: usize) -> bool {
@@ -483,7 +483,7 @@ impl App {
             let c = ctx.clone();
             std::thread::spawn(move || {
                 let r = checks::slow_checks(&letters);
-                *slot.lock().unwrap() = Some(r);
+                *slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(r);
                 c.request_repaint();
             });
         }
@@ -566,14 +566,14 @@ impl App {
             return;
         }
         let job = self.batch.clone();
-        *job.lock().unwrap() = Batch { running: true, progress: "starting...".into(), done: None };
+        *job.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Batch { running: true, progress: "starting...".into(), done: None };
         let mut b = self.backup.clone();
         let f = self.finals.clone();
         let c = ctx.clone();
         let mode = self.settings.restore_mode;
         std::thread::spawn(move || {
             let prog = |p: String| {
-                job.lock().unwrap().progress = p;
+                job.lock().unwrap_or_else(std::sync::PoisonError::into_inner).progress = p;
                 c.request_repaint();
             };
             let mut results = Vec::new();
@@ -625,7 +625,7 @@ impl App {
                 prog("keeping your power settings in the new power plan...".into());
                 results.extend(tweaks::plan_carry_after(&all, &carry, &mut b, &f));
             }
-            let mut j = job.lock().unwrap();
+            let mut j = job.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             j.running = false;
             j.done = Some((b, results, restart));
             c.request_repaint();
@@ -646,7 +646,7 @@ impl App {
                 return;
             }
             {
-                let bj = self.batch.lock().unwrap();
+                let bj = self.batch.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 if bj.running {
                     ui.horizontal_wrapped(|ui| {
                         ui.add(egui::Spinner::new());
@@ -1099,7 +1099,7 @@ impl App {
         {
             use crate::update::State;
             use std::sync::atomic::Ordering;
-            let st = self.upd.lock().unwrap().clone();
+            let st = self.upd.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
             let busy_now = self.busy.load(Ordering::SeqCst);
             ui.horizontal_wrapped(|ui| {
                 match &st {
@@ -1129,7 +1129,7 @@ impl App {
                 }
                 if matches!(st, State::UpToDate | State::Failed(_) | State::Manual) && ui.small_button("Check for updates").clicked() {
                     self.check_now.store(true, Ordering::SeqCst);
-                    *self.upd.lock().unwrap() = State::Checking;
+                    *self.upd.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = State::Checking;
                 }
                 let mut auto = !self.settings.no_auto_update;
                 if ui.checkbox(&mut auto, RichText::new("Check automatically (every 30 min)").small()).changed() {
@@ -1148,7 +1148,7 @@ impl App {
             }
         }
         {
-            let bj = self.batch.lock().unwrap();
+            let bj = self.batch.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             if bj.running && self.tab != Tab::Overview {
                 ui.horizontal_wrapped(|ui| {
                     ui.add(egui::Spinner::new());
@@ -1248,7 +1248,7 @@ impl App {
                 let c = ctx.clone();
                 std::thread::spawn(move || {
                     let r = tweaks::create_restore_point(true);
-                    *slot.lock().unwrap() = Some(r);
+                    *slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(r);
                     c.request_repaint();
                 });
             }
@@ -1671,7 +1671,7 @@ impl App {
                     ("High / Realtime priority, CPU affinity tools", "can starve audio, voice chat and input; tools that change the running game are blocked by the anti-cheat. Only the gentle \"above normal\" option is offered (Boost tab, optional)"),
                     ("bcdedit / HPET / timer resolution tweaks", "change boot settings the new anti-cheat checks (Elytra needs kernel debugging off and driver signing on), no reliable gain"),
                     ("Nagle / TCP tweaks, NetworkThrottlingIndex", "THE FINALS uses UDP, these do nothing for it"),
-                    ("Debloat, services off, Defender off", "risky, can break Windows Update or the anti-cheat, no proven FPS gain"),
+                    ("Defender, Windows Update or SmartScreen off", "leaves the PC open to attacks and no proven FPS gain; only services and apps that are safe to switch off are offered, each one reversible"),
                     ("NVIDIA Profile Inspector tweaks", "explicitly banned while playing THE FINALS"),
                 ] {
                     ui.horizontal_wrapped(|ui| {
@@ -2122,7 +2122,7 @@ impl App {
             let mut forced = false;
             loop {
                 let set = |s: State| {
-                    *st.lock().unwrap() = s;
+                    *st.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = s;
                     c.request_repaint();
                 };
                 if auto.load(Ordering::SeqCst) || forced {
@@ -2185,7 +2185,7 @@ impl App {
                     .map(|h| h.join().unwrap_or(crate::clean::Scan { bytes: None, files: 0, newer: 0, note: Some("couldn't be measured".into()) }))
                     .collect()
             });
-            *slot.lock().unwrap() = Some(r);
+            *slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(r);
             c.request_repaint();
         });
     }
@@ -2235,12 +2235,12 @@ impl App {
     fn clean_tab(&mut self, ui: &mut egui::Ui) {
         use crate::clean::fmt;
         let ctx = ui.ctx().clone();
-        if let Some(r) = self.clean_scan.lock().unwrap().take() {
+        if let Some(r) = self.clean_scan.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
             self.clean_scanning = false;
             self.clean_sizes = Some(r);
         }
         let (running, finished) = {
-            let j = self.clean_job.lock().unwrap();
+            let j = self.clean_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             (j.running, j.finished)
         };
         if running {
@@ -2310,11 +2310,11 @@ impl App {
                         let job = self.clean_job.clone();
                         let sys = std::env::var("SystemDrive").ok().and_then(|s| s.chars().next()).unwrap_or('C');
                         let before = crate::checks::disk_space(sys).map(|(f, _)| f).unwrap_or(0.0);
-                        *job.lock().unwrap() = CleanJob { running: true, free_before: before, total: cats.len(), ..Default::default() };
+                        *job.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = CleanJob { running: true, free_before: before, total: cats.len(), ..Default::default() };
                         let c2 = ctx.clone();
                         std::thread::spawn(move || {
                             for c in cats {
-                                job.lock().unwrap().current = c.name.to_string();
+                                job.lock().unwrap_or_else(std::sync::PoisonError::into_inner).current = c.name.to_string();
                                 c2.request_repaint();
                                 let jp = job.clone();
                                 let cp = c2.clone();
@@ -2329,10 +2329,10 @@ impl App {
                                     })
                                 }))
                                 .unwrap_or_else(|_| crate::clean::Result { freed: 0, skipped: 0, note: "stopped by an internal error, nothing else was changed (please report this)".into() });
-                                job.lock().unwrap().results.push((c.name.to_string(), r.freed, r.skipped, r.note));
+                                job.lock().unwrap_or_else(std::sync::PoisonError::into_inner).results.push((c.name.to_string(), r.freed, r.skipped, r.note));
                             }
                             let after = crate::checks::disk_space(sys).map(|(f, _)| f);
-                            let mut j = job.lock().unwrap();
+                            let mut j = job.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                             j.free_after = after;
                             j.running = false;
                             j.finished = true;
@@ -2353,7 +2353,7 @@ impl App {
                 }
             });
 
-            let j = self.clean_job.lock().unwrap();
+            let j = self.clean_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             if j.running {
                 ui.horizontal_wrapped(|ui| {
                     ui.add(egui::Spinner::new());
@@ -2394,7 +2394,7 @@ impl App {
             drop(j);
             if finished && !running {
                 // refresh free space and sizes once after a clean
-                let mut j = self.clean_job.lock().unwrap();
+                let mut j = self.clean_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 j.finished = false;
                 drop(j);
                 self.system_checks(&ctx);
@@ -2416,14 +2416,14 @@ impl App {
         std::thread::spawn(move || {
             let v = startup::services(&ours);
             let t = startup::tasks(&ours_t);
-            *rx.lock().unwrap() = Some((v, t));
+            *rx.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((v, t));
             ctx.request_repaint();
         });
     }
 
     fn startup_tab(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        let got = self.bg_rx.lock().unwrap().take();
+        let got = self.bg_rx.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
         if let Some((v, t)) = got {
             self.bg_services = Some(v);
             self.bg_tasks = t;
@@ -2433,7 +2433,7 @@ impl App {
             self.load_bg_services(&ctx);
         }
         let mut msg = None;
-        let done = self.app_rx.lock().unwrap().take();
+        let done = self.app_rx.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
         if let Some((name, r)) = done {
             self.app_busy = None;
             self.apps = None;
@@ -2628,7 +2628,7 @@ impl App {
             let c = ctx.clone();
             std::thread::spawn(move || {
                 let r = crate::apps::remove(name);
-                *rx.lock().unwrap() = Some((name, r));
+                *rx.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((name, r));
                 c.request_repaint();
             });
         }
@@ -2853,7 +2853,7 @@ impl eframe::App for App {
         if tweaks::win_features_loading() {
             ctx.request_repaint_after(Duration::from_millis(1500));
         }
-        let new_state = self.state_rx.lock().unwrap().take();
+        let new_state = self.state_rx.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
         if let Some(st) = new_state {
             self.state = st;
             self.checking = false;
@@ -2865,7 +2865,7 @@ impl eframe::App for App {
             }
             self.update_restart();
         }
-        let batch_done = self.batch.lock().unwrap().done.take();
+        let batch_done = self.batch.lock().unwrap_or_else(std::sync::PoisonError::into_inner).done.take();
         if let Some((b, results, restart)) = batch_done {
             self.backup = b;
             for id in &restart {
@@ -2911,14 +2911,14 @@ impl eframe::App for App {
             self.refresh_async(&ctx);
         }
         {
-            let running = self.clean_job.lock().unwrap().running || self.batch.lock().unwrap().running;
+            let running = self.clean_job.lock().unwrap_or_else(std::sync::PoisonError::into_inner).running || self.batch.lock().unwrap_or_else(std::sync::PoisonError::into_inner).running;
             self.busy.store(running || self.restore_busy, std::sync::atomic::Ordering::SeqCst);
             // keep the UI ticking while waiting for an update restart / checking
-            if self.busy_ui() || matches!(*self.upd.lock().unwrap(), crate::update::State::Checking | crate::update::State::Downloading(_) | crate::update::State::Ready(_)) {
+            if self.busy_ui() || matches!(*self.upd.lock().unwrap_or_else(std::sync::PoisonError::into_inner), crate::update::State::Checking | crate::update::State::Downloading(_) | crate::update::State::Ready(_)) {
                 ctx.request_repaint_after(Duration::from_secs(1));
             }
         }
-        if let Some(sl) = self.slow.lock().unwrap().take() {
+        if let Some(sl) = self.slow.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
             self.slow_busy = false;
             for d in &mut self.disks {
                 if let Some((_, m)) = sl.media.iter().find(|(l, _)| *l == d.letter) {
@@ -2931,7 +2931,7 @@ impl eframe::App for App {
             self.req.memory_integrity_running = self.slow_result.as_ref().and_then(|s| s.hvci_running);
             self.update_restart();
         }
-        let done = self.restore.lock().unwrap().take();
+        let done = self.restore.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
         if let Some(r) = done {
             self.restore_busy = false;
             match r {

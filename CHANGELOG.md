@@ -2,6 +2,13 @@
 
 Technical changes per version, newest first. The plain-language patch notes are on https://floppaboost.pages.dev/patch-notes/ and every release since 0.90.0 is on https://github.com/KianFloppa/floppa-boost/releases.
 
+### 1.0.0 (2026-12-13)
+- **Releases are built by GitHub Actions** (`.github/workflows/build.yml`) from the public repository when the version in `Cargo.toml` changes, and published as GitHub releases with the exe's SHA-256. The website and the in-app updater serve exactly that file (`release.sh`, then `publish.sh`). Code signing through the SignPath Foundation open-source program is applied for: `CODE_SIGNING.md`, site page `/code-signing/`, "Code signing policy" links on every page and the download page.
+- **Backups can't be lost any more:** `backup.json` that can't be read is kept as `backup.unreadable-<time>.json` (never overwritten) and the copy from before the last save (`backup.prev.json`, new) is used. `settings.json` and `restart.json` are written through a temporary file.
+- **Error reports:** an unexpected error is written to `%APPDATA%\FloppaBoost\crash.log` with the version; if the window itself is affected, a message says so instead of the app closing silently. A crashed background job can no longer lock up the window (locks recover instead of failing).
+- **Updater:** ureq 3 (maintained version); a failed swap no longer leaves `FloppaBoost.new.exe` behind, and a leftover one is removed on start. Dependencies updated to their latest compatible versions (rustls security fixes).
+- **Texts checked against what the app does today:** README rewritten (it still said the source was private and that no services or Defender settings are changed), changelog moved to `CHANGELOG.md`, safety page and "Left out on purpose" now mention the game settings editor and the services that are offered, uninstall steps on the download page, crash.log in the bug-report checklist.
+
 ### 0.90.0 (2026-12-13)
 - Cleaner, easier to read UI, no performance cost:
   - Bigger text throughout (body 15, small text 13, page titles 22, section titles 17, boost names 16) and slightly taller buttons.

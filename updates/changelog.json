@@ -1,5 +1,10 @@
 [
  {
+  "version": "1.0.0",
+  "date": "2026-12-13",
+  "notes": "Floppa Boost 1.0. Every release is now built in the open by GitHub Actions and published with its checksum, and free code signing is applied for. Backups are safer (a damaged backup file is never overwritten), unexpected errors are saved to crash.log for bug reports, the updater is sturdier, and old texts were brought up to date."
+ },
+ {
   "version": "0.90.0",
   "date": "2026-12-13",
   "notes": "0.90.0: cleaner UI, bigger text, short descriptions with Details"

@@ -2261,13 +2261,38 @@ pub struct Backup {
     pub rss_queues: Vec<(String, String, String)>,
 }
 
+/// writes through a temporary file, so a crash or power loss never leaves half a file
+fn write_atomic(path: &std::path::Path, data: &[u8]) {
+    let tmp = path.with_extension("tmp");
+    if std::fs::write(&tmp, data).is_ok() {
+        let _ = std::fs::rename(tmp, path);
+    }
+}
+
 fn data_dir() -> PathBuf {
     std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| ".".into()).join("FloppaBoost")
 }
 
 impl Backup {
+    /// The backup holds the user's original values, so it must never be lost: a file that can't be read
+    /// is set aside (never overwritten) and the copy from before the last save is used instead.
     pub fn load() -> Self {
-        let mut b: Self = std::fs::read(data_dir().join("backup.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let dir = data_dir();
+        let main = dir.join("backup.json");
+        let prev = dir.join("backup.prev.json");
+        let read = |p: &std::path::Path| std::fs::read(p).ok().and_then(|b| serde_json::from_slice::<Self>(&b).ok());
+        let mut b = match read(&main) {
+            Some(b) => b,
+            None if main.exists() => {
+                let ts = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+                let _ = std::fs::rename(&main, dir.join(format!("backup.unreadable-{ts}.json")));
+                let b = read(&prev).unwrap_or_default();
+                log_change(&format!("backup.json couldn't be read; it was kept as backup.unreadable-{ts}.json and the previous copy was used"));
+                b.save();
+                b
+            }
+            None => Self::default(),
+        };
         b.restore_retired();
         b
     }
@@ -2365,7 +2390,10 @@ impl Backup {
         if let Ok(j) = serde_json::to_vec_pretty(self) {
             let tmp = dir.join("backup.tmp");
             if std::fs::write(&tmp, j).is_ok() {
-                let _ = std::fs::rename(tmp, dir.join("backup.json"));
+                let main = dir.join("backup.json");
+                // one step back, in case a later file is ever damaged
+                let _ = std::fs::copy(&main, dir.join("backup.prev.json"));
+                let _ = std::fs::rename(tmp, main);
             }
         }
     }
@@ -3313,7 +3341,7 @@ impl Settings {
     pub fn save(&self) {
         let _ = std::fs::create_dir_all(data_dir());
         if let Ok(j) = serde_json::to_vec_pretty(self) {
-            let _ = std::fs::write(data_dir().join("settings.json"), j);
+            write_atomic(&data_dir().join("settings.json"), &j);
         }
     }
 }
@@ -3494,14 +3522,14 @@ fn query_win_features() -> Option<WinFeat> {
 
 /// the cached answer; starts a background query when there is none or it's older than a minute
 fn win_features() -> Option<WinFeat> {
-    let cached = WINFEAT.lock().unwrap().clone();
-    let old = WINFEAT_AT.lock().unwrap().is_none_or(|t| t.elapsed().as_secs() > 60);
+    let cached = WINFEAT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+    let old = WINFEAT_AT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_none_or(|t| t.elapsed().as_secs() > 60);
     if (cached.is_none() || old) && !WINFEAT_LOADING.swap(true, std::sync::atomic::Ordering::SeqCst) {
         std::thread::spawn(|| {
             let w = query_win_features();
-            *WINFEAT_AT.lock().unwrap() = Some(std::time::Instant::now());
+            *WINFEAT_AT.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(std::time::Instant::now());
             if let Some(w) = w {
-                *WINFEAT.lock().unwrap() = Some(w);
+                *WINFEAT.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(w);
                 WINFEAT_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             }
             WINFEAT_LOADING.store(false, std::sync::atomic::Ordering::SeqCst);
@@ -3513,14 +3541,14 @@ fn win_features() -> Option<WinFeat> {
 /// waits for a fresh answer (used right before changing something)
 fn load_win_features() -> Option<WinFeat> {
     let w = query_win_features()?;
-    *WINFEAT.lock().unwrap() = Some(w.clone());
-    *WINFEAT_AT.lock().unwrap() = Some(std::time::Instant::now());
+    *WINFEAT.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(w.clone());
+    *WINFEAT_AT.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(std::time::Instant::now());
     Some(w)
 }
 
 /// after a change: ask Windows again in the background
 fn reload_win_features() {
-    *WINFEAT_AT.lock().unwrap() = None;
+    *WINFEAT_AT.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     let _ = win_features();
 }
 
@@ -4386,7 +4414,7 @@ impl RestartState {
     fn save(&self) {
         let _ = std::fs::create_dir_all(data_dir());
         if let Ok(j) = serde_json::to_vec_pretty(self) {
-            let _ = std::fs::write(data_dir().join("restart.json"), j);
+            write_atomic(&data_dir().join("restart.json"), &j);
         }
     }
     pub fn note_change(&mut self, id: &str) {

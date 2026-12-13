@@ -579,7 +579,7 @@ pub fn on_ac_power() -> Option<bool> {
 pub fn restart_pending() -> bool {
     // the Overview draws this every frame: ask the registry at most every 5 s
     static CACHE: std::sync::Mutex<Option<(std::time::Instant, bool)>> = std::sync::Mutex::new(None);
-    let mut c = CACHE.lock().unwrap();
+    let mut c = CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some((t, v)) = *c {
         if t.elapsed() < std::time::Duration::from_secs(5) {
             return v;

@@ -340,7 +340,7 @@ def safety():
 </ul></section>
 <section><h2>What it never touches</h2><ul class="ticks never">
 <li><b>THE FINALS' anti-cheat requirements</b><span>Memory Integrity, Secure Boot, virtualization and driver signing stay on. No boot or timer tweaks.</span></li>
-<li><b>THE FINALS itself</b><span>No game files, no in-game settings, nothing that reads or hooks into the running game. For the game it only sets Windows options like its CPU and network priority.</span></li>
+<li><b>THE FINALS itself</b><span>Nothing reads or hooks into the running game, and no game files or Engine.ini are changed (Clean up only deletes the game's own crash reports and logs if you tick them). The game's settings file (the same settings as its menu) only changes when you press Save on the Game settings page, with a backup first. Otherwise it only sets Windows options for the game, like its CPU and network priority.</span></li>
 <li><b>Your graphics driver and BIOS</b><span>No driver settings, no firmware changes.</span></li>
 <li><b>Your security</b><span>Windows Update, Defender's live protection, SmartScreen and the CPU security fixes stay on.</span></li>
 </ul></section>
@@ -474,7 +474,8 @@ def contact():
 <ul class="ticks"><li><b>The Floppa Boost version</b><span>It's in the app and on the <a href="/patch-notes/">patch notes</a>.</span></li>
 <li><b>Your Windows version</b><span>Press Windows+R, type winver, press Enter.</span></li>
 <li><b>Which boost, and what it says</b><span>A screenshot of the row, including any red "Last try failed" text.</span></li>
-<li><b>What you did right before</b><span>For example: pressed "Apply recommended", then restarted.</span></li></ul>
+<li><b>What you did right before</b><span>For example: pressed "Apply recommended", then restarted.</span></li>
+<li><b>If the app closed with an error</b><span>The file <code>%APPDATA%\\FloppaBoost\\crash.log</code> (paste that path into the Explorer address bar).</span></li></ul>
 <p class="small">Security problems: please report them privately by email first. What happens with your email is in the <a href="/privacy/">privacy policy</a>.</p>
 </div>"""
     page("/contact/", "Contact – Floppa Boost",

@@ -22,7 +22,7 @@ Sources and findings that decided what is in, and what is not in, Floppa Boost.
 
 - Unreal Engine 5, DirectX 12 by default (`-dx11` launch option exists). Steam app id 2073850.
 - Game exe (from an EAC launcher log): `<library>\steamapps\common\THE FINALS\Discovery\Binaries\Win64\Discovery.exe`.
-- Config: `%LOCALAPPDATA%\Discovery\Saved\Config\WindowsClient\GameUserSettings.ini`. Floppa Boost does **not** edit it: in-game settings are safer to change in game.
+- Config: `%LOCALAPPDATA%\Discovery\Saved\Config\WindowsClient\GameUserSettings.ini`. Since 0.80.0 Floppa Boost edits it only on the Game settings page when the user presses Save (backup first, original plus last 10); see FINALS_SETTINGS.md. (Before 0.80.0: not edited.)
 
 ## Tweaks included, and why
 
