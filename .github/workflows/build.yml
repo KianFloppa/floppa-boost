@@ -1,12 +1,14 @@
 # Builds FloppaBoost.exe from this public repository and publishes it as a GitHub release.
 # Every official download (floppaboost.pages.dev and the in-app updater) is this exact file:
 # the release page shows its SHA-256, and anyone can rebuild it from the tagged commit.
-# Runs when a release (tag v1.0.0 ...) is published and by hand, never on ordinary pushes.
-# The release is created first (with the patch notes); this job builds the exe from that tag and attaches it.
+# Runs only when the version in Cargo.toml changes on main (one run per release) and by hand.
+# If there is no release for that version yet, it builds the exe from that commit, tags it vX.Y.Z and
+# publishes the release with the patch notes from updates/changelog.json and the exe's SHA-256.
 name: Build and release
 on:
-  release:
-    types: [published]
+  push:
+    branches: [main]
+    paths: ["Cargo.toml"]
   workflow_dispatch:
 permissions:
   contents: write
@@ -16,38 +18,50 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: New version?
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          if gh release view "v$VER" >/dev/null 2>&1; then echo "new=no" >> "$GITHUB_OUTPUT"; echo "v$VER is already released"; else echo "new=yes" >> "$GITHUB_OUTPUT"; fi
       - name: Toolchain (same as the local release builds)
+        if: steps.ver.outputs.new == 'yes'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 python3
           rustup toolchain install 1.97.0 --profile minimal --target x86_64-pc-windows-gnu
           rustup default 1.97.0
       - name: Checks (owner rules, conflicts, logic tests)
+        if: steps.ver.outputs.new == 'yes'
         run: |
           python3 tools/audit.py
           ./tools/logic-tests/run.sh
       - name: Build
+        if: steps.ver.outputs.new == 'yes'
         run: cargo build --release --locked
       - name: Hash
+        if: steps.ver.outputs.new == 'yes'
         id: hash
         run: |
           cp target/x86_64-pc-windows-gnu/release/FloppaBoost.exe FloppaBoost.exe
           sha256sum FloppaBoost.exe | tee FloppaBoost.exe.sha256
           echo "sha=$(cut -d' ' -f1 FloppaBoost.exe.sha256)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
+        if: steps.ver.outputs.new == 'yes'
         with:
           name: FloppaBoost
           path: |
             FloppaBoost.exe
             FloppaBoost.exe.sha256
-      - name: Attach to the release
-        if: github.event_name == 'release'
+      - name: Publish the release
+        if: steps.ver.outputs.new == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+          VER: ${{ steps.ver.outputs.ver }}
           SHA: ${{ steps.hash.outputs.sha }}
         run: |
-          gh release upload "$TAG" FloppaBoost.exe FloppaBoost.exe.sha256 --clobber
-          gh release view "$TAG" --json body -q .body > notes.md
-          grep -q "$SHA" notes.md || printf '\n\nSHA-256 of FloppaBoost.exe: `%s`\n\nBuilt by GitHub Actions from this tag (run %s).\n' "$SHA" "$GITHUB_RUN_ID" >> notes.md
-          gh release edit "$TAG" --notes-file notes.md
+          python3 -c "import json,sys; v=sys.argv[1]; print(next((e['notes'] for e in json.load(open('updates/changelog.json')) if e['version']==v), ''))" "$VER" > notes.md
+          printf '\nSHA-256 of FloppaBoost.exe: `%s`\n\nBuilt by GitHub Actions from commit %s (run %s). Download: https://floppaboost.pages.dev/download/ (the app updates itself).\n' "$SHA" "$GITHUB_SHA" "$GITHUB_RUN_ID" >> notes.md
+          gh release create "v$VER" FloppaBoost.exe FloppaBoost.exe.sha256 --target "$GITHUB_SHA" --title "Floppa Boost $VER" --notes-file notes.md
