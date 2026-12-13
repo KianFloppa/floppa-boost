@@ -1,0 +1,52 @@
+# Builds FloppaBoost.exe from this public repository and publishes it as a GitHub release.
+# Every official download (floppaboost.pages.dev and the in-app updater) is this exact file:
+# the release page shows its SHA-256, and anyone can rebuild it from the tagged commit.
+# Runs only for version tags (v1.0.0 ...) and by hand, never on ordinary pushes (Actions minutes, LIMITS.md).
+name: Build and release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (same as the local release builds)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 python3
+          rustup toolchain install 1.97.0 --profile minimal --target x86_64-pc-windows-gnu
+          rustup default 1.97.0
+      - name: Checks (owner rules, conflicts, logic tests)
+        run: |
+          python3 tools/audit.py
+          ./tools/logic-tests/run.sh
+      - name: Build
+        run: cargo build --release --locked
+      - name: Hash
+        id: hash
+        run: |
+          cp target/x86_64-pc-windows-gnu/release/FloppaBoost.exe FloppaBoost.exe
+          sha256sum FloppaBoost.exe | tee FloppaBoost.exe.sha256
+          echo "sha=$(cut -d' ' -f1 FloppaBoost.exe.sha256)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FloppaBoost
+          path: |
+            FloppaBoost.exe
+            FloppaBoost.exe.sha256
+      - name: GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ steps.hash.outputs.sha }}
+        run: |
+          VER="${TAG#v}"
+          NOTES=$(python3 -c "import json,sys; v=sys.argv[1]; print(next((e['notes'] for e in json.load(open('updates/changelog.json')) if e['version']==v), ''))" "$VER")
+          printf '%s\n\nSHA-256 of FloppaBoost.exe: `%s`\n\nBuilt by GitHub Actions from this tag. Download it from https://floppaboost.pages.dev/download/ or here; the app updates itself.\n' "$NOTES" "$SHA" > notes.md
+          gh release create "$TAG" FloppaBoost.exe FloppaBoost.exe.sha256 --title "Floppa Boost $VER" --notes-file notes.md --verify-tag
