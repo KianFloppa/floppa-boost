@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Code signing policy – Floppa Boost</title>
+<meta name="description" content="How Floppa Boost releases are built and signed: GitHub Actions builds from the public code, SignPath Foundation signing, team roles and privacy.">
+<link rel="canonical" href="https://floppaboost.pages.dev/code-signing/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Floppa Boost">
+<meta property="og:title" content="Code signing policy – Floppa Boost">
+<meta property="og:description" content="How Floppa Boost releases are built and signed: GitHub Actions builds from the public code, SignPath Foundation signing, team roles and privacy.">
+<meta property="og:url" content="https://floppaboost.pages.dev/code-signing/">
+<meta property="og:image" content="https://floppaboost.pages.dev/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Floppa Boost: Windows, tuned for THE FINALS">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#1a1d21">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="alternate" type="application/rss+xml" title="Floppa Boost patch notes" href="/feed.xml">
+<link rel="preload" href="/fonts/atkinson-hyperlegible-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/site.css?v=797c05c5e4">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Floppa Boost", "item": "https://floppaboost.pages.dev/"}, {"@type": "ListItem", "position": 2, "name": "Code signing policy", "item": "https://floppaboost.pages.dev/code-signing/"}]}</script>
+<script src="/assets/live.js?v=34b86d42d5" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap">
+<a class="brand" href="/"><img src="/icon.png" alt="" width="32" height="32">Floppa Boost</a>
+<nav aria-label="Main"><a href="/features/">Features</a><a href="/safety/">Safety</a><a href="/patch-notes/">Patch notes</a><a href="/stats/">Stats</a><a href="https://github.com/KianFloppa/floppa-boost" rel="noopener">Source code</a></nav>
+<a class="top-dl" href="/download/">Download</a>
+</div></header>
+<main id="main">
+<div class="wrap narrow prose">
+<h1>Code signing policy</h1>
+<p class="lede">Floppa Boost is applying to the SignPath Foundation open-source program. Once approved, every official FloppaBoost.exe is signed: free code signing provided by <a href="https://about.signpath.io" rel="noopener">SignPath.io</a>, certificate by <a href="https://signpath.org" rel="noopener">SignPath Foundation</a>.</p>
+<h2>What gets signed</h2>
+<p>Only FloppaBoost.exe, built by the <a href="https://github.com/KianFloppa/floppa-boost/blob/main/.github/workflows/build.yml" rel="noopener">Build and release</a> GitHub Actions workflow from the public repository, from the commit its release is tagged on. Every build is published as a <a href="https://github.com/KianFloppa/floppa-boost/releases" rel="noopener">GitHub release</a> with its SHA-256. Its file details always say product name "Floppa Boost", company "KianFloppa" and the release version. Until signing is approved, check a download with the SHA-256 on the <a href="/download/#check">download page</a>.</p>
+<h2>Team roles</h2>
+<ul class="ticks"><li><b>Committers and reviewers</b><span><a href="https://github.com/KianFloppa" rel="noopener">KianFloppa</a>. Changes from anyone else come as pull requests and are reviewed before they are merged.</span></li>
+<li><b>Approvers</b><span><a href="https://github.com/KianFloppa" rel="noopener">KianFloppa</a>: every release is approved by hand before it is signed.</span></li></ul>
+<p>Everyone with commit or signing rights uses multi-factor authentication on GitHub and SignPath.</p>
+<h2>Privacy</h2>
+<p>The app contacts only this website: it checks <code>/version.json</code> for updates and downloads an update from here. It sends no telemetry, no crash reports and nothing about your PC. Details in the <a href="/privacy/">privacy policy</a>.</p>
+<h2>System changes and uninstalling</h2>
+<p>Floppa Boost changes Windows settings only when you switch a boost on. Each one explains what it changes and any trade-off first, saves the old value, and switching it off puts the old value back. To uninstall, press <b>Revert everything</b> in the app, close it, and delete FloppaBoost.exe and <code>%APPDATA%\FloppaBoost</code>.</p>
+</div>
+</main>
+<footer class="foot"><div class="wrap">
+<nav class="f-links" aria-label="Legal and more"><a href="https://mein.online-impressum.de/kianfloppa/" rel="noopener">Legal imprint</a><a href="/privacy/">Privacy policy</a><a href="/legal/">Terms and license</a><a href="/contact/">Contact</a><a href="https://github.com/KianFloppa/floppa-boost" rel="noopener">Source code</a><a href="/code-signing/">Code signing policy</a><a href="https://patreon.com/kianfloppa" rel="noopener">Patreon</a></nav>
+<p class="f-sites"><span>My sites:</span><a href="https://kianfloppa.pages.dev" rel="noopener">KianFloppa</a><a href="https://floppaland.com" rel="noopener">Floppaland</a><a href="https://floppamining.com" rel="noopener">Floppa Mining</a><a href="https://felony.floppaland.com" rel="noopener">Floppa Felony</a><a href="/">Floppa Boost</a><a href="https://floppastreamchat.pages.dev" rel="noopener">Floppa StreamChat</a></p>
+<p>The only official download address is floppaboost.pages.dev. A copy of Floppa Boost from anywhere else is not from me.</p>
+<p>&copy; 2026 KianFloppa. Not affiliated with Embark Studios or Microsoft. THE FINALS is a trademark of Embark Studios AB, Windows a trademark of Microsoft.</p>
+</div></footer>
+</body>
+</html>

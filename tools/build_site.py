@@ -4,14 +4,14 @@
 Everything on the site comes from the app's own data, so it can't go stale:
   - the boosts on /features/ are read from src/tweaks.rs (name, description, category, recommended, restart)
   - version, date, SHA-256 and size come from updates/version.json and updates/FloppaBoost.exe
-  - the patch notes come from updates/changelog.json (written by release.sh)
+  - the patch notes come from updates/changelog.json (written by release.sh, published by publish.sh)
 It also writes sitemap.xml (lastmod = the day a page really changed, kept in tools/site_lastmod.json),
 robots.txt, llms.txt, feed.xml, security.txt, 404.html and the share picture assets/og.png.
 Page scripts and the stylesheet are copied from tools/site/ into updates/assets/.
 
 Never moves /version.json or /FloppaBoost.exe: every installed copy updates itself from those two addresses.
 Contact: the site points to the contact page on floppaland.com and the legal imprint (both list the address).
-Usage: python3 tools/build_site.py   (release.sh runs it)
+Usage: python3 tools/build_site.py   (publish.sh runs it)
 """
 import datetime
 import hashlib
@@ -94,7 +94,7 @@ def header(path):
 
 
 FOOTER = f"""<footer class="foot"><div class="wrap">
-<nav class="f-links" aria-label="Legal and more"><a href="{IMPRINT}" rel="noopener">Legal imprint</a><a href="/privacy/">Privacy policy</a><a href="/legal/">Terms and license</a><a href="/contact/">Contact</a><a href="{GITHUB}" rel="noopener">Source code</a><a href="{PATREON}" rel="noopener">Patreon</a></nav>
+<nav class="f-links" aria-label="Legal and more"><a href="{IMPRINT}" rel="noopener">Legal imprint</a><a href="/privacy/">Privacy policy</a><a href="/legal/">Terms and license</a><a href="/contact/">Contact</a><a href="{GITHUB}" rel="noopener">Source code</a><a href="/code-signing/">Code signing policy</a><a href="{PATREON}" rel="noopener">Patreon</a></nav>
 <p class="f-sites"><span>My sites:</span><a href="https://kianfloppa.pages.dev" rel="noopener">KianFloppa</a><a href="https://floppaland.com" rel="noopener">Floppaland</a><a href="https://floppamining.com" rel="noopener">Floppa Mining</a><a href="https://felony.floppaland.com" rel="noopener">Floppa Felony</a><a href="/">Floppa Boost</a><a href="https://floppastreamchat.pages.dev" rel="noopener">Floppa StreamChat</a></p>
 <p>The only official download address is floppaboost.pages.dev. A copy of Floppa Boost from anywhere else is not from me.</p>
 <p>&copy; 2026 KianFloppa. Not affiliated with Embark Studios or Microsoft. THE FINALS is a trademark of Embark Studios AB, Windows a trademark of Microsoft.</p>
@@ -217,7 +217,7 @@ def download():
 </div>
 <div class="warn">
 <h2>Expect a virus warning and an admin prompt</h2>
-<p>Floppa Boost changes a lot of Windows at once: power plans, services, scheduled tasks, network adapters, Defender settings. That is exactly what antivirus programs watch for. It also isn't code-signed yet, because a signing certificate costs money every year. Your browser, Windows SmartScreen and some antivirus programs will flag it anyway. It's a false alarm, and all of the code is <a href="{GITHUB}" rel="noopener">public on GitHub</a>.</p>
+<p>Floppa Boost changes a lot of Windows at once: power plans, services, scheduled tasks, network adapters, Defender settings. That is exactly what antivirus programs watch for. It also isn't code-signed yet: signing through the free SignPath Foundation program is applied for (see the <a href="/code-signing/">code signing policy</a>). Your browser, Windows SmartScreen and some antivirus programs will flag it anyway. It's a false alarm, and all of the code is <a href="{GITHUB}" rel="noopener">public on GitHub</a>.</p>
 <ol class="steps">
 <li>Your browser says the file isn't commonly downloaded: choose <b>Keep</b>.</li>
 <li>Windows says <b>Windows protected your PC</b>: click <b>More info</b>, then <b>Run anyway</b>.</li>
@@ -248,6 +248,11 @@ def download():
 <p><code class="hash">{VERSION["sha256"]}</code></p>
 <p>The app's own updater checks the same value before it installs an update.</p>
 </details>
+<details id="uninstall"><summary>Uninstall</summary>
+<p>Open Floppa Boost and press <b>Revert everything</b>: every setting it changed goes back to your old value. Close it, then delete <code>FloppaBoost.exe</code> and the folder <code>%APPDATA%\\FloppaBoost</code>. Nothing else is installed.</p>
+</details>
+<h2 class="sub">Code signing policy</h2>
+<p>Every official FloppaBoost.exe is built by GitHub Actions from the public code and published as a <a href="{GITHUB}/releases" rel="noopener">GitHub release</a> with its SHA-256. Signing through the SignPath Foundation open-source program is applied for; details in the <a href="/code-signing/">code signing policy</a>.</p>
 <p class="small">Everything the app changes, with the reason, is on the <a href="/features/">features page</a>. Every version is in the <a href="/patch-notes/">patch notes</a>.</p>
 </div>"""
     page("/download/", "Download – Floppa Boost",
@@ -437,6 +442,26 @@ def legal():
          main, crumb="Terms and license")
 
 
+def code_signing():
+    main = f"""<div class="wrap narrow prose">
+<h1>Code signing policy</h1>
+<p class="lede">Floppa Boost is applying to the SignPath Foundation open-source program. Once approved, every official FloppaBoost.exe is signed: free code signing provided by <a href="https://about.signpath.io" rel="noopener">SignPath.io</a>, certificate by <a href="https://signpath.org" rel="noopener">SignPath Foundation</a>.</p>
+<h2>What gets signed</h2>
+<p>Only FloppaBoost.exe, built by the <a href="{GITHUB}/blob/main/.github/workflows/build.yml" rel="noopener">Build and release</a> GitHub Actions workflow from the public repository, from the commit its release is tagged on. Every build is published as a <a href="{GITHUB}/releases" rel="noopener">GitHub release</a> with its SHA-256. Its file details always say product name "Floppa Boost", company "KianFloppa" and the release version. Until signing is approved, check a download with the SHA-256 on the <a href="/download/#check">download page</a>.</p>
+<h2>Team roles</h2>
+<ul class="ticks"><li><b>Committers and reviewers</b><span><a href="https://github.com/KianFloppa" rel="noopener">KianFloppa</a>. Changes from anyone else come as pull requests and are reviewed before they are merged.</span></li>
+<li><b>Approvers</b><span><a href="https://github.com/KianFloppa" rel="noopener">KianFloppa</a>: every release is approved by hand before it is signed.</span></li></ul>
+<p>Everyone with commit or signing rights uses multi-factor authentication on GitHub and SignPath.</p>
+<h2>Privacy</h2>
+<p>The app contacts only this website: it checks <code>/version.json</code> for updates and downloads an update from here. It sends no telemetry, no crash reports and nothing about your PC. Details in the <a href="/privacy/">privacy policy</a>.</p>
+<h2>System changes and uninstalling</h2>
+<p>Floppa Boost changes Windows settings only when you switch a boost on. Each one explains what it changes and any trade-off first, saves the old value, and switching it off puts the old value back. To uninstall, press <b>Revert everything</b> in the app, close it, and delete FloppaBoost.exe and <code>%APPDATA%\\FloppaBoost</code>.</p>
+</div>"""
+    page("/code-signing/", "Code signing policy – Floppa Boost",
+         "How Floppa Boost releases are built and signed: GitHub Actions builds from the public code, SignPath Foundation signing, team roles and privacy.",
+         main, crumb="Code signing policy")
+
+
 def contact():
     main = f"""<div class="wrap narrow prose">
 <h1>Contact</h1>
@@ -541,7 +566,7 @@ Boost areas: {cats}.
 - [Safety]({HOST}/safety/): backups, restore point, what it never touches, whether it's bannable
 - [Patch notes]({HOST}/patch-notes/): every version in plain language
 - [Live stats]({HOST}/stats/): visitors, downloads and app updates (totals only)
-- [Privacy policy]({HOST}/privacy/), [Terms and license]({HOST}/legal/), [Contact]({HOST}/contact/)
+- [Privacy policy]({HOST}/privacy/), [Terms and license]({HOST}/legal/), [Code signing policy]({HOST}/code-signing/), [Contact]({HOST}/contact/)
 
 ## Elsewhere
 - Source code, changelog and research notes: {GITHUB}
@@ -573,7 +598,7 @@ def main():
         if not target.exists() or target.read_bytes() != data:
             target.write_bytes(data)
     og_image()
-    for build in (home, download, features, safety, patch_notes, stats, privacy, legal, contact, not_found):
+    for build in (home, download, features, safety, patch_notes, stats, privacy, legal, code_signing, contact, not_found):
         build()
     for path, doc in PAGES.items():
         write("404.html" if path == "/404/" else ("index.html" if path == "/" else path.strip("/") + "/index.html"), doc)

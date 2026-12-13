@@ -26,7 +26,9 @@ A Windows 11 tweak app in Rust (egui) tuned for THE FINALS. Every boost is a swi
 | `tools/audit.py` | Rule check run before every release: no two boosts changing the same registry value, task, power setting or service, no symbol glyphs in UI text, none of the forbidden areas (bcdedit, timers, VBS / Memory Integrity, Secure Boot, AMD driver keys, game process) |
 | `tools/logic-tests/` | Logic tests that run on Linux; each file pulls the real functions out of `src/` (`// @use src/file.rs name`), so they never test an old copy |
 | `research/RESEARCH.md` | Every boost's sources, and every idea that was checked and rejected, with the reason |
-| `README.md` | User-facing overview and the full technical changelog |
+| `README.md`, `CHANGELOG.md`, `CODE_SIGNING.md` | User-facing overview; the full technical changelog; how releases are built and signed |
+| `.github/workflows/build.yml` | Builds FloppaBoost.exe when the version in `Cargo.toml` changes on `main` and publishes it as GitHub release `vX.Y.Z` with its SHA-256 |
+| `src/crashes.rs`, `src/steam.rs`, `src/finals_settings.rs` | THE FINALS crash reports (read only); Steam's per-game overlay setting; the game's settings file editor |
 
 ## Build
 
@@ -43,9 +45,10 @@ cargo build --release   # target/x86_64-pc-windows-gnu/release/FloppaBoost.exe
 ## Releasing
 
 1. Bump `version` in `Cargo.toml`, set `WHATS_NEW` in `src/main.rs` (shown once after the app updates).
-2. Add the technical entry to the README changelog and the sources to `research/RESEARCH.md`.
-3. `./release.sh "plain-language patch note"`. It first runs `tools/audit.py` and the logic tests and stops on any failure, then builds, copies the exe to `updates/`, writes `version.json` (version, SHA-256, notes, date), adds the note to `updates/changelog.json`, and regenerates the whole website (`tools/build_site.py`: pages, sitemap, feed, llms.txt), then runs the indexing and script checks.
-4. Commit and push to `main`, then tag the commit if your git access allows tags: `git tag vX.Y.Z && git push origin vX.Y.Z` (Claude's cloud sessions can't push tags). About 90 seconds later Cloudflare has deployed it; check `https://floppaboost.pages.dev/version.json` and the SHA-256 of the live exe. Every installed copy updates itself within 30 minutes.
+2. Add the technical entry to `CHANGELOG.md` and the sources to `research/RESEARCH.md`.
+3. `./release.sh "plain-language patch note"`: runs `tools/audit.py` and the logic tests (stops on any failure), makes a local test build and adds the note to `updates/changelog.json`. Nothing is published yet.
+4. Commit and push to `main`. GitHub Actions (`build.yml`) sees the new version, builds the exe from that commit and publishes the GitHub release `vX.Y.Z` with the exe and its SHA-256 (about 5 minutes; Claude's cloud sessions can't create tags or releases themselves, the workflow does it).
+5. `./publish.sh`: downloads exactly that release file, checks its SHA-256, puts it in `updates/`, writes `version.json` and regenerates the website. Commit and push. About 90 seconds later Cloudflare has deployed it; check `https://floppaboost.pages.dev/version.json` and the SHA-256 of the live exe. Every installed copy updates itself within 30 minutes.
 
 **The owner approves every release.** Prepare new boosts on a branch, show the list, and only release after a clear yes.
 

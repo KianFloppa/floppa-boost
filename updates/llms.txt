@@ -11,7 +11,7 @@ Boost areas: THE FINALS (7), gaming and graphics (23), power and CPU (23), netwo
 - [Safety](https://floppaboost.pages.dev/safety/): backups, restore point, what it never touches, whether it's bannable
 - [Patch notes](https://floppaboost.pages.dev/patch-notes/): every version in plain language
 - [Live stats](https://floppaboost.pages.dev/stats/): visitors, downloads and app updates (totals only)
-- [Privacy policy](https://floppaboost.pages.dev/privacy/), [Terms and license](https://floppaboost.pages.dev/legal/), [Contact](https://floppaboost.pages.dev/contact/)
+- [Privacy policy](https://floppaboost.pages.dev/privacy/), [Terms and license](https://floppaboost.pages.dev/legal/), [Code signing policy](https://floppaboost.pages.dev/code-signing/), [Contact](https://floppaboost.pages.dev/contact/)
 
 ## Elsewhere
 - Source code, changelog and research notes: https://github.com/KianFloppa/floppa-boost

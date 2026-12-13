@@ -41,7 +41,7 @@
 </div>
 <div class="warn">
 <h2>Expect a virus warning and an admin prompt</h2>
-<p>Floppa Boost changes a lot of Windows at once: power plans, services, scheduled tasks, network adapters, Defender settings. That is exactly what antivirus programs watch for. It also isn't code-signed yet, because a signing certificate costs money every year. Your browser, Windows SmartScreen and some antivirus programs will flag it anyway. It's a false alarm, and all of the code is <a href="https://github.com/KianFloppa/floppa-boost" rel="noopener">public on GitHub</a>.</p>
+<p>Floppa Boost changes a lot of Windows at once: power plans, services, scheduled tasks, network adapters, Defender settings. That is exactly what antivirus programs watch for. It also isn't code-signed yet: signing through the free SignPath Foundation program is applied for (see the <a href="/code-signing/">code signing policy</a>). Your browser, Windows SmartScreen and some antivirus programs will flag it anyway. It's a false alarm, and all of the code is <a href="https://github.com/KianFloppa/floppa-boost" rel="noopener">public on GitHub</a>.</p>
 <ol class="steps">
 <li>Your browser says the file isn't commonly downloaded: choose <b>Keep</b>.</li>
 <li>Windows says <b>Windows protected your PC</b>: click <b>More info</b>, then <b>Run anyway</b>.</li>
@@ -69,14 +69,19 @@
 </details>
 <details id="check"><summary>Check that you got the real file</summary>
 <p>Open a command window in your Downloads folder and run <code>certutil -hashfile FloppaBoost.exe SHA256</code>. The result must be exactly this (version 0.90.0):</p>
-<p><code class="hash">7ecca9783fc39189c4c1dd478efe3d29cfc62faed82a557af8bc61739fb3b2f8</code></p>
+<p><code class="hash">2e78a112330a1141cf428a553b4dfdff112593d71ea807957f4c6927cdcb1de4</code></p>
 <p>The app's own updater checks the same value before it installs an update.</p>
 </details>
+<details id="uninstall"><summary>Uninstall</summary>
+<p>Open Floppa Boost and press <b>Revert everything</b>: every setting it changed goes back to your old value. Close it, then delete <code>FloppaBoost.exe</code> and the folder <code>%APPDATA%\FloppaBoost</code>. Nothing else is installed.</p>
+</details>
+<h2 class="sub">Code signing policy</h2>
+<p>Every official FloppaBoost.exe is built by GitHub Actions from the public code and published as a <a href="https://github.com/KianFloppa/floppa-boost/releases" rel="noopener">GitHub release</a> with its SHA-256. Signing through the SignPath Foundation open-source program is applied for; details in the <a href="/code-signing/">code signing policy</a>.</p>
 <p class="small">Everything the app changes, with the reason, is on the <a href="/features/">features page</a>. Every version is in the <a href="/patch-notes/">patch notes</a>.</p>
 </div>
 </main>
 <footer class="foot"><div class="wrap">
-<nav class="f-links" aria-label="Legal and more"><a href="https://mein.online-impressum.de/kianfloppa/" rel="noopener">Legal imprint</a><a href="/privacy/">Privacy policy</a><a href="/legal/">Terms and license</a><a href="/contact/">Contact</a><a href="https://github.com/KianFloppa/floppa-boost" rel="noopener">Source code</a><a href="https://patreon.com/kianfloppa" rel="noopener">Patreon</a></nav>
+<nav class="f-links" aria-label="Legal and more"><a href="https://mein.online-impressum.de/kianfloppa/" rel="noopener">Legal imprint</a><a href="/privacy/">Privacy policy</a><a href="/legal/">Terms and license</a><a href="/contact/">Contact</a><a href="https://github.com/KianFloppa/floppa-boost" rel="noopener">Source code</a><a href="/code-signing/">Code signing policy</a><a href="https://patreon.com/kianfloppa" rel="noopener">Patreon</a></nav>
 <p class="f-sites"><span>My sites:</span><a href="https://kianfloppa.pages.dev" rel="noopener">KianFloppa</a><a href="https://floppaland.com" rel="noopener">Floppaland</a><a href="https://floppamining.com" rel="noopener">Floppa Mining</a><a href="https://felony.floppaland.com" rel="noopener">Floppa Felony</a><a href="/">Floppa Boost</a><a href="https://floppastreamchat.pages.dev" rel="noopener">Floppa StreamChat</a></p>
 <p>The only official download address is floppaboost.pages.dev. A copy of Floppa Boost from anywhere else is not from me.</p>
 <p>&copy; 2026 KianFloppa. Not affiliated with Embark Studios or Microsoft. THE FINALS is a trademark of Embark Studios AB, Windows a trademark of Microsoft.</p>
