@@ -1,6 +1,6 @@
 # Working on Floppa Boost
 
-Everything a new contributor (or a new chat session) needs to continue the project without the earlier conversation.
+Everything a new contributor needs to continue the project without the earlier conversation.
 
 ## What it is
 
@@ -47,7 +47,7 @@ cargo build --release   # target/x86_64-pc-windows-gnu/release/FloppaBoost.exe
 1. Bump `version` in `Cargo.toml`, set `WHATS_NEW` in `src/main.rs` (shown once after the app updates).
 2. Add the technical entry to `CHANGELOG.md` and the sources to `research/RESEARCH.md`.
 3. `./release.sh "plain-language patch note"`: runs `tools/audit.py` and the logic tests (stops on any failure), makes a local test build and adds the note to `updates/changelog.json`. Nothing is published yet.
-4. Commit and push to `main`. GitHub Actions (`build.yml`) sees the new version, builds the exe from that commit and publishes the GitHub release `vX.Y.Z` with the exe and its SHA-256 (about 5 minutes; Claude's cloud sessions can't create tags or releases themselves, the workflow does it).
+4. Commit and push to `main`. GitHub Actions (`build.yml`) sees the new version, builds the exe from that commit and publishes the GitHub release `vX.Y.Z` with the exe and its SHA-256 (about 5 minutes; the workflow creates the tag and the release).
 5. `./publish.sh`: downloads exactly that release file, checks its SHA-256, puts it in `updates/`, writes `version.json` and regenerates the website. Commit and push. About 90 seconds later Cloudflare has deployed it; check `https://floppaboost.pages.dev/version.json` and the SHA-256 of the live exe. Every installed copy updates itself within 30 minutes.
 
 **The owner approves every release.** Prepare new boosts on a branch, show the list, and only release after a clear yes.
@@ -93,4 +93,4 @@ Add a `Tweak` to `all()` in `src/tweaks.rs` (id, name, plain description with th
 - Waiting for real-Windows confirmation: restart tracking and the Memory Integrity diagnosis (0.59.0), the Store app and program task sections of the Startup apps tab, the four boosts from 0.62.0.
 - The owner hasn't decided whether "Graphics power settings at maximum" (an AMD power-plan entry), "Windows doesn't swap your graphics driver" and the shader cache button count as touching AMD drivers.
 - Branches `next-round`, `next-round-2` ... `next-round-5` and `polish` on GitHub are merged into `main` and can be deleted (deleting branches needs the owner's OK).
-- No release tags on GitHub yet (cloud sessions can't push tags). To add them from a normal PC: for every commit that changed `updates/version.json`, tag it `v` + the version in that file.
+- No release tags on GitHub yet (the cloud build environment can't push tags). To add them from a normal PC: for every commit that changed `updates/version.json`, tag it `v` + the version in that file.
