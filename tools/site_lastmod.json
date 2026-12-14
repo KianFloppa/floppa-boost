@@ -1,42 +1,42 @@
 {
  "/": {
-  "hash": "2ea9b3e52a15f34fc09df891eb3ded072dfcef6fdfdec6f5c21bb45be8ed1b40",
+  "hash": "b13e3e78c2e6ed39f7e814b42f7d28e83ac864861c8474b02f25aa5235306a6f",
   "lastmod": "2026-12-14"
  },
  "/code-signing/": {
-  "hash": "1ab404cae2d9fa20d401689508d548407383ea8c2a0fe244afb7ecea7e1d2890",
+  "hash": "cca581e6df240fd28ed3e429b7ca047063dbbac859434c8abfc195ea0c515bc8",
   "lastmod": "2026-12-14"
  },
  "/contact/": {
-  "hash": "5d41f70867d18f4b3962d0cbe2b7b2683a6e4f2780eac60dcc9a55a669532592",
+  "hash": "aa96e6a7f6570ddbe4ad76c72289c051dd62491649d45b3a3ba753886d37f5ac",
   "lastmod": "2026-12-14"
  },
  "/download/": {
-  "hash": "7bb66f9bc52ed9c0f7dd02714038e9deabfad03520b610f9b34c55dc9e7c98e9",
+  "hash": "26046113dd0d30398b6cef2d3b117da6b6e2bb60615c7ae548ea898c14418b88",
   "lastmod": "2026-12-14"
  },
  "/features/": {
-  "hash": "3087a469b492a417dbcd6fe5e929f4716a8e0e6748b749f2ddfba34b8a2d0275",
+  "hash": "3a7ba6726c650ee514d38b97e47f3b22b97675a146d56565d6f8a2c50fe47705",
   "lastmod": "2026-12-14"
  },
  "/legal/": {
-  "hash": "4e7fdd717374987c3d40fe87aa437aeac9d292bbd8ce8f9f948eaad77604a66e",
+  "hash": "c8c62fbff00ff986d916400bde46f4fbd1fbb319918fa0da0110a6f0da9b449b",
   "lastmod": "2026-12-14"
  },
  "/patch-notes/": {
-  "hash": "d758c0270f1a32e77680cbe60f700040c57735a264f2ac8b4dff8017c9bff27a",
+  "hash": "68964526ae3bf0ca12e7f6d16e32a0588ffd1ff6891933ddba926accf4c258b7",
   "lastmod": "2026-12-14"
  },
  "/privacy/": {
-  "hash": "def4c39f169bd993e8865cf67091efd52f929b239c93ce015ca202e5a5e91ba0",
+  "hash": "389e555970606c722ad690dddb0d2dcb2f2776086b2eefd8d58a762d44a98ac9",
   "lastmod": "2026-12-14"
  },
  "/safety/": {
-  "hash": "ba2a30441aa1a50f16fb506e2f4ff4821cbdd7e38c7238b146ad3a292a6e91b7",
+  "hash": "4277adb74167fb98e96cc53cc955fae75f8611988c3f1ba8f1258be0d6627b35",
   "lastmod": "2026-12-14"
  },
  "/stats/": {
-  "hash": "09036d25e5eae626368e4b81945c4d74157b2deb3e7d051b1111e9e7832a6a37",
+  "hash": "35b1f31c21463e08f5f2d1276d961476413959d15abe5215844bd0e16de60d58",
   "lastmod": "2026-12-14"
  }
 }

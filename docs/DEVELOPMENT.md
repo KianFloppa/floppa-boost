@@ -72,7 +72,7 @@ cargo build --release   # target/x86_64-pc-windows-gnu/release/FloppaBoost.exe
 - No emoji or symbol glyphs in the app or website UI; text labels only.
 - Research goes into `research/RESEARCH.md` with dates and sources before a boost ships. Be honest about what a boost does; don't promise FPS numbers.
 - Floppa Crosshair is a separate app and is never bundled.
-- Patreon: https://patreon.com/kianfloppa
+- Patreon: https://www.patreon.com/c/kianfloppa
 
 ## Adding a boost
 
