@@ -94,11 +94,9 @@ def header(path):
 
 
 FOOTER = f"""<footer class="foot"><div class="wrap">
-<nav class="f-links" aria-label="Legal and more"><a href="{IMPRINT}" rel="noopener">Legal imprint</a><a href="/privacy/">Privacy policy</a><a href="/legal/">Terms and license</a><a href="/contact/">Contact</a><a href="{GITHUB}" rel="noopener">Source code</a><a href="/code-signing/">Code signing policy</a><a href="{PATREON}" rel="noopener">Patreon</a></nav>
-<p class="f-sites"><span>My sites:</span><a href="https://kianfloppa.pages.dev" rel="noopener">KianFloppa</a><a href="https://floppaland.com" rel="noopener">Floppaland</a><a href="https://floppamining.com" rel="noopener">Floppa Mining</a><a href="https://felony.floppaland.com" rel="noopener">Floppa Felony</a><a href="/">Floppa Boost</a><a href="https://floppastreamchat.pages.dev" rel="noopener">Floppa StreamChat</a><a href="https://floppacrosshair.pages.dev" rel="noopener">Floppa Crosshair</a><a href="https://thefinals-data.pages.dev" rel="noopener">FINALS DATA</a></p>
-<p>The only official download address is floppaboost.pages.dev. A copy of Floppa Boost from anywhere else is not from me.</p>
-<p>&copy; 2026 KianFloppa. Not affiliated with Embark Studios or Microsoft. THE FINALS is a trademark of Embark Studios AB, Windows a trademark of Microsoft.</p>
-</div></footer>"""
+<div id="kf-footer" data-by="Made by" data-links="Legal imprint|{IMPRINT};Privacy|/privacy/;Terms|/legal/;Source code|{GITHUB};Code signing|/code-signing/" data-note="Only official download: floppaboost.pages.dev. Not affiliated with Embark Studios or Microsoft."></div>
+</div></footer>
+<script src="/assets/kf-footer.js?v={asset_v('kf-footer.js')}" defer></script>"""   # 2026-12-14 (Kian): the short shared footer; the other sites are one click away through @KianFloppa
 
 
 def breadcrumbs(path, name):
@@ -144,6 +142,7 @@ def page(path, title, desc, main, crumb=None, ld=None, scripts=(), noindex=False
 <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/site.css?v={asset_v('site.css')}">
+<link rel="stylesheet" href="/assets/kf-footer.css?v={asset_v('kf-footer.css')}">
 {extra_head}{ld_html}<script src="/assets/live.js?v={asset_v('live.js')}" defer></script>
 {js}</head>
 <body>
