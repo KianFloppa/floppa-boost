@@ -202,7 +202,7 @@ def home():
 <p><b>Free, no ads, no account.</b> Made by KianFloppa. Support on Patreon means more time for Floppa Boost and my other game projects and content.</p>
 <a class="btn-line" href="{PATREON}" rel="noopener">Support on Patreon</a>
 </div></div>"""
-    page("/", "Floppa Boost: Windows tuned for THE FINALS",
+    page("/", "Floppa Boost: free Windows 11 FPS tweaks for THE FINALS",
          f"Free, open-source Windows 11 tweak app for THE FINALS: {N} settings that cost frames, stutter or input lag, each one a switch you can flip back.",
          main, ld=[SITE_LD, APP_LD], scripts=["home.js"],
          extra_head=f'<meta name="msvalidate.01" content="{BING}">\n')
