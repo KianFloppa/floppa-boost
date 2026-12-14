@@ -95,7 +95,7 @@ def header(path):
 
 FOOTER = f"""<footer class="foot"><div class="wrap">
 <nav class="f-links" aria-label="Legal and more"><a href="{IMPRINT}" rel="noopener">Legal imprint</a><a href="/privacy/">Privacy policy</a><a href="/legal/">Terms and license</a><a href="/contact/">Contact</a><a href="{GITHUB}" rel="noopener">Source code</a><a href="/code-signing/">Code signing policy</a><a href="{PATREON}" rel="noopener">Patreon</a></nav>
-<p class="f-sites"><span>My sites:</span><a href="https://kianfloppa.pages.dev" rel="noopener">KianFloppa</a><a href="https://floppaland.com" rel="noopener">Floppaland</a><a href="https://floppamining.com" rel="noopener">Floppa Mining</a><a href="https://felony.floppaland.com" rel="noopener">Floppa Felony</a><a href="/">Floppa Boost</a><a href="https://floppastreamchat.pages.dev" rel="noopener">Floppa StreamChat</a></p>
+<p class="f-sites"><span>My sites:</span><a href="https://kianfloppa.pages.dev" rel="noopener">KianFloppa</a><a href="https://floppaland.com" rel="noopener">Floppaland</a><a href="https://floppamining.com" rel="noopener">Floppa Mining</a><a href="https://felony.floppaland.com" rel="noopener">Floppa Felony</a><a href="/">Floppa Boost</a><a href="https://floppastreamchat.pages.dev" rel="noopener">Floppa StreamChat</a><a href="https://floppacrosshair.pages.dev" rel="noopener">Floppa Crosshair</a><a href="https://thefinals-data.pages.dev" rel="noopener">FINALS DATA</a></p>
 <p>The only official download address is floppaboost.pages.dev. A copy of Floppa Boost from anywhere else is not from me.</p>
 <p>&copy; 2026 KianFloppa. Not affiliated with Embark Studios or Microsoft. THE FINALS is a trademark of Embark Studios AB, Windows a trademark of Microsoft.</p>
 </div></footer>"""
@@ -254,6 +254,7 @@ def download():
 <h2 class="sub">Code signing policy</h2>
 <p>Every official FloppaBoost.exe is built by GitHub Actions from the public code and published as a <a href="{GITHUB}/releases" rel="noopener">GitHub release</a> with its SHA-256. Signing through the SignPath Foundation open-source program is applied for; details in the <a href="/code-signing/">code signing policy</a>.</p>
 <p class="small">Everything the app changes, with the reason, is on the <a href="/features/">features page</a>. Every version is in the <a href="/patch-notes/">patch notes</a>.</p>
+<p class="small">Floppa Boost is free. If it helps you, you can <a href="{PATREON}" rel="noopener">support it on Patreon</a>.</p>
 </div>"""
     page("/download/", "Download – Floppa Boost",
          f"Download Floppa Boost {VER} for Windows 11, free and open source, and what to click when your browser, SmartScreen or antivirus warns you.",
