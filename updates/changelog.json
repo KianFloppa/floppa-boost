@@ -1,5 +1,10 @@
 [
  {
+  "version": "1.0.1",
+  "date": "2026-12-17",
+  "notes": "\"Windows' background workers yield to the game\" now also covers Windows' system file repair and cleanup (DISM), the automatic Disk Cleanup, the WinSAT benchmark and the error report sender. They still run, but wait for your game. If you had this boost on, turn it on again once (or use Reapply) so the new parts are added."
+ },
+ {
   "version": "1.0.0",
   "date": "2026-12-13",
   "notes": "Floppa Boost 1.0. Every release is now built in the open by GitHub Actions and published with its checksum, and free code signing is applied for. Backups are safer (a damaged backup file is never overwritten), unexpected errors are saved to crash.log for bug reports, the updater is sturdier, and old texts were brought up to date."

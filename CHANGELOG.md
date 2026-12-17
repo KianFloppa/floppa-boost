@@ -2,6 +2,9 @@
 
 Technical changes per version, newest first. The plain-language patch notes are on https://floppaboost.pages.dev/patch-notes/ and every release since 0.90.0 is on https://github.com/KianFloppa/floppa-boost/releases.
 
+### 1.0.1 (2026-12-17)
+- **Windows' background workers yield to the game** also covers DismHost.exe (DISM servicing host), cleanmgr.exe (automatic Disk Cleanup), WinSAT.exe (maintenance benchmark) and wermgr.exe (error report sender): IFEO PerfOptions CpuPriorityClass 5, IoPriority 1, like the others. Players who already had the boost on see it as not fully applied until they turn it on again (or use Reapply). Research: research/RESEARCH.md, round 2026-12-17. Approved by the owner.
+
 ### 1.0.0 (2026-12-13)
 - **Releases are built by GitHub Actions** (`.github/workflows/build.yml`) from the public repository when the version in `Cargo.toml` changes, and published as GitHub releases with the exe's SHA-256. The website and the in-app updater serve exactly that file (`release.sh`, then `publish.sh`). Code signing through the SignPath Foundation open-source program is applied for: `CODE_SIGNING.md`, site page `/code-signing/`, "Code signing policy" links on every page and the download page.
 - **Backups can't be lost any more:** `backup.json` that can't be read is kept as `backup.unreadable-<time>.json` (never overwritten) and the copy from before the last save (`backup.prev.json`, new) is used. `settings.json` and `restart.json` are written through a temporary file.
