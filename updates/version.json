@@ -1,7 +1,7 @@
 {
-  "version": "1.0.0",
-  "sha256": "0d20ecee8fc89a49fe151070f8ab741c0c7c2e928fc3d93faa9d41ddf0194cbe",
+  "version": "1.0.1",
+  "sha256": "c6fc07347b67cc1d176e273a8da6e2e1438f46c7d3389fd19887738c2d07a7e2",
   "file": "FloppaBoost.exe",
-  "notes": "Floppa Boost 1.0. Every release is now built in the open by GitHub Actions and published with its checksum, and free code signing is applied for. Backups are safer (a damaged backup file is never overwritten), unexpected errors are saved to crash.log for bug reports, the updater is sturdier, and old texts were brought up to date.",
-  "date": "2026-12-13"
+  "notes": "\"Windows' background workers yield to the game\" now also covers Windows' system file repair and cleanup (DISM), the automatic Disk Cleanup, the WinSAT benchmark and the error report sender. They still run, but wait for your game. If you had this boost on, turn it on again once (or use Reapply) so the new parts are added.",
+  "date": "2026-12-17"
 }
