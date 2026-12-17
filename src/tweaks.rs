@@ -269,7 +269,7 @@ pub fn all() -> Vec<Tweak> {
         Tweak {
             id: "background_workers_low",
             name: "Windows' background workers yield to the game",
-            desc: "Update installers and Windows Update's scan agents and repair helpers (Windows Update Medic, server-initiated healing), the monthly Malicious Software Removal Tool scan, feature-update setup, the drive optimizer, the .NET optimizer, the compatibility scanner, the search indexer, System Restore and the Edge / Chrome / Brave / OneDrive updaters can start while you play. Windows now starts them with below-normal CPU priority and low disk priority (Image File Execution Options, the same Windows mechanism as the THE FINALS priority boost), so when they run they wait for the game instead of competing with it. They still do their work, and at full speed when the PC is otherwise idle. Nothing touches the game, Windows Defender or Windows Update itself.",
+            desc: "Update installers and Windows Update's scan agents and repair helpers (Windows Update Medic, server-initiated healing), the monthly Malicious Software Removal Tool scan, feature-update setup, Windows' servicing host (DISM, which repairs and cleans the system files), the automatic Disk Cleanup, the system assessment benchmark (WinSAT), the error report sender, the drive optimizer, the .NET optimizer, the compatibility scanner, the search indexer, System Restore and the Edge / Chrome / Brave / OneDrive updaters can start while you play. Windows now starts them with below-normal CPU priority and low disk priority (Image File Execution Options, the same Windows mechanism as the THE FINALS priority boost), so when they run they wait for the game instead of competing with it. They still do their work, and at full speed when the PC is otherwise idle. Nothing touches the game, Windows Defender or Windows Update itself.",
             category: Category::Gaming,
             impact: Impact::Medium,
             restart: false,
@@ -322,6 +322,14 @@ pub fn all() -> Vec<Tweak> {
                 RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\SetupHost.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
                 RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\Defrag.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
                 RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\Defrag.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\DismHost.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\DismHost.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\cleanmgr.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\cleanmgr.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\WinSAT.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\WinSAT.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\wermgr.exe\PerfOptions", name: "CpuPriorityClass", on: d(5), default_off: Val::Missing, when_missing: Val::Missing },
+                RegSet { root: Root::HKLM, path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\wermgr.exe\PerfOptions", name: "IoPriority", on: d(1), default_off: Val::Missing, when_missing: Val::Missing },
             ]),
         },
         Tweak {
