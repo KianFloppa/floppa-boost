@@ -1,7 +1,7 @@
 {
-  "version": "1.0.1",
-  "sha256": "c6fc07347b67cc1d176e273a8da6e2e1438f46c7d3389fd19887738c2d07a7e2",
+  "version": "1.0.2",
+  "sha256": "9d80905541ea6d9cd11f1030e605cec45237502c6d19320340ace39fab4627a8",
   "file": "FloppaBoost.exe",
-  "notes": "\"Windows' background workers yield to the game\" now also covers Windows' system file repair and cleanup (DISM), the automatic Disk Cleanup, the WinSAT benchmark and the error report sender. They still run, but wait for your game. If you had this boost on, turn it on again once (or use Reapply) so the new parts are added.",
-  "date": "2026-12-17"
+  "notes": "Floppa Boost now asks before it updates itself. At the first start you choose \"Yes, update by itself\" or \"No, I decide every time\", and until you answer it doesn't even look for updates. With No, \"Check for updates\" only shows you the new version, and nothing is installed until you press Install. If you already had automatic checks switched off, they stay off. You can change it any time at the top of the window.",
+  "date": "2026-12-27"
 }

@@ -1,6 +1,6 @@
 {
  "/": {
-  "hash": "c7b607ed2d111587b57aee7c4dced04b75df589d65eca6c2fa442a4d9ae76fd7",
+  "hash": "8af742de45e47b45cc2e83330085ba937a9ef63b4914e8df1bd35a459a702967",
   "lastmod": "2026-12-27"
  },
  "/code-signing/": {
@@ -12,7 +12,7 @@
   "lastmod": "2026-12-27"
  },
  "/download/": {
-  "hash": "1f3be73125e0ca58430ade195d0d621165177c127b4bceaca68027bc094d7ba6",
+  "hash": "fb5c95627871b2e3fb2230a992cd0547e1b1caa8a19021a87ffe5fe6a42516e6",
   "lastmod": "2026-12-27"
  },
  "/features/": {
@@ -24,11 +24,11 @@
   "lastmod": "2026-12-27"
  },
  "/patch-notes/": {
-  "hash": "e988944d0cec753f279e73861c9e8a41a2efff6db6449e471e8acb3ba73ae232",
+  "hash": "beac2da81024baccb9c4d4f2ff4d01e4dcf48feb59433540fbdada25b9fdff54",
   "lastmod": "2026-12-27"
  },
  "/privacy/": {
-  "hash": "5656dfde57adc918e4bb8760c613b4349cd3c809d450a5c166f985eab048e352",
+  "hash": "2d354d243e8e271d778fab6533d5ba480d08c75fc9a5b92788483b9a482baec3",
   "lastmod": "2026-12-27"
  },
  "/safety/": {
