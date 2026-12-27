@@ -2,6 +2,10 @@
 
 Technical changes per version, newest first. The plain-language patch notes are on https://floppaboost.pages.dev/patch-notes/ and every release since 0.90.0 is on https://github.com/KianFloppa/floppa-boost/releases.
 
+### 1.0.2 (2026-12-27)
+- **Asks before it updates itself.** "Allow automatic updates?" at the first start, and once in copies from before this version (`update_answered` in settings.json). Until it is answered the app makes no update request at all. Copies with the checks switched off already keep them off and aren't asked.
+- **Without automatic updates nothing installs by itself:** "Check for updates" shows the new version with an **Install** button (before, the button installed right away). Only the version that was shown is installed.
+
 ### 1.0.1 (2026-12-17)
 - **Windows' background workers yield to the game** also covers DismHost.exe (DISM servicing host), cleanmgr.exe (automatic Disk Cleanup), WinSAT.exe (maintenance benchmark) and wermgr.exe (error report sender): IFEO PerfOptions CpuPriorityClass 5, IoPriority 1, like the others. Players who already had the boost on see it as not fully applied until they turn it on again (or use Reapply). Research: research/RESEARCH.md, round 2026-12-17. Approved by the owner.
 

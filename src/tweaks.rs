@@ -3314,6 +3314,8 @@ pub struct Settings {
     pub restore_mode: u8,
     /// true = no automatic update checks (only "Check for updates")
     pub no_auto_update: bool,
+    /// the question "Allow automatic updates?" was answered; until then the app never looks for updates by itself
+    pub update_answered: bool,
     /// true = network boosts that reconnect the internet are applied right away
     pub net_now: bool,
     /// Clean up: the user's own ticks (category id -> ticked); missing = the category's default
@@ -3343,6 +3345,16 @@ pub fn restore_point_due(mode: u8) -> bool {
 }
 
 impl Settings {
+    /// automatic updates only after a clear yes
+    pub fn auto_update(&self) -> bool {
+        self.update_answered && !self.no_auto_update
+    }
+
+    /// ask at the first start, and once in copies from before the question; not if the checks were switched off already
+    pub fn ask_update(&self) -> bool {
+        !self.update_answered && !self.no_auto_update
+    }
+
     pub fn load() -> Self {
         std::fs::read(data_dir().join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }

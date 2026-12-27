@@ -18,7 +18,7 @@ mod ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// shown once after the app updated itself
-pub const WHATS_NEW: &str = "Floppa Boost 1.0: built in the open by GitHub Actions, safer backups (a damaged backup file is never overwritten), error reports saved to crash.log, a sturdier updater, and up-to-date texts.";
+pub const WHATS_NEW: &str = "Floppa Boost asks before it updates itself. With No, nothing is installed until you press Install.";
 
 /// An unexpected error used to close the app without a word (no console window). Now it is written to
 /// %APPDATA%\FloppaBoost\crash.log with the version, so it can be reported, and if the window itself

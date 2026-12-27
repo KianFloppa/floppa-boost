@@ -142,6 +142,8 @@ pub struct App {
     /// "Check for updates" pressed
     check_now: Arc<std::sync::atomic::AtomicBool>,
     after_update: bool,
+    /// the version whose "Install" button was pressed (automatic updates off)
+    install: Arc<Mutex<Option<String>>>,
     /// background status check
     state_rx: Arc<Mutex<Option<Vec<Status>>>>,
     checking: bool,
@@ -296,6 +298,7 @@ impl App {
             busy: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             check_now: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             after_update: std::env::args().any(|a| a == "--after-update"),
+            install: Arc::new(Mutex::new(None)),
             state_rx: Arc::new(Mutex::new(None)),
             checking: false,
             first_done: false,
@@ -325,7 +328,7 @@ impl App {
         tweaks::NET_LATER.store(!app.settings.net_now, std::sync::atomic::Ordering::SeqCst);
         app.clean_sel = app.clean_cats.iter().map(|c| app.settings.clean_sel.get(c.id).copied().unwrap_or(c.default_on)).collect();
         app.state = vec![Status::Off; app.tweaks.len()];
-        app.auto_update.store(!app.settings.no_auto_update, std::sync::atomic::Ordering::SeqCst);
+        app.auto_update.store(app.settings.auto_update(), std::sync::atomic::Ordering::SeqCst);
         app.start_update(&cc.egui_ctx);
         app.refresh_async(&cc.egui_ctx);
         app.system_checks(&cc.egui_ctx);
@@ -1119,8 +1122,16 @@ impl App {
                     State::UpToDate => {
                         ui.label(RichText::new(format!("v{} is the newest version", crate::VERSION)).small().weak());
                     }
+                    State::Available(v) => {
+                        ui.colored_label(BLUE, format!("v{v} is available, you have v{}", crate::VERSION));
+                        if ui.small_button("Install").on_hover_text("Downloads it from floppaboost.pages.dev, then Floppa Boost restarts").clicked() {
+                            *self.install.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(v.clone());
+                            self.check_now.store(true, Ordering::SeqCst);
+                        }
+                        ui.hyperlink_to(RichText::new("What's new").small(), format!("{}/patch-notes/", crate::update::BASE));
+                    }
                     State::Manual => {
-                        ui.label(RichText::new(format!("v{}: automatic update checks are off", crate::VERSION)).small().weak());
+                        ui.label(RichText::new(format!("v{}: automatic updates are off", crate::VERSION)).small().weak());
                     }
                     State::Checking => {
                         ui.add(egui::Spinner::new());
@@ -1131,11 +1142,9 @@ impl App {
                     self.check_now.store(true, Ordering::SeqCst);
                     *self.upd.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = State::Checking;
                 }
-                let mut auto = !self.settings.no_auto_update;
-                if ui.checkbox(&mut auto, RichText::new("Check automatically (every 30 min)").small()).changed() {
-                    self.settings.no_auto_update = !auto;
-                    self.settings.save();
-                    self.auto_update.store(auto, Ordering::SeqCst);
+                let mut auto = self.settings.auto_update();
+                if ui.checkbox(&mut auto, RichText::new("Update automatically (looks every 30 min)").small()).changed() {
+                    self.allow_updates(auto);
                 }
             });
             if self.after_update {
@@ -2107,8 +2116,47 @@ impl App {
 
     }
 
-    /// Background updater: checks on start and every 30 minutes (or when "Check for updates" is
-    /// pressed). A newer version is downloaded, verified and swapped in, then the app restarts by
+    fn allow_updates(&mut self, yes: bool) {
+        self.settings.no_auto_update = !yes;
+        self.settings.update_answered = true;
+        self.settings.save();
+        self.auto_update.store(yes, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// The question at the first start. Until it is answered nothing is looked for and nothing installed.
+    fn ask_update_window(&mut self, ctx: &egui::Context) {
+        if !self.settings.ask_update() {
+            return;
+        }
+        let mut answer = None;
+        egui::Window::new("Allow automatic updates?")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+            .default_width(520.0)
+            .show(ctx, |ui| {
+                ui.label("An update replaces this app, and it runs with administrator rights. So nothing is installed unless you allow it.");
+                ui.add_space(8.0);
+                for (yes, title, text) in [
+                    (true, "Yes, update by itself", "Looks at floppaboost.pages.dev at the start and every 30 minutes, and installs new versions."),
+                    (false, "No, I decide every time", "It never looks by itself. \"Check for updates\" shows a new version, and you press Install."),
+                ] {
+                    if ui.add_sized([ui.available_width(), 34.0], egui::Button::new(RichText::new(title).strong()).fill(Color32::from_rgb(52, 60, 76))).clicked() {
+                        answer = Some(yes);
+                    }
+                    ui.label(RichText::new(text).small().weak());
+                    ui.add_space(6.0);
+                }
+                ui.label(RichText::new("You can change this any time at the top of the window.").small().weak());
+            });
+        if let Some(yes) = answer {
+            self.allow_updates(yes);
+        }
+    }
+
+    /// Background updater, only with the user's yes: checks on start and every 30 minutes (or when "Check for updates" is
+    /// pressed). Without automatic updates a newer version is only shown until "Install" is pressed.
+    /// A newer version is downloaded, verified and swapped in, then the app restarts by
     /// itself as soon as nothing is running (no cleanup, no restore point).
     fn start_update(&mut self, ctx: &egui::Context) {
         use crate::update::{self, State};
@@ -2118,6 +2166,7 @@ impl App {
         let check_now = self.check_now.clone();
         let c = ctx.clone();
         let auto = self.auto_update.clone();
+        let install = self.install.clone();
         std::thread::spawn(move || {
             let mut forced = false;
             loop {
@@ -2129,6 +2178,13 @@ impl App {
                     set(State::Checking);
                     match update::check() {
                         Ok(None) => set(State::UpToDate),
+                        // exactly the version the user agreed to, or any with automatic updates on
+                        Ok(Some(info))
+                            if !auto.load(Ordering::SeqCst)
+                                && install.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take().as_deref() != Some(info.version.as_str()) =>
+                        {
+                            set(State::Available(info.version.clone()))
+                        }
                         Ok(Some(info)) => {
                             set(State::Downloading(info.version.clone()));
                             match update::download_and_swap(&info) {
@@ -2964,6 +3020,7 @@ impl eframe::App for App {
                 }
             }
         });
+        self.ask_update_window(&ctx);
         self.confirm_all_window(&ctx);
         self.report_window(&ctx);
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(BG).inner_margin(egui::Margin { left: 18, right: 14, top: 6, bottom: 8 })).show(root, |ui| match self.tab {

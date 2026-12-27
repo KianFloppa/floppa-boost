@@ -28,7 +28,9 @@ pub enum State {
     Downloading(String),
     Ready(String),
     Failed(String),
-    /// automatic checks switched off by the user; only "Check for updates" checks
+    /// a newer version was found by "Check for updates"; it is installed only when the user says so
+    Available(String),
+    /// no automatic checks (switched off, or not allowed yet); only "Check for updates" checks
     Manual,
 }
 
