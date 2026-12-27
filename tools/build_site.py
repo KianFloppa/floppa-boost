@@ -188,7 +188,7 @@ def home():
 <p class="lede">Floppa Boost turns off the Windows settings that cost frames, cause stutter or add input lag in THE FINALS: power saving, background tasks, telemetry and more. {N} switches, and every one can be switched back.</p>
 <div class="hero-cta"><a class="btn-dl" href="/download/">{WIN_SVG}Download for Windows 11</a><a class="btn-src" href="{GITHUB}" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>Source code</a></div>
 <div class="open"><span>Open source, MIT license</span><span>No account, no ads</span><span>Every change reversible</span></div>
-<p class="meta">Version {VER}, updated {UPDATED}. How much it helps depends on how your PC was set up before.</p>
+<p class="meta">Version {VER}, updated {UPDATED}. For Windows 11 only. How much it helps depends on how your PC was set up before.</p>
 </div>
 <div class="app" aria-label="Preview of the Floppa Boost app">
 <div class="app-bar"><img src="/icon.png" alt="" width="18" height="18">Floppa Boost</div>
@@ -202,7 +202,11 @@ def home():
 <a class="fact" href="/patch-notes/"><b>Updates itself</b><span>It checks for a new version when it starts and every 30 minutes (you can switch that off). {len(LOG)} versions so far.</span></a>
 </div></div>
 <div class="wrap"><div class="support">
-<p><b>Free, no ads, no account.</b> Made by KianFloppa. Support on Patreon means more time for Floppa Boost and my other game projects and content.</p>
+<p><b>Finished, and staying that way.</b> Floppa Boost does what it was made for, so it isn't in active development anymore. What works today keeps working the same way, and from now on updates only fix crucial bugs. Found one, like a boost that breaks something or an app that won't start? Please report it.</p>
+<a class="btn-line" href="/contact/">Report a crucial bug</a>
+</div></div>
+<div class="wrap"><div class="support">
+<p><b>Free, no ads, no account.</b> Made by KianFloppa. Support on Patreon means more time for my games, apps and content.</p>
 <a class="btn-line" href="{PATREON}" rel="noopener">Support on Patreon</a>
 </div></div>"""
     page("/", "Floppa Boost: free Windows 11 FPS tweaks for THE FINALS",
@@ -216,7 +220,7 @@ def download():
 <h1>Download Floppa Boost</h1>
 <div class="dl-card">
 <a class="btn-dl" href="/FloppaBoost.exe" download>{WIN_SVG}Download FloppaBoost.exe</a>
-<p class="meta">Version {VER}, {SIZE}, updated {UPDATED}. For Windows 11 (64-bit). One file, no installer: start it and it updates itself.</p>
+<p class="meta">Version {VER}, {SIZE}, updated {UPDATED}. For Windows 11 only (64-bit). One file, no installer: start it and it updates itself.</p>
 </div>
 <div class="warn">
 <h2>Expect a virus warning and an admin prompt</h2>
@@ -472,7 +476,7 @@ def contact():
 <p class="lede">For problems, questions, press and business.</p>
 <div class="two">
 <section><h2>Email</h2><p>My email address is on my <a href="{CONTACT}" rel="noopener">main contact page</a> and in the <a href="{IMPRINT}" rel="noopener">legal imprint</a>. It's for problems, questions, press and business; I usually reply within a few days.</p></section>
-<section><h2>Bugs and ideas</h2><p>Public bug reports and ideas are welcome as <a href="{GITHUB}/issues" rel="noopener">issues on GitHub</a>. For quick questions there's the <a href="{DISCORD}" rel="noopener">Floppa Discord</a>.</p></section>
+<section><h2>Crucial bugs</h2><p>Floppa Boost is finished, so only crucial bugs still get fixed: a boost that breaks something in Windows or in the game, a setting that doesn't come back, or an app that won't start. Please report those as <a href="{GITHUB}/issues" rel="noopener">issues on GitHub</a>. For quick questions there's the <a href="{DISCORD}" rel="noopener">Floppa Discord</a>.</p></section>
 </div>
 <h2>A good bug report has</h2>
 <ul class="ticks"><li><b>The Floppa Boost version</b><span>It's in the app and on the <a href="/patch-notes/">patch notes</a>.</span></li>
@@ -560,7 +564,7 @@ def sitemap_and_more():
     cats = ", ".join(f'{CAT_TEXT_SHORT[c]} ({sum(b["cat"] == c for b in BOOSTS)})' for c in CAT_ORDER)
     write("llms.txt", f"""# Floppa Boost
 
-> Floppa Boost is a free, open-source (MIT) Windows 11 tweak app by the indie developer KianFloppa, tuned for the game THE FINALS. It has {N} boosts ({N_REC} recommended, {N - N_REC} optional), each a switch that shows whether Windows already had the setting, saves the old value and puts it back when switched off. It only changes Windows settings: it never touches the game, its anti-cheat requirements (Memory Integrity, Secure Boot), graphics drivers, the BIOS or Windows security. Newest version: {VER} ({UPDATED}). It updates itself. Not affiliated with Embark Studios.
+> Floppa Boost is a free, open-source (MIT) Windows 11 tweak app by the indie developer KianFloppa, tuned for the game THE FINALS. It has {N} boosts ({N_REC} recommended, {N - N_REC} optional), each a switch that shows whether Windows already had the setting, saves the old value and puts it back when switched off. It only changes Windows settings: it never touches the game, its anti-cheat requirements (Memory Integrity, Secure Boot), graphics drivers, the BIOS or Windows security. Newest version: {VER} ({UPDATED}). It is finished: not in active development anymore, updates only fix crucial bugs. It updates itself. Not affiliated with Embark Studios.
 
 Boost areas: {cats}.
 
