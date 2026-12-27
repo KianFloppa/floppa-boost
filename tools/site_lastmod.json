@@ -1,42 +1,42 @@
 {
  "/": {
-  "hash": "63bee81b57a5ff28f6d4ca5775508d7d45766d41475d00e3b443a17e9acd44f6",
+  "hash": "c7b607ed2d111587b57aee7c4dced04b75df589d65eca6c2fa442a4d9ae76fd7",
   "lastmod": "2026-12-27"
  },
  "/code-signing/": {
-  "hash": "54c35e5fc005615484fdc6d7d02e9d8a76d191b25dc934fdd7c260adcd3df32b",
-  "lastmod": "2026-12-22"
+  "hash": "720a7a9d1a7d8b19e4b191f8b3412276a646a15480b5230fdd71c475f0e63cb7",
+  "lastmod": "2026-12-27"
  },
  "/contact/": {
-  "hash": "c80a78754027370bac5ac1f353b1c464b704e741fd60fc7f36023da44fcd936d",
+  "hash": "a64ac1d6b63fb91b920006611f8ad0c569c79f258ada939ebc60ae5e179131de",
   "lastmod": "2026-12-27"
  },
  "/download/": {
-  "hash": "6bd8c678fcc7025c9fd093ba50f6eddaeb5d87407fbf09279d46b2c5c578c46d",
+  "hash": "1f3be73125e0ca58430ade195d0d621165177c127b4bceaca68027bc094d7ba6",
   "lastmod": "2026-12-27"
  },
  "/features/": {
-  "hash": "9748ac1686f4aa5c74471f0197b2b4f4d183d6065ab10b6d27dc275a4f917ffa",
-  "lastmod": "2026-12-22"
+  "hash": "d06ac76cc18f00566306786510cbc5f2053f4a6ece380482db5503b91cb6d6d4",
+  "lastmod": "2026-12-27"
  },
  "/legal/": {
-  "hash": "37755b19b26cf51dee16ce7fd1af73612c4796f25dca87a9a4a7eb39a5c534e3",
-  "lastmod": "2026-12-22"
+  "hash": "95bdb2d58ac970ecbb5041c5cffce590cc983565b51f751087ee6996d97fad89",
+  "lastmod": "2026-12-27"
  },
  "/patch-notes/": {
-  "hash": "9f017b6a3006d3c3a13bce188fc10344f905d0a2800f2f891d0b78799d8ae1cd",
-  "lastmod": "2026-12-22"
+  "hash": "e988944d0cec753f279e73861c9e8a41a2efff6db6449e471e8acb3ba73ae232",
+  "lastmod": "2026-12-27"
  },
  "/privacy/": {
-  "hash": "c6b1c3cdb53ea7d6e6ac4b82d86704ed7bd63289c5bf70db3e0375ec68086ab2",
-  "lastmod": "2026-12-22"
+  "hash": "5656dfde57adc918e4bb8760c613b4349cd3c809d450a5c166f985eab048e352",
+  "lastmod": "2026-12-27"
  },
  "/safety/": {
-  "hash": "dd2b9ca3773fc2b02afe590e1513a11e05bd09ab6a481f772d131e7b81205eae",
-  "lastmod": "2026-12-22"
+  "hash": "7f58a24ef7637d3e771f02f3694e36ba34129840cc912ca1b14e0ef55cf8351e",
+  "lastmod": "2026-12-27"
  },
  "/stats/": {
-  "hash": "2e33e25d20d332dc2c0326736612a15f2a34a98a4e38ffcaf4ae5387ec5b2076",
-  "lastmod": "2026-12-22"
+  "hash": "3a8774edfe3f758e032782219e0b181902b82d588c55895f77be3a56dca0bd13",
+  "lastmod": "2026-12-27"
  }
 }

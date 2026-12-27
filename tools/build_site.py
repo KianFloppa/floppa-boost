@@ -199,11 +199,11 @@ def home():
 <div class="wrap"><div class="facts">
 <a class="fact" href="/features/"><b>Every switch reversible</b><span>{N} switches, {N_REC} recommended with one click. The old value is saved first; flip a switch back and it returns.</span></a>
 <a class="fact" href="/safety/"><b>Hands off the game</b><span>Only Windows settings. The anti-cheat's Memory Integrity and Secure Boot, Defender and Windows Update stay on.</span></a>
-<a class="fact" href="/patch-notes/"><b>Asks before updating</b><span>At the first start you choose: update by itself, or only when you press Install. {len(LOG)} versions so far.</span></a>
+<a class="fact" href="/patch-notes/"><b>Asks before updating</b><span>At the first start you choose: update by itself, or only when you press Install.</span></a>
 </div></div>
 <div class="wrap"><div class="support">
-<p><b>Finished, and staying that way.</b> Floppa Boost does what it was made for, so it isn't in active development anymore. What works today keeps working the same way, and from now on updates only fix crucial bugs. Found one, like a boost that breaks something or an app that won't start? Please report it.</p>
-<a class="btn-line" href="/contact/">Report a crucial bug</a>
+<p><b>Complete.</b> Floppa Boost does everything it was made to do. Active development is done, so it stays the way you know it, and it's still supported: crucial bugs get fixed.</p>
+<a class="btn-line" href="/contact/">Report a bug</a>
 </div></div>
 <div class="wrap"><div class="support">
 <p><b>Free, no ads, no account.</b> Made by KianFloppa. Support on Patreon means more time for my games, apps and content.</p>
@@ -418,7 +418,7 @@ def privacy():
 <h2>4. Download and update counter</h2>
 <p>When you download FloppaBoost.exe from this site, or when the app downloads an update of itself, a counter adds one, once per device per day, using the same daily one-way code as above. Only the totals are kept (past 30 days and all time). Legal basis: Art. 6(1)(f) GDPR.</p>
 <h2>5. The app</h2>
-<p>Floppa Boost runs on your PC. What it saves (the old value of every setting it changed, which boosts wait for a restart, a log of its changes) stays on your PC in <code>%APPDATA%\\FloppaBoost</code>. The app contacts only this website: it reads <code>/version.json</code> when it starts and every 30 minutes (or only when you press "Check for updates", if automatic checks are switched off), and downloads an update from here when there is one. Those requests carry your IP address and the app's name and version, and are handled as in sections 2 and 4. It sends no telemetry, no crash reports and nothing about your PC.</p>
+<p>Floppa Boost runs on your PC. What it saves (the old value of every setting it changed, which boosts wait for a restart, a log of its changes) stays on your PC in <code>%APPDATA%\\FloppaBoost</code>. The app contacts only this website: it reads <code>/version.json</code> when you press "Check for updates", or when it starts and every 30 minutes if you allowed automatic updates, and downloads an update from here when there is one. Those requests carry your IP address and the app's name and version, and are handled as in sections 2 and 4. It sends no telemetry, no crash reports and nothing about your PC.</p>
 <h2>6. Links to other sites</h2>
 <p>Links to GitHub, Patreon, Discord, floppaland.com and the imprint provider send nothing until you click them. Then their own privacy policies apply.</p>
 <h2>7. Email</h2>
@@ -476,7 +476,7 @@ def contact():
 <p class="lede">For problems, questions, press and business.</p>
 <div class="two">
 <section><h2>Email</h2><p>My email address is on my <a href="{CONTACT}" rel="noopener">main contact page</a> and in the <a href="{IMPRINT}" rel="noopener">legal imprint</a>. It's for problems, questions, press and business; I usually reply within a few days.</p></section>
-<section><h2>Crucial bugs</h2><p>Floppa Boost is finished, so only crucial bugs still get fixed: a boost that breaks something in Windows or in the game, a setting that doesn't come back, or an app that won't start. Please report those as <a href="{GITHUB}/issues" rel="noopener">issues on GitHub</a>. For quick questions there's the <a href="{DISCORD}" rel="noopener">Floppa Discord</a>.</p></section>
+<section><h2>Bug reports</h2><p>Floppa Boost is complete and still supported: crucial bugs get fixed. Please report them as <a href="{GITHUB}/issues" rel="noopener">issues on GitHub</a>. For quick questions there's the <a href="{DISCORD}" rel="noopener">Floppa Discord</a>.</p></section>
 </div>
 <h2>A good bug report has</h2>
 <ul class="ticks"><li><b>The Floppa Boost version</b><span>It's in the app and on the <a href="/patch-notes/">patch notes</a>.</span></li>
@@ -564,7 +564,7 @@ def sitemap_and_more():
     cats = ", ".join(f'{CAT_TEXT_SHORT[c]} ({sum(b["cat"] == c for b in BOOSTS)})' for c in CAT_ORDER)
     write("llms.txt", f"""# Floppa Boost
 
-> Floppa Boost is a free, open-source (MIT) Windows 11 tweak app by the indie developer KianFloppa, tuned for the game THE FINALS. It has {N} boosts ({N_REC} recommended, {N - N_REC} optional), each a switch that shows whether Windows already had the setting, saves the old value and puts it back when switched off. It only changes Windows settings: it never touches the game, its anti-cheat requirements (Memory Integrity, Secure Boot), graphics drivers, the BIOS or Windows security. Newest version: {VER} ({UPDATED}). It is finished: not in active development anymore, updates only fix crucial bugs. It asks before it updates itself. Not affiliated with Embark Studios.
+> Floppa Boost is a free, open-source (MIT) Windows 11 tweak app by the indie developer KianFloppa, tuned for the game THE FINALS. It has {N} boosts ({N_REC} recommended, {N - N_REC} optional), each a switch that shows whether Windows already had the setting, saves the old value and puts it back when switched off. It only changes Windows settings: it never touches the game, its anti-cheat requirements (Memory Integrity, Secure Boot), graphics drivers, the BIOS or Windows security. Newest version: {VER} ({UPDATED}). It is complete: active development is done, and crucial bugs still get fixed. It asks before it updates itself. Not affiliated with Embark Studios.
 
 Boost areas: {cats}.
 
