@@ -4,7 +4,7 @@ Free, open-source Windows 11 app that switches off the Windows settings that cos
 
 **Download: https://floppaboost.pages.dev/download/** (one file, no installer, updates itself, Windows 11 only)
 
-**Status: finished.** Floppa Boost does what it was made for and isn't in active development anymore. Updates only fix crucial bugs; please [report those](https://github.com/KianFloppa/floppa-boost/issues).
+**Status: complete.** Floppa Boost does everything it was made to do. Active development is done, and it's still supported: crucial bugs get fixed. [Report a bug](https://github.com/KianFloppa/floppa-boost/issues).
 
 ## What it does
 
