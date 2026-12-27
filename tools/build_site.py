@@ -199,7 +199,7 @@ def home():
 <div class="wrap"><div class="facts">
 <a class="fact" href="/features/"><b>Every switch reversible</b><span>{N} switches, {N_REC} recommended with one click. The old value is saved first; flip a switch back and it returns.</span></a>
 <a class="fact" href="/safety/"><b>Hands off the game</b><span>Only Windows settings. The anti-cheat's Memory Integrity and Secure Boot, Defender and Windows Update stay on.</span></a>
-<a class="fact" href="/patch-notes/"><b>Updates itself</b><span>It checks for a new version when it starts and every 30 minutes (you can switch that off). {len(LOG)} versions so far.</span></a>
+<a class="fact" href="/patch-notes/"><b>Asks before updating</b><span>At the first start you choose: update by itself, or only when you press Install. {len(LOG)} versions so far.</span></a>
 </div></div>
 <div class="wrap"><div class="support">
 <p><b>Finished, and staying that way.</b> Floppa Boost does what it was made for, so it isn't in active development anymore. What works today keeps working the same way, and from now on updates only fix crucial bugs. Found one, like a boost that breaks something or an app that won't start? Please report it.</p>
@@ -220,7 +220,7 @@ def download():
 <h1>Download Floppa Boost</h1>
 <div class="dl-card">
 <a class="btn-dl" href="/FloppaBoost.exe" download>{WIN_SVG}Download FloppaBoost.exe</a>
-<p class="meta">Version {VER}, {SIZE}, updated {UPDATED}. For Windows 11 only (64-bit). One file, no installer: start it and it updates itself.</p>
+<p class="meta">Version {VER}, {SIZE}, updated {UPDATED}. For Windows 11 only (64-bit). One file, no installer. It asks before it updates itself.</p>
 </div>
 <div class="warn">
 <h2>Expect a virus warning and an admin prompt</h2>
@@ -375,12 +375,12 @@ def patch_notes():
     older_html = f'<details class="older"><summary>Older versions ({len(LOG) - 10})</summary><ul class="notes">{older}</ul></details>' if older else ""
     main = f"""<div class="wrap narrow">
 <h1>Patch notes</h1>
-<p class="lede">The app checks for a new version when it starts and every 30 minutes, then updates and restarts itself. Automatic checks can be switched off next to the version line; then it only checks when you press "Check for updates". The technical changelog is on <a href="{GITHUB}#changelog" rel="noopener">GitHub</a>.</p>
+<p class="lede">At the first start the app asks if it may update by itself. With Yes it looks when it starts and every 30 minutes, then updates and restarts. Automatic checks can be switched off next to the version line; then it only checks when you press "Check for updates". The technical changelog is on <a href="{GITHUB}#changelog" rel="noopener">GitHub</a>.</p>
 <ul class="notes">{newest}</ul>
 {older_html}
 </div>"""
     page("/patch-notes/", "Patch notes – Floppa Boost",
-         f"Every Floppa Boost version in plain language, newest first. The latest is version {VER} from {UPDATED}; the app updates itself.",
+         f"Every Floppa Boost version in plain language, newest first. The latest is version {VER} from {UPDATED}; the app asks before it updates itself.",
          main, crumb="Patch notes")
 
 
@@ -564,7 +564,7 @@ def sitemap_and_more():
     cats = ", ".join(f'{CAT_TEXT_SHORT[c]} ({sum(b["cat"] == c for b in BOOSTS)})' for c in CAT_ORDER)
     write("llms.txt", f"""# Floppa Boost
 
-> Floppa Boost is a free, open-source (MIT) Windows 11 tweak app by the indie developer KianFloppa, tuned for the game THE FINALS. It has {N} boosts ({N_REC} recommended, {N - N_REC} optional), each a switch that shows whether Windows already had the setting, saves the old value and puts it back when switched off. It only changes Windows settings: it never touches the game, its anti-cheat requirements (Memory Integrity, Secure Boot), graphics drivers, the BIOS or Windows security. Newest version: {VER} ({UPDATED}). It is finished: not in active development anymore, updates only fix crucial bugs. It updates itself. Not affiliated with Embark Studios.
+> Floppa Boost is a free, open-source (MIT) Windows 11 tweak app by the indie developer KianFloppa, tuned for the game THE FINALS. It has {N} boosts ({N_REC} recommended, {N - N_REC} optional), each a switch that shows whether Windows already had the setting, saves the old value and puts it back when switched off. It only changes Windows settings: it never touches the game, its anti-cheat requirements (Memory Integrity, Secure Boot), graphics drivers, the BIOS or Windows security. Newest version: {VER} ({UPDATED}). It is finished: not in active development anymore, updates only fix crucial bugs. It asks before it updates itself. Not affiliated with Embark Studios.
 
 Boost areas: {cats}.
 

@@ -2,7 +2,7 @@
 
 Free, open-source Windows 11 app that switches off the Windows settings that cost frames, cause stutter or add input lag in **THE FINALS**. Every change is a switch: the app saves your old value first, and switching it off puts exactly that value back.
 
-**Download: https://floppaboost.pages.dev/download/** (one file, no installer, updates itself, Windows 11 only)
+**Download: https://floppaboost.pages.dev/download/** (one file, no installer, asks before it updates itself, Windows 11 only)
 
 **Status: finished.** Floppa Boost does what it was made for and isn't in active development anymore. Updates only fix crucial bugs; please [report those](https://github.com/KianFloppa/floppa-boost/issues).
 
