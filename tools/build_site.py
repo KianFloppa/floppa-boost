@@ -27,7 +27,6 @@ OUT = ROOT / "updates"
 SRC = ROOT / "tools" / "site"
 HOST = "https://floppaboost.pages.dev"
 GITHUB = "https://github.com/KianFloppa/floppa-boost"
-PATREON = "https://www.patreon.com/c/kianfloppa"
 IMPRINT = "https://mein.online-impressum.de/kianfloppa/"
 CONTACT = "https://floppaland.com/contact/"
 DISCORD = "https://discord.gg/eMkAEEGpPB"
@@ -98,7 +97,7 @@ def header(path):
 
 
 FOOTER = f"""<footer class="foot"><div class="wrap">
-<div id="kf-footer" data-by="Made by" data-links="Legal imprint|{IMPRINT};Privacy|/privacy/;Terms|/legal/;Source code|{GITHUB};Code signing|/code-signing/" data-note="Only official download: floppaboost.pages.dev. Not affiliated with Embark Studios or Microsoft."></div>
+<div id="kf-footer" data-by="Made by" data-links="Privacy|/privacy/;Terms|/legal/;Source code|{GITHUB};Code signing|/code-signing/" data-note="Only official download: floppaboost.pages.dev. Not affiliated with Embark Studios or Microsoft."></div>
 </div></footer>
 <script src="/assets/kf-footer.js?v={asset_v('kf-footer.js')}" defer></script>"""   # 2026-12-14 (Kian): the short shared footer; the other sites are one click away through @KianFloppa
 
@@ -204,10 +203,6 @@ def home():
 <div class="wrap"><div class="support">
 <p><b>Complete.</b> Floppa Boost does everything it was made to do. Active development is done, so it stays the way you know it, and it's still supported: crucial bugs get fixed.</p>
 <a class="btn-line" href="/contact/">Report a bug</a>
-</div></div>
-<div class="wrap"><div class="support">
-<p><b>Free, no ads, no account.</b> Made by KianFloppa. Support on Patreon means more time for my games, apps and content.</p>
-<a class="btn-line" href="{PATREON}" rel="noopener">Support on Patreon</a>
 </div></div>"""
     page("/", "Floppa Boost: free Windows 11 FPS tweaks for THE FINALS",
          f"Free, open-source Windows 11 tweak app for THE FINALS: {N} settings that cost frames, stutter or input lag, each one a switch you can flip back.",
@@ -261,7 +256,6 @@ def download():
 <h2 class="sub">Code signing policy</h2>
 <p>Every official FloppaBoost.exe is built by GitHub Actions from the public code and published as a <a href="{GITHUB}/releases" rel="noopener">GitHub release</a> with its SHA-256. Signing through the SignPath Foundation open-source program is applied for; details in the <a href="/code-signing/">code signing policy</a>.</p>
 <p class="small">Everything the app changes, with the reason, is on the <a href="/features/">features page</a>. Every version is in the <a href="/patch-notes/">patch notes</a>.</p>
-<p class="small">Floppa Boost is free. If it helps you, you can <a href="{PATREON}" rel="noopener">support it on Patreon</a>.</p>
 </div>"""
     page("/download/", "Download – Floppa Boost",
          f"Download Floppa Boost {VER} for Windows 11, free and open source, and what to click when your browser, SmartScreen or antivirus warns you.",
